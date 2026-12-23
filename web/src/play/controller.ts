@@ -1,0 +1,56 @@
+// What the game screen needs from each way of playing.
+import type { PieceSymbol, Square } from 'chess.js';
+import type { Color, Game } from '../chess/game.ts';
+
+export interface Player {
+  name: string;
+  rating?: number;
+}
+
+export interface Notice {
+  text: string;
+  actions: Array<{ label: string; primary?: boolean; run: () => void }>;
+}
+
+export interface Controller {
+  readonly title: string;
+  game: Game;
+  /** The colour this device plays, or null when both players share it. */
+  readonly me: Color | null;
+  readonly canRematch: boolean;
+  player(color: Color): Player;
+  canMove(color: Color): boolean;
+  move(from: Square, to: Square, promotion?: PieceSymbol): void;
+  resignLabel(): string;
+  resign(): void;
+  draw(): void;
+  /** One short line under the board. */
+  status(): string;
+  /** A question or message that needs attention, such as a draw offer. */
+  notice(): Notice | null;
+  /** Called a few times a second while the game is on screen. */
+  tick(): void;
+  rematch(): void;
+  canUndo(): boolean;
+  undo(): void;
+  /** Text to confirm before leaving, or null to leave straight away. */
+  leaveWarning(): string | null;
+  visibility(visible: boolean): void;
+  subscribe(listener: () => void): () => void;
+  close(): void;
+}
+
+export class Emitter {
+  private listeners: Array<() => void> = [];
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter((item) => item !== listener);
+    };
+  }
+
+  protected emit(): void {
+    this.listeners.slice().forEach((listener) => listener());
+  }
+}

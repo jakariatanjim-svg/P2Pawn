@@ -1,0 +1,34 @@
+import './polyfills.ts';
+import { back, push, reset } from './app/router.ts';
+import { isApp, onNative, takeLaunchUrl } from './app/platform.ts';
+import { finishLogin } from './net/lichess-api.ts';
+import { homeScreen } from './screens/home.ts';
+import { lichessScreen } from './screens/lichess.ts';
+import { toast } from './ui/widgets.ts';
+
+// Android asks this before closing the app on "back".
+(window as any).p2pawnBack = back;
+
+/** The address Lichess sends the player back to after signing in. */
+function openLink(url: string): void {
+  finishLogin(url).then(
+    (done) => {
+      if (!done) return;
+      reset(homeScreen());
+      push(lichessScreen());
+    },
+    (error: Error) => toast(error.message),
+  );
+}
+
+onNative('open', (event) => openLink(event.url));
+
+reset(homeScreen());
+
+const launched = takeLaunchUrl();
+if (launched) openLink(launched);
+else if (!isApp && /[?&]state=/.test(location.href)) {
+  const url = location.href;
+  history.replaceState(null, '', location.pathname);
+  openLink(url);
+}

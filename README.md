@@ -17,11 +17,21 @@ Made to run on older Android phones too.
 > [!NOTE]
 > P2Pawn is still being built. The first version will appear on the download page as soon as it is ready.
 
+## Ways to play
+
+| | |
+|:---:|:---|
+| 🌍 | **Play a friend** over the internet: one phone shows a code, the other types it in. |
+| 📶 | **Nearby** over Wi-Fi, a hotspot or Bluetooth, with no internet at all. |
+| 📱 | **Same phone**: two players share one screen, face to face. |
+| ⚔️ | **Lichess**: play with your free [lichess.org](https://lichess.org) account. |
+
+Only Lichess needs an account.
+
 ## Features
 
 | | What you get |
 |:---:|:---|
-| ♚ | **Two players, two phones.** Start a game with a friend without creating an account. |
 | ♞ | **Real chess rules.** Only legal moves are allowed, with castling, en passant and promotion. Checkmate and draws are detected for you. |
 | ♜ | **Chess clocks** for quick games or long ones. |
 | ♝ | **A clear board.** Your possible moves and the last move are highlighted. |
@@ -31,7 +41,8 @@ Made to run on older Android phones too.
 ## Requirements
 
 - Android 5.0 (Lollipop) or newer
-- Two phones, one for each player
+- One phone for *Same phone*, or one for each player otherwise
+- Internet for *Play a friend* and *Lichess*
 
 ## Install
 
@@ -58,9 +69,43 @@ P2Pawn isn't on the Play Store, so Play Protect may not recognise it. Tap <kbd>M
 
 </details>
 
+<details>
+<summary><b>Signing in to Lichess doesn't work on an old phone</b></summary>
+<br>
+
+The Lichess website needs a fairly new browser. In P2Pawn, choose **Use token** instead: create the token on any newer device and type it in.
+
+</details>
+
 ## Privacy
 
-- No account, phone number or email.
-- No tracking.
-- The app only asks for the permissions it needs to connect players and install updates.
+- No account, phone number or email, unless you choose to play on Lichess.
+- No tracking and no ads.
+- Moves between friends are encrypted with your game code. The public servers that pass them on can't read them.
+- Your Lichess sign-in stays on your phone, and backups of it are turned off.
 - Updates are downloaded from this project's GitHub releases.
+
+| Permission | Why |
+|:---|:---|
+| Internet | Games over the internet, Lichess and updates |
+| Wi-Fi multicast, Bluetooth / nearby devices | Finding and connecting to the other phone |
+| Install unknown apps | Installing P2Pawn's own updates |
+
+<details>
+<summary><b>Building from source</b></summary>
+<br>
+
+The screens are TypeScript in `web/`, bundled into a small Java app in `app/`. You need Node 22.18+, and for the APK, JDK 17, Gradle 9.9 and the Android SDK.
+
+```sh
+npm ci
+npm test
+npm run preview        # try the screens in a desktop browser
+npm run build && gradle assembleDebug
+```
+
+The list of relay servers for friend games is [`relays.json`](relays.json); changes on `main` reach every phone without a new release.
+
+Pieces: [Chessnut](web/static/pieces/NOTICE.txt) by Alexis Luengas (Apache 2.0). Icons: Lucide (ISC). Rules: chess.js (BSD).
+
+</details>

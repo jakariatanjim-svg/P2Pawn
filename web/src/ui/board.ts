@@ -1,0 +1,352 @@
+// The board: draws a position and turns taps and drags into moves.
+import type { PieceSymbol, Square } from 'chess.js';
+import { h } from './dom.ts';
+import type { Color, Target } from '../chess/game.ts';
+
+export interface Piece {
+  type: PieceSymbol;
+  color: Color;
+}
+
+export interface BoardState {
+  /** Rank 8 first, as chess.js returns it. */
+  rows: Array<Array<Piece | null>>;
+  ply: number;
+  orientation: Color;
+  lastMove: { from: Square; to: Square } | null;
+  check: Square | null;
+  /** Pieces of this colour are drawn upside down, for the player sitting opposite. */
+  turned: Color | null;
+  showTargets: boolean;
+}
+
+export interface BoardActions {
+  canPick(square: Square): boolean;
+  targets(square: Square): Target[];
+  move(from: Square, to: Square, promotion?: PieceSymbol): void;
+}
+
+export function pieceUrl(color: Color, type: PieceSymbol): string {
+  return 'pieces/' + color + type.toUpperCase() + '.svg';
+}
+
+const FILES = 'abcdefgh';
+
+interface Cell {
+  el: HTMLDivElement;
+  img: HTMLImageElement;
+  rank: HTMLSpanElement | null;
+  file: HTMLSpanElement | null;
+}
+
+interface Drag {
+  from: Square;
+  x: number;
+  y: number;
+  moved: boolean;
+  wasSelected: boolean;
+}
+
+export class BoardView {
+  readonly el: HTMLDivElement;
+  private grid: HTMLDivElement;
+  private ghost: HTMLImageElement;
+  private cells: Cell[] = [];
+  private actions: BoardActions;
+  private state: BoardState | null = null;
+  private selected: Square | null = null;
+  private targets: Target[] = [];
+  private drag: Drag | null = null;
+  private picker: HTMLDivElement | null = null;
+  private size = 0;
+  private shownPly = -1;
+  private skipAnimation = false;
+
+  constructor(actions: BoardActions) {
+    this.actions = actions;
+    this.grid = h('div', { class: 'grid' });
+    this.ghost = h('img', { class: 'ghost', alt: '' });
+    this.ghost.style.display = 'none';
+    this.el = h('div', { class: 'board' }, this.grid, this.ghost);
+    for (let i = 0; i < 64; i++) {
+      const row = Math.floor(i / 8);
+      const col = i % 8;
+      const img = h('img', { class: 'piece', alt: '', draggable: 'false' });
+      img.style.display = 'none';
+      const rank = col === 0 ? h('span', { class: 'coord rank' }) : null;
+      const file = row === 7 ? h('span', { class: 'coord file' }) : null;
+      const el = h('div', { class: 'sq' }, h('div', { class: 'mark' }), rank, file, img, h('div', { class: 'dot' }));
+      el.style.left = col * 12.5 + '%';
+      el.style.top = row * 12.5 + '%';
+      this.cells.push({ el, img, rank, file });
+      this.grid.appendChild(el);
+    }
+    this.listen();
+  }
+
+  setSize(px: number): void {
+    this.size = Math.floor(px / 8) * 8;
+    this.el.style.width = this.size + 'px';
+    this.el.style.height = this.size + 'px';
+    this.el.style.fontSize = Math.max(9, Math.floor(this.size / 36)) + 'px';
+  }
+
+  render(state: BoardState): void {
+    const previous = this.state;
+    this.state = state;
+    if (previous && previous.ply !== state.ply) this.closePicker();
+    if (this.selected) {
+      if (this.actions.canPick(this.selected)) this.targets = this.actions.targets(this.selected);
+      else this.clearSelection();
+    }
+    this.paint();
+    if (state.ply === this.shownPly + 1 && state.lastMove && !this.skipAnimation) {
+      this.slide(state.lastMove.from, state.lastMove.to);
+    }
+    if (state.ply !== this.shownPly) this.skipAnimation = false;
+    this.shownPly = state.ply;
+  }
+
+  private squareOf(index: number): { square: Square; file: number; rank: number } {
+    const white = !this.state || this.state.orientation === 'w';
+    const row = Math.floor(index / 8);
+    const col = index % 8;
+    const file = white ? col : 7 - col;
+    const rank = white ? 7 - row : row;
+    return { square: (FILES[file] + (rank + 1)) as Square, file, rank };
+  }
+
+  private indexOf(square: Square): number {
+    const white = !this.state || this.state.orientation === 'w';
+    const file = FILES.indexOf(square[0]);
+    const rank = Number(square[1]) - 1;
+    const row = white ? 7 - rank : rank;
+    const col = white ? file : 7 - file;
+    return row * 8 + col;
+  }
+
+  private paint(): void {
+    const state = this.state;
+    if (!state) return;
+    for (let i = 0; i < 64; i++) {
+      const cell = this.cells[i];
+      const at = this.squareOf(i);
+      const piece = state.rows[7 - at.rank][at.file];
+      const last = state.lastMove && (state.lastMove.from === at.square || state.lastMove.to === at.square);
+      let name = 'sq ' + ((at.file + at.rank) % 2 === 0 ? 'dark' : 'light');
+      if (this.selected === at.square) name += ' selected';
+      else if (state.check === at.square) name += ' check';
+      else if (last) name += ' last';
+      if (state.showTargets) {
+        for (let t = 0; t < this.targets.length; t++) {
+          if (this.targets[t].to === at.square) {
+            name += this.targets[t].capture ? ' capture' : ' target';
+            break;
+          }
+        }
+      }
+      if (cell.el.className !== name) cell.el.className = name;
+      if (cell.rank) cell.rank.textContent = String(at.rank + 1);
+      if (cell.file) cell.file.textContent = FILES[at.file];
+      if (piece) {
+        const url = pieceUrl(piece.color, piece.type);
+        if (cell.img.getAttribute('src') !== url) cell.img.setAttribute('src', url);
+        cell.img.style.display = '';
+        cell.img.style.transition = 'none';
+        cell.img.style.transform = state.turned === piece.color ? 'rotate(180deg)' : '';
+        cell.img.style.opacity = this.drag && this.drag.moved && this.drag.from === at.square ? '0.35' : '';
+      } else {
+        cell.img.style.display = 'none';
+      }
+    }
+  }
+
+  /** Slides the piece that just moved from its old square to its new one. */
+  private slide(from: Square, to: Square): void {
+    const a = this.indexOf(from);
+    const b = this.indexOf(to);
+    const img = this.cells[b].img;
+    const step = this.size / 8;
+    const dx = ((a % 8) - (b % 8)) * step;
+    const dy = (Math.floor(a / 8) - Math.floor(b / 8)) * step;
+    const rest = img.style.transform;
+    img.style.transform = 'translate(' + dx + 'px,' + dy + 'px) ' + rest;
+    void img.offsetWidth; // apply the start position before animating
+    img.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)';
+    img.style.transform = rest;
+  }
+
+  // ---------------- input
+
+  private squareAt(x: number, y: number): Square | null {
+    const box = this.grid.getBoundingClientRect();
+    if (x < box.left || y < box.top || x >= box.right || y >= box.bottom) return null;
+    const col = Math.floor(((x - box.left) / box.width) * 8);
+    const row = Math.floor(((y - box.top) / box.height) * 8);
+    return this.squareOf(row * 8 + col).square;
+  }
+
+  private isTarget(square: Square): boolean {
+    return this.targets.some((target) => target.to === square);
+  }
+
+  private select(square: Square | null): void {
+    this.selected = square;
+    this.targets = square ? this.actions.targets(square) : [];
+    this.paint();
+  }
+
+  clearSelection(): void {
+    this.selected = null;
+    this.targets = [];
+    this.drag = null;
+    this.ghost.style.display = 'none';
+  }
+
+  private tryMove(from: Square, to: Square): void {
+    const promotes = this.targets.some((target) => target.to === to && target.promotion);
+    if (promotes) {
+      this.askPromotion(from, to);
+      return;
+    }
+    this.clearSelection();
+    this.paint();
+    this.actions.move(from, to);
+  }
+
+  private askPromotion(from: Square, to: Square): void {
+    if (!this.state) return;
+    const color: Color = to[1] === '8' ? 'w' : 'b';
+    const choices: PieceSymbol[] = ['q', 'r', 'b', 'n'];
+    const names: { [type: string]: string } = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
+    const picker = h(
+      'div',
+      { class: 'picker' },
+      h(
+        'div',
+        { class: 'picker-row' },
+        choices.map((type) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              'aria-label': names[type],
+              onclick: () => {
+                this.closePicker();
+                this.clearSelection();
+                this.actions.move(from, to, type);
+              },
+            },
+            h('img', { src: pieceUrl(color, type), alt: '' }),
+          ),
+        ),
+      ),
+    );
+    picker.addEventListener('click', (event) => {
+      if (event.target === picker) {
+        this.closePicker();
+        this.clearSelection();
+        this.skipAnimation = false;
+        this.paint();
+      }
+    });
+    this.picker = picker;
+    this.el.appendChild(picker);
+  }
+
+  private closePicker(): void {
+    if (this.picker && this.picker.parentNode) this.picker.parentNode.removeChild(this.picker);
+    this.picker = null;
+  }
+
+  private down(x: number, y: number): void {
+    if (this.picker) return;
+    const square = this.squareAt(x, y);
+    if (!square) return;
+    if (this.selected && square !== this.selected && this.isTarget(square)) {
+      this.tryMove(this.selected, square);
+    } else if (this.actions.canPick(square)) {
+      const wasSelected = this.selected === square;
+      this.drag = { from: square, x, y, moved: false, wasSelected };
+      this.select(square);
+    } else {
+      this.select(null);
+    }
+  }
+
+  private move(x: number, y: number): void {
+    const drag = this.drag;
+    if (!drag) return;
+    if (!drag.moved) {
+      if (Math.abs(x - drag.x) + Math.abs(y - drag.y) < 10) return;
+      drag.moved = true;
+      const source = this.cells[this.indexOf(drag.from)].img;
+      this.ghost.src = source.getAttribute('src') || '';
+      this.ghost.style.transform = source.style.transform;
+      this.ghost.style.width = this.ghost.style.height = this.size / 6 + 'px';
+      this.ghost.style.display = '';
+      this.paint();
+    }
+    const box = this.el.getBoundingClientRect();
+    this.ghost.style.left = x - box.left - this.size / 12 + 'px';
+    this.ghost.style.top = y - box.top - this.size / 12 + 'px';
+  }
+
+  private up(x: number, y: number): void {
+    const drag = this.drag;
+    if (!drag) return;
+    this.drag = null;
+    this.ghost.style.display = 'none';
+    const square = this.squareAt(x, y);
+    if (drag.moved && square && square !== drag.from && this.isTarget(square)) {
+      this.skipAnimation = true;
+      this.tryMove(drag.from, square);
+    } else if (!drag.moved && drag.wasSelected) {
+      this.select(null);
+    } else {
+      this.paint();
+    }
+  }
+
+  private listen(): void {
+    const grid = this.grid;
+    const options = { passive: false } as any;
+    grid.addEventListener(
+      'touchstart',
+      (event: TouchEvent) => {
+        event.preventDefault();
+        if (event.touches.length === 1) this.down(event.touches[0].clientX, event.touches[0].clientY);
+      },
+      options,
+    );
+    grid.addEventListener(
+      'touchmove',
+      (event: TouchEvent) => {
+        event.preventDefault();
+        this.move(event.changedTouches[0].clientX, event.changedTouches[0].clientY);
+      },
+      options,
+    );
+    grid.addEventListener('touchend', (event: TouchEvent) => {
+      event.preventDefault();
+      this.up(event.changedTouches[0].clientX, event.changedTouches[0].clientY);
+    });
+    grid.addEventListener('touchcancel', () => {
+      this.drag = null;
+      this.ghost.style.display = 'none';
+      this.paint();
+    });
+    grid.addEventListener('mousedown', (event: MouseEvent) => {
+      event.preventDefault();
+      const move = (e: MouseEvent) => this.move(e.clientX, e.clientY);
+      const up = (e: MouseEvent) => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        this.up(e.clientX, e.clientY);
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      this.down(event.clientX, event.clientY);
+    });
+  }
+}

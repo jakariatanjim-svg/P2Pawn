@@ -1,0 +1,12 @@
+node_modules/
+.gradle/
+build/
+local.properties
+
+# Web bundle, rebuilt from web/ before every APK build
+app/src/main/assets/web/
+
+# Signing keys never go in the repository
+*.jks
+*.keystore
+*.p12

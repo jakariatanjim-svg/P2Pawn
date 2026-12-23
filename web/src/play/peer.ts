@@ -1,0 +1,420 @@
+// A game between two phones, over a relay, Wi-Fi or Bluetooth.
+//
+// The host picks the settings and colours. Each phone keeps its own copy of the
+// game; moves carry the mover's remaining time, and periodic pings let a phone
+// that missed something ask for the full state.
+import type { PieceSymbol, Square } from 'chess.js';
+import { Emitter, type Controller, type Notice, type Player } from './controller.ts';
+import { Game, other, type Color, type Result, type SavedGame, type TimeControl } from '../chess/game.ts';
+import type { Link, LinkState } from '../net/link.ts';
+import { hex, randomBytes } from '../app/util.ts';
+import { confirmDialog, toast } from '../ui/widgets.ts';
+
+export interface PeerOptions {
+  link: Link;
+  title: string;
+  name: string;
+  /** Present on the host only. */
+  host?: { tc: TimeControl | null; color: Color };
+  /** Keeps the game across app restarts; called with null when there is nothing to keep. */
+  save?: (session: PeerSession | null) => void;
+  /** A saved game to carry on with. */
+  resume?: PeerSession;
+}
+
+/** What one phone needs to rejoin a game under the same identity. */
+export interface PeerSession {
+  id: string;
+  peerId: string;
+  peerName: string;
+  name: string;
+  hosting: boolean;
+  started: boolean;
+  round: number;
+  me: Color;
+  game: SavedGame;
+  /** When this was saved, to charge the running clock for the time away. */
+  at: number;
+}
+
+export class PeerController extends Emitter implements Controller {
+  readonly title: string;
+  readonly canRematch = true;
+  game: Game;
+  me: Color;
+  /** Runs once, when both phones have the game. */
+  onStart: () => void = () => {};
+  linkState: LinkState = { up: false, text: 'Connecting…' };
+  private link: Link;
+  private hosting: boolean;
+  private tc: TimeControl | null;
+  private name: string;
+  private peerName = 'Friend';
+  private id = hex(randomBytes(6));
+  private peerId = '';
+  private round = 1;
+  private started = false;
+  private closed = false;
+  private lastSeen = 0;
+  private silent = false;
+  private peerLeft = false;
+  private drawIn = false;
+  private drawOut = false;
+  private rematchIn = false;
+  private rematchOut = false;
+  private timer = 0;
+  private save: (session: PeerSession | null) => void;
+
+  constructor(options: PeerOptions) {
+    super();
+    this.link = options.link;
+    this.title = options.title;
+    this.name = options.name;
+    this.hosting = !!options.host;
+    this.tc = options.host ? options.host.tc : null;
+    this.me = options.host ? options.host.color : 'b';
+    this.game = new Game(this.tc);
+    this.save = options.save || (() => {});
+    if (options.resume) this.restore(options.resume);
+    this.link.onMessage = (message) => this.receive(message);
+    this.link.onState = (state) => {
+      this.linkState = state;
+      this.emit();
+    };
+    this.timer = window.setInterval(() => this.heartbeat(), this.hosting || this.started ? 4000 : 2000);
+    this.persist();
+  }
+
+  // ---------------- Controller
+
+  player(color: Color): Player {
+    return { name: color === this.me ? this.name : this.peerName };
+  }
+
+  canMove(color: Color): boolean {
+    return this.started && !this.game.result && color === this.me && this.game.turn() === this.me;
+  }
+
+  move(from: Square, to: Square, promotion?: PieceSymbol): void {
+    if (!this.canMove(this.me)) return;
+    const ply = this.game.ply();
+    if (!this.game.play(from, to, promotion)) return;
+    this.drawIn = this.drawOut = false;
+    this.post({ t: 'move', ply, uci: from + to + (promotion || ''), left: this.game.timeLeft(this.me) });
+    this.emit();
+  }
+
+  resignLabel(): string {
+    return 'Resign';
+  }
+
+  resign(): void {
+    if (this.game.result) return;
+    confirmDialog('Resign this game?', this.peerName + ' wins.', 'Resign', true).then((ok) => {
+      if (!ok || this.game.result) return;
+      this.post({ t: 'resign' });
+      this.end({ winner: other(this.me), reason: 'resignation' });
+    });
+  }
+
+  draw(): void {
+    if (this.game.result) return;
+    if (this.drawIn) {
+      this.answerDraw(true);
+      return;
+    }
+    if (this.drawOut) {
+      toast('Draw offer already sent');
+      return;
+    }
+    confirmDialog('Offer a draw?', '', 'Offer draw').then((ok) => {
+      if (!ok || this.game.result) return;
+      this.drawOut = true;
+      this.post({ t: 'draw', a: 'offer' });
+      this.emit();
+    });
+  }
+
+  status(): string {
+    if (!this.linkState.up) return this.linkState.text;
+    if (this.peerLeft) return this.peerName + ' left the game';
+    if (this.silent) return this.peerName + ' is offline · waiting';
+    if (this.game.result) return this.rematchOut ? 'Rematch offer sent' : '';
+    if (this.drawOut) return 'Draw offer sent';
+    const check = this.game.checkSquare() ? 'Check · ' : '';
+    return check + (this.game.turn() === this.me ? 'Your move' : this.peerName + ' to move');
+  }
+
+  notice(): Notice | null {
+    if (this.drawIn && !this.game.result) {
+      return {
+        text: this.peerName + ' offers a draw',
+        actions: [
+          { label: 'Decline', run: () => this.answerDraw(false) },
+          { label: 'Accept', primary: true, run: () => this.answerDraw(true) },
+        ],
+      };
+    }
+    if (this.rematchIn && !this.rematchOut && this.game.result) {
+      return {
+        text: this.peerName + ' wants a rematch',
+        actions: [{ label: 'Rematch', primary: true, run: () => this.rematch() }],
+      };
+    }
+    return null;
+  }
+
+  tick(): void {
+    const running = this.game.runningColor();
+    if (!running || this.game.result) return;
+    const left = this.game.timeLeft(running);
+    if (running === this.me && left <= 0) {
+      this.post({ t: 'flag' });
+      this.end(this.game.timeoutResult(running));
+    } else if (running !== this.me && left <= -10000) {
+      // Their phone should have said so by now.
+      this.end(this.game.timeoutResult(running));
+      this.sendState();
+    }
+  }
+
+  rematch(): void {
+    if (!this.game.result) return;
+    this.rematchOut = true;
+    this.post({ t: 'rematch' });
+    if (this.hosting && this.rematchIn) this.newRound();
+    else this.emit();
+  }
+
+  canUndo(): boolean {
+    return false;
+  }
+
+  undo(): void {}
+
+  leaveWarning(): string | null {
+    return this.started && !this.game.result && !this.peerLeft ? 'Leaving resigns the game.' : null;
+  }
+
+  visibility(): void {}
+
+  close(): void {
+    if (this.closed) return;
+    if (this.started) {
+      if (!this.game.result) this.post({ t: 'resign' });
+      this.post({ t: 'bye' });
+    }
+    this.closed = true;
+    clearInterval(this.timer);
+    this.link.close();
+    this.save(null); // leaving on purpose ends it
+  }
+
+  // ---------------- saving
+
+  protected emit(): void {
+    if (!this.closed) this.persist();
+    super.emit();
+  }
+
+  private persist(): void {
+    if (this.game.result) {
+      this.save(null);
+      return;
+    }
+    this.save({
+      id: this.id,
+      peerId: this.peerId,
+      peerName: this.peerName,
+      name: this.name,
+      hosting: this.hosting,
+      started: this.started,
+      round: this.round,
+      me: this.me,
+      game: this.game.snapshot(),
+      at: Date.now(),
+    });
+  }
+
+  private restore(saved: PeerSession): void {
+    this.id = saved.id;
+    this.peerId = saved.peerId;
+    this.peerName = saved.peerName;
+    this.hosting = saved.hosting;
+    this.started = saved.started;
+    this.load(saved.round, saved.me, saved.game);
+    const turn = this.game.turn();
+    if (this.game.runningColor() === turn) {
+      this.game.setClock(turn, saved.game.clocks[turn] - (Date.now() - saved.at));
+    }
+  }
+
+  // ---------------- protocol
+
+  private post(message: { t: string; [key: string]: unknown }): void {
+    this.link.send(Object.assign({ from: this.id, g: this.round }, message));
+  }
+
+  private heartbeat(): void {
+    if (this.closed) return;
+    if (!this.started) {
+      if (!this.hosting) this.post({ t: 'join', name: this.name });
+      return;
+    }
+    const silent = Date.now() - this.lastSeen > 13000;
+    if (silent !== this.silent) {
+      this.silent = silent;
+      this.emit();
+    }
+    this.post({ t: 'ping', ply: this.game.ply(), over: !!this.game.result });
+  }
+
+  private receive(message: any): void {
+    if (this.closed || !message || message.from === this.id) return;
+    if (message.t === 'join') {
+      if (this.hosting) this.admit(message);
+      return;
+    }
+    if (message.t === 'start') {
+      if (!this.hosting && message.to === this.id) this.begin(message);
+      return;
+    }
+    if (!this.started || message.from !== this.peerId) return;
+    this.lastSeen = Date.now();
+    this.silent = false;
+    this.peerLeft = false;
+
+    if (message.t === 'ping') this.onPing(message);
+    else if (message.t === 'sync') this.sendState();
+    else if (message.t === 'state') this.adopt(message);
+    else if (message.t === 'bye') this.peerLeft = true;
+    else if (message.g !== this.round) {
+      if (message.g > this.round) this.post({ t: 'sync' });
+    } else if (message.t === 'move') this.onMove(message);
+    else if (message.t === 'resign') this.end({ winner: this.me, reason: 'resignation' });
+    else if (message.t === 'flag') this.end(this.game.timeoutResult(other(this.me)));
+    else if (message.t === 'draw') this.onDraw(message.a);
+    else if (message.t === 'rematch') {
+      this.rematchIn = true;
+      if (this.hosting && this.rematchOut) this.newRound();
+    }
+    this.emit();
+  }
+
+  /** Host: a phone that knows the code wants to play. */
+  private admit(message: any): void {
+    if (this.peerId && message.from !== this.peerId) {
+      // Only one opponent. A new id is accepted if the old one has gone quiet
+      // (for example, their app was restarted).
+      if (Date.now() - this.lastSeen < 10000) return;
+    }
+    const first = !this.started;
+    this.peerId = message.from;
+    this.peerName = String(message.name || 'Friend').slice(0, 24);
+    this.lastSeen = Date.now();
+    this.started = true;
+    this.sendStart();
+    if (first) this.onStart();
+    this.emit();
+  }
+
+  private sendStart(): void {
+    this.post({ t: 'start', to: this.peerId, host: this.name, color: other(this.me), state: this.game.snapshot() });
+  }
+
+  /** Guest: the host accepted us, or began a new round. */
+  private begin(message: any): void {
+    const first = !this.started;
+    this.peerId = message.from;
+    this.peerName = String(message.host || 'Friend').slice(0, 24);
+    this.lastSeen = Date.now();
+    if (first || message.g > this.round) this.load(message.g, message.color, message.state);
+    this.started = true;
+    if (first) {
+      clearInterval(this.timer);
+      this.timer = window.setInterval(() => this.heartbeat(), 4000);
+      this.onStart();
+    }
+    this.emit();
+  }
+
+  private load(round: number, color: Color, state: SavedGame): void {
+    this.round = round;
+    this.me = color;
+    this.tc = state.tc;
+    this.game = Game.restore(state);
+    if (!this.game.result && this.game.ply() > 0 && state.tc) this.game.startClock(this.game.turn());
+    this.drawIn = this.drawOut = this.rematchIn = this.rematchOut = false;
+  }
+
+  private sendState(): void {
+    this.post({ t: 'state', color: other(this.me), state: this.game.snapshot() });
+  }
+
+  private adopt(message: any): void {
+    const state: SavedGame = message.state;
+    if (message.g < this.round) return;
+    if (message.g === this.round) {
+      // A decided game stays decided, and we never go back in moves.
+      if (this.game.result && !state.result) return;
+      if (state.moves.length < this.game.ply() && !state.result) return;
+    }
+    this.load(message.g, this.hosting ? this.me : message.color, state);
+  }
+
+  private onPing(message: any): void {
+    if (message.g > this.round) this.post({ t: 'sync' });
+    else if (message.g < this.round) this.sendState();
+    else if (this.game.result && !message.over) this.sendState();
+    else if (message.ply > this.game.ply() || (message.over && !this.game.result)) this.post({ t: 'sync' });
+    else if (message.ply < this.game.ply()) this.sendState();
+  }
+
+  private onMove(message: any): void {
+    if (message.ply === this.game.ply() && this.game.turn() !== this.me) {
+      const uci = String(message.uci);
+      const played = this.game.play(
+        uci.slice(0, 2) as Square,
+        uci.slice(2, 4) as Square,
+        (uci.charAt(4) as PieceSymbol) || undefined,
+      );
+      if (played) {
+        this.game.setClock(other(this.me), message.left);
+        this.drawIn = this.drawOut = false;
+      } else this.post({ t: 'sync' });
+    } else if (message.ply > this.game.ply()) this.post({ t: 'sync' });
+  }
+
+  private onDraw(action: string): void {
+    if (this.game.result) return;
+    if (action === 'offer') this.drawIn = true;
+    else if (action === 'accept' && this.drawOut) this.end({ winner: null, reason: 'agreement' });
+    else if (action === 'decline') {
+      this.drawOut = false;
+      toast(this.peerName + ' declined the draw');
+    }
+  }
+
+  private answerDraw(accept: boolean): void {
+    this.drawIn = false;
+    if (this.game.result) return;
+    this.post({ t: 'draw', a: accept ? 'accept' : 'decline' });
+    if (accept) this.end({ winner: null, reason: 'agreement' });
+    else this.emit();
+  }
+
+  private newRound(): void {
+    this.round += 1;
+    this.me = other(this.me);
+    this.game = new Game(this.tc);
+    this.drawIn = this.drawOut = this.rematchIn = this.rematchOut = false;
+    this.sendStart();
+    this.emit();
+  }
+
+  private end(result: Result): void {
+    this.game.finish(result);
+    this.drawIn = this.drawOut = false;
+    this.emit();
+  }
+}

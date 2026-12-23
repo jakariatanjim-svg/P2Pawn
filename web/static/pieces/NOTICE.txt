@@ -1,0 +1,3 @@
+Chess pieces: "Chessnut" by Alexis Luengas, https://github.com/LexLuengas/chessnut-pieces
+Licensed under the Apache License 2.0 (see LICENSE.txt). Files unmodified, taken from
+https://github.com/lichess-org/lila/tree/master/public/piece/chessnut

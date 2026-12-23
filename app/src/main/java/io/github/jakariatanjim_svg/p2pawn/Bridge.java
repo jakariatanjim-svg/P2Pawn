@@ -1,0 +1,146 @@
+package io.github.jakariatanjim_svg.p2pawn;
+
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.widget.Toast;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * What the web app can ask the phone to do (see web/src/app/platform.ts).
+ * WebView calls these methods off the main thread.
+ */
+final class Bridge {
+    /** Sends a message back to the web app on one channel. */
+    interface Sink {
+        void send(JSONObject message);
+    }
+
+    private final MainActivity activity;
+    private final WebView web;
+    private final Http http;
+    private final LocalLink local;
+    private final Updater updater;
+    private volatile boolean destroyed;
+
+    Bridge(MainActivity activity, WebView web) {
+        this.activity = activity;
+        this.web = web;
+        http = new Http(activity, message -> emit("http", message));
+        local = new LocalLink(activity, message -> emit("local", message));
+        updater = new Updater(activity.getApplicationContext(), message -> emit("update", message));
+    }
+
+    private void emit(String channel, JSONObject message) {
+        // U+2028 and U+2029 are fine in JSON but end a line in older JavaScript.
+        String json = message.toString()
+                .replace(String.valueOf((char) 0x2028), "\\u2028")
+                .replace(String.valueOf((char) 0x2029), "\\u2029");
+        String script = "window.__p2pawnEvent&&window.__p2pawnEvent(" + JSONObject.quote(channel) + "," + json + ")";
+        activity.runOnUiThread(() -> {
+            if (!destroyed) web.evaluateJavascript(script, null);
+        });
+    }
+
+    void opened(String url) {
+        try {
+            emit("open", new JSONObject().put("url", url));
+        } catch (JSONException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    void destroy() {
+        destroyed = true;
+        http.cancelAll();
+        local.stop();
+    }
+
+    @JavascriptInterface
+    public void keepScreenOn(boolean on) {
+        activity.runOnUiThread(() -> {
+            if (on) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
+    @JavascriptInterface
+    public void copy(String text) {
+        activity.runOnUiThread(() -> {
+            ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("P2Pawn", text));
+        });
+    }
+
+    @JavascriptInterface
+    public void share(String text) {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        activity.runOnUiThread(() -> activity.startActivity(Intent.createChooser(send, null)));
+    }
+
+    @JavascriptInterface
+    public void openUrl(String url) {
+        Uri uri = Uri.parse(url);
+        if (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme())) return;
+        activity.runOnUiThread(() -> {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(activity, "No web browser found", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public String takeLaunchUrl() {
+        return activity.takeLaunchUrl();
+    }
+
+    @JavascriptInterface
+    public void httpRequest(int id, String method, String url, String headers, String body, boolean stream) {
+        http.start(id, method, url, headers, body, stream);
+    }
+
+    @JavascriptInterface
+    public void httpCancel(int id) {
+        http.cancel(id);
+    }
+
+    @JavascriptInterface
+    public void localHost(String kind, String name) {
+        activity.runOnUiThread(() -> local.host(kind, name));
+    }
+
+    @JavascriptInterface
+    public void localScan(String kind) {
+        activity.runOnUiThread(() -> local.scan(kind));
+    }
+
+    @JavascriptInterface
+    public void localJoin(String kind, String id) {
+        activity.runOnUiThread(() -> local.join(kind, id));
+    }
+
+    @JavascriptInterface
+    public void localSend(String line) {
+        local.send(line);
+    }
+
+    @JavascriptInterface
+    public void localStop() {
+        activity.runOnUiThread(local::stop);
+    }
+
+    @JavascriptInterface
+    public void installUpdate(String url) {
+        updater.install(url);
+    }
+}

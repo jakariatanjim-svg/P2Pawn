@@ -1,0 +1,194 @@
+// Everything that differs between the Android app and a desktop browser.
+// Inside the app, `P2PawnNative` is the Java bridge (see Bridge.java).
+
+declare const __VERSION__: string;
+export const APP_VERSION: string = __VERSION__;
+
+interface NativeBridge {
+  keepScreenOn(on: boolean): void;
+  copy(text: string): void;
+  share(text: string): void;
+  openUrl(url: string): void;
+  takeLaunchUrl(): string;
+  httpRequest(id: number, method: string, url: string, headers: string, body: string, stream: boolean): void;
+  httpCancel(id: number): void;
+  localHost(kind: string, name: string): void;
+  localScan(kind: string): void;
+  localJoin(kind: string, id: string): void;
+  localSend(line: string): void;
+  localStop(): void;
+  installUpdate(url: string): void;
+}
+
+const native: NativeBridge | null = (window as any).P2PawnNative || null;
+export const isApp = native !== null;
+
+type Listener = (message: any) => void;
+const listeners: { [channel: string]: Listener[] } = {};
+
+export function onNative(channel: string, listener: Listener): () => void {
+  (listeners[channel] = listeners[channel] || []).push(listener);
+  return () => {
+    listeners[channel] = listeners[channel].filter((item) => item !== listener);
+  };
+}
+
+(window as any).__p2pawnEvent = (channel: string, message: unknown) => {
+  (listeners[channel] || []).slice().forEach((listener) => listener(message));
+};
+
+// ---------------------------------------------------------------- HTTP
+
+export interface HttpOptions {
+  method?: string;
+  headers?: { [name: string]: string };
+  body?: string;
+  /** Set for NDJSON streams: called once per non-empty line. */
+  onLine?: (line: string) => void;
+}
+
+export interface HttpResponse {
+  status: number;
+  body: string;
+}
+
+export interface HttpCall {
+  done: Promise<HttpResponse>;
+  cancel(): void;
+}
+
+interface Pending {
+  onLine?: (line: string) => void;
+  resolve: (response: HttpResponse) => void;
+  reject: (error: Error) => void;
+}
+
+const pending: { [id: number]: Pending } = {};
+let nextId = 1;
+
+onNative('http', (message) => {
+  const request = pending[message.id];
+  if (!request) return;
+  if (message.type === 'line') {
+    if (request.onLine) request.onLine(message.data);
+    return;
+  }
+  delete pending[message.id];
+  if (message.type === 'done') request.resolve({ status: message.status, body: message.body });
+  else request.reject(new Error('No connection'));
+});
+
+function nativeHttp(bridge: NativeBridge, url: string, options: HttpOptions): HttpCall {
+  const id = nextId++;
+  const done = new Promise<HttpResponse>((resolve, reject) => {
+    pending[id] = { onLine: options.onLine, resolve, reject };
+    bridge.httpRequest(
+      id,
+      options.method || 'GET',
+      url,
+      JSON.stringify(options.headers || {}),
+      options.body || '',
+      !!options.onLine,
+    );
+  });
+  return {
+    done,
+    cancel() {
+      const request = pending[id];
+      if (!request) return;
+      delete pending[id];
+      bridge.httpCancel(id);
+      request.reject(new Error('Cancelled'));
+    },
+  };
+}
+
+function browserHttp(url: string, options: HttpOptions): HttpCall {
+  const controller = new AbortController();
+  const run = async (): Promise<HttpResponse> => {
+    const response = await fetch(url, {
+      method: options.method || 'GET',
+      headers: options.headers,
+      body: options.body,
+      signal: controller.signal,
+    });
+    const onLine = options.onLine;
+    if (!onLine || !response.ok || !response.body) {
+      return { status: response.status, body: await response.text() };
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let end = buffer.indexOf('\n');
+      while (end >= 0) {
+        const line = buffer.slice(0, end).trim();
+        buffer = buffer.slice(end + 1);
+        if (line) onLine(line);
+        end = buffer.indexOf('\n');
+      }
+    }
+    if (buffer.trim()) onLine(buffer.trim());
+    return { status: response.status, body: '' };
+  };
+  return { done: run(), cancel: () => controller.abort() };
+}
+
+export function http(url: string, options: HttpOptions = {}): HttpCall {
+  return native ? nativeHttp(native, url, options) : browserHttp(url, options);
+}
+
+// ---------------------------------------------------------------- Device
+
+export function keepScreenOn(on: boolean): void {
+  if (native) native.keepScreenOn(on);
+}
+
+export function copyText(text: string): void {
+  if (native) {
+    native.copy(text);
+    return;
+  }
+  if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+}
+
+export function shareText(text: string): void {
+  if (native) native.share(text);
+  else if ((navigator as any).share) (navigator as any).share({ text }).catch(() => {});
+  else copyText(text);
+}
+
+export function openUrl(url: string): void {
+  if (native) native.openUrl(url);
+  else window.open(url, '_blank');
+}
+
+export function takeLaunchUrl(): string {
+  return native ? native.takeLaunchUrl() : '';
+}
+
+export function installUpdate(url: string): void {
+  if (native) native.installUpdate(url);
+  else window.open(url, '_blank');
+}
+
+export const localLink = {
+  host(kind: string, name: string): void {
+    if (native) native.localHost(kind, name);
+  },
+  scan(kind: string): void {
+    if (native) native.localScan(kind);
+  },
+  join(kind: string, id: string): void {
+    if (native) native.localJoin(kind, id);
+  },
+  send(line: string): void {
+    if (native) native.localSend(line);
+  },
+  stop(): void {
+    if (native) native.localStop();
+  },
+};

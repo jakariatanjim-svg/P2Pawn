@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+// One version number for the web app and the APK: package.json.
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('package.json')).version
+def (major, minor, patch) = appVersion.tokenize('.').collect { it as int }
+
+// Release signing comes from the environment; keys never live in the repository.
+def keystore = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace = 'io.github.jakariatanjim_svg.p2pawn'
+    compileSdk = 36
+    enableKotlin = false
+
+    defaultConfig {
+        applicationId = 'io.github.jakariatanjim_svg.p2pawn'
+        minSdk = 21
+        // Android 17 asks before apps targeting 37 use the local network;
+        // at 36 Wi-Fi games work without that prompt.
+        targetSdk = 36
+        versionCode = major * 10000 + minor * 100 + patch
+        versionName = appVersion
+    }
+
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile = file(keystore)
+                storePassword = System.getenv('KEYSTORE_PASSWORD')
+                keyAlias = System.getenv('KEY_ALIAS')
+                keyPassword = System.getenv('KEY_PASSWORD')
+                enableV1Signing = true // Android 5 and 6 check only this one
+                enableV2Signing = true
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled = false
+            if (keystore) signingConfig = signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// The web app is built by `npm run build` before Gradle runs.
+def webBundle = file('src/main/assets/web/app.js')
+tasks.named('preBuild') {
+    doFirst {
+        if (!webBundle.exists()) throw new GradleException('Run "npm run build" first.')
+    }
+}

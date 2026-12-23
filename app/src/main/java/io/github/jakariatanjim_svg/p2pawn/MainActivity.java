@@ -1,0 +1,167 @@
+package io.github.jakariatanjim_svg.p2pawn;
+
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Log;
+import android.util.SparseArray;
+import android.view.WindowInsets;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedDispatcher;
+
+/** The app is one WebView showing assets/web, built from the web/ folder. */
+public class MainActivity extends Activity {
+    static final String TAG = "P2Pawn";
+    private static final String PAGE = "file:///android_asset/web/index.html";
+    private static final int ENABLE_BLUETOOTH = 1000;
+
+    private final SparseArray<Runnable[]> permissionRequests = new SparseArray<>();
+    private int nextRequest = 1;
+    private Runnable[] afterBluetooth;
+    private String launchUrl = "";
+    private WebView web;
+    private Bridge bridge;
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(31, 31, 31));
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(31, 31, 31));
+        web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        root.addView(web);
+        setContentView(root);
+        // Android 15 draws apps under the system bars; keep the page clear of them.
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false); // assets stay readable
+        settings.setAllowContentAccess(false);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+
+        bridge = new Bridge(this, web);
+        web.addJavascriptInterface(bridge, "P2PawnNative");
+        web.setWebViewClient(new WebViewClient() {
+            // Only the bundled app may use the bridge; anything else opens in a browser.
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                if (url.startsWith("file:///android_asset/web/")) return false;
+                bridge.openUrl(url);
+                return true;
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage message) {
+                Log.d(TAG, message.messageLevel() + " " + message.message() + " at "
+                        + message.sourceId() + ":" + message.lineNumber());
+                return true;
+            }
+        });
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
+        }
+
+        Uri data = getIntent().getData();
+        if (data != null && "p2pawn".equals(data.getScheme())) launchUrl = data.toString();
+        web.loadUrl(PAGE);
+    }
+
+    /** The Lichess sign-in comes back here as p2pawn://oauth?... */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri data = intent.getData();
+        if (data != null && "p2pawn".equals(data.getScheme())) bridge.opened(data.toString());
+    }
+
+    synchronized String takeLaunchUrl() {
+        String url = launchUrl;
+        launchUrl = "";
+        return url;
+    }
+
+    private void goBack() {
+        web.evaluateJavascript("!!(window.p2pawnBack && window.p2pawnBack())", handled -> {
+            if (!"true".equals(handled)) moveTaskToBack(true);
+        });
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        goBack();
+    }
+
+    @Override
+    protected void onDestroy() {
+        bridge.destroy();
+        ((FrameLayout) web.getParent()).removeView(web);
+        web.destroy();
+        super.onDestroy();
+    }
+
+    // ---------------- permissions and prompts
+
+    /** Runs granted once the permission is held, asking for it first if needed. */
+    void withPermission(String permission, Runnable granted, Runnable denied) {
+        if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            granted.run();
+            return;
+        }
+        int code = nextRequest++;
+        permissionRequests.put(code, new Runnable[] {granted, denied});
+        requestPermissions(new String[] {permission}, code);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        Runnable[] actions = permissionRequests.get(code);
+        if (actions == null) return;
+        permissionRequests.remove(code);
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        actions[ok ? 0 : 1].run();
+    }
+
+    @SuppressWarnings("deprecation")
+    void enableBluetooth(Runnable enabled, Runnable refused) {
+        afterBluetooth = new Runnable[] {enabled, refused};
+        startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), ENABLE_BLUETOOTH);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != ENABLE_BLUETOOTH || afterBluetooth == null) return;
+        Runnable[] actions = afterBluetooth;
+        afterBluetooth = null;
+        actions[result == RESULT_OK ? 0 : 1].run();
+    }
+}
