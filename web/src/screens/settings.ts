@@ -5,6 +5,7 @@ import { pop, type Screen } from '../app/router.ts';
 import { APP_COMMIT, APP_VERSION, isApp, openUrl } from '../app/platform.ts';
 import { PIECE_SETS, saveSettings, settings, type PieceSet, type TableMode } from '../app/store.ts';
 import { pieceUrl } from '../ui/board.ts';
+import { visitorTotal } from '../ui/glass.ts';
 import { applySeason, currentFestival, currentSeason, currentSky, preview, SEASONS, type SeasonId } from '../app/season.ts';
 import { FESTIVALS, type FestivalId } from '../app/festivals.ts';
 import { festivalSurprise } from '../ui/festival.ts';
@@ -125,6 +126,7 @@ export function settingsScreen(): Screen {
               syncAppIcon();
             })
           : null,
+        h('p', { class: 'muted' }, 'Visitors caught: ' + visitorTotal() + ' (one a day, when the window has one)'),
         toggle('Season sounds', settings.ambience, (value) => {
           saveSettings({ ambience: value });
           syncAmbience();

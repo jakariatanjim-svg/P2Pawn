@@ -683,6 +683,12 @@ function soft(c: CanvasRenderingContext2D, x: number, y: number, r: number, colo
   }
 }
 
+/** How many visitors have been caught so far, for the settings screen. */
+export function visitorTotal(): number {
+  const stats = readStore('p2pawn.visitors');
+  return stats && stats.total ? stats.total : 0;
+}
+
 /** Makes the season's picture answer the finger. Returns how to stop. */
 export function playWindow(host: HTMLElement, season: SeasonId, before: Node): () => void {
   return pane(host, before, season);
