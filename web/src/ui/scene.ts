@@ -1,0 +1,374 @@
+// A painted scene for each of the six seasons, drawn in SVG so it stays sharp on
+// any screen and adds almost nothing to the app. 360 x 200, ground at the bottom.
+import type { SeasonId } from '../app/season.ts';
+
+const n = (value: number) => Math.round(value * 10) / 10;
+
+/** The same numbers every time, so a scene always looks the same. */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 16807) % 2147483647;
+    return state / 2147483647;
+  };
+}
+
+function disc(x: number, y: number, r: number, fill: string, extra = ''): string {
+  return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${fill}" ${extra}/>`;
+}
+
+function shape(d: string, fill: string, extra = ''): string {
+  return `<path d="${d}" fill="${fill}" ${extra}/>`;
+}
+
+function line(d: string, stroke: string, width: number, extra = ''): string {
+  return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+}
+
+/** A top to bottom gradient over part of the picture. */
+function band(id: string, y: number, height: number, stops: Array<[number, string]>): string {
+  const colors = stops.map(([at, color]) => `<stop offset="${at}" stop-color="${color}"/>`).join('');
+  return (
+    `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${colors}</linearGradient></defs>` +
+    `<rect x="0" y="${y}" width="360" height="${height}" fill="url(#${id})"/>`
+  );
+}
+
+/** A soft round light: a sun halo, or a bank of mist when flattened. */
+function glow(id: string, x: number, y: number, rx: number, ry: number, color: string, opacity: number, move = ''): string {
+  return (
+    `<defs><radialGradient id="${id}"><stop offset="0" stop-color="${color}" stop-opacity="${opacity}"/>` +
+    `<stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>` +
+    `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#${id})">${move}</ellipse>`
+  );
+}
+
+function drift(dx: number, seconds: number): string {
+  return `<animateTransform attributeName="transform" type="translate" values="0 0;${dx} 0;0 0" dur="${seconds}s" repeatCount="indefinite"/>`;
+}
+
+function sway(degrees: number, x: number, y: number, seconds: number): string {
+  return `<animateTransform attributeName="transform" type="rotate" values="${-degrees} ${x} ${y};${degrees} ${x} ${y};${-degrees} ${x} ${y}" dur="${seconds}s" repeatCount="indefinite"/>`;
+}
+
+/** A far row of round tree tops, down to the bottom edge. */
+function treeline(y: number, color: string, seed: number, extra = ''): string {
+  const next = seeded(seed);
+  let d = `M0 200 V${y}`;
+  for (let x = 0; x < 360; ) {
+    const width = 14 + next() * 22;
+    d += ` q ${n(width / 2)} ${n(-6 - next() * 13)} ${n(width)} 0`;
+    x += width;
+  }
+  return shape(d + ' V200 Z', color, extra);
+}
+
+function cloud(x: number, y: number, size: number, color: string, opacity: number, move = ''): string {
+  return (
+    `<g opacity="${opacity}">` +
+    disc(x, y, 12 * size, color) +
+    disc(x + 15 * size, y - 7 * size, 16 * size, color) +
+    disc(x + 32 * size, y - size, 12 * size, color) +
+    `<rect x="${n(x - 11 * size)}" y="${n(y)}" width="${n(54 * size)}" height="${n(12 * size)}" rx="${n(6 * size)}" fill="${color}"/>` +
+    move +
+    '</g>'
+  );
+}
+
+/** A clump of leaves or flowers: many small discs inside an ellipse. */
+function canopy(x: number, y: number, rx: number, ry: number, colors: string[], count: number, size: number, seed: number): string {
+  const next = seeded(seed);
+  let out = '';
+  for (let i = 0; i < count; i++) {
+    const angle = next() * Math.PI * 2;
+    const reach = Math.sqrt(next());
+    out += disc(
+      x + Math.cos(angle) * reach * rx,
+      y + Math.sin(angle) * reach * ry,
+      size * (0.6 + next() * 0.7),
+      colors[Math.floor(next() * colors.length)],
+    );
+  }
+  return out;
+}
+
+/** A date palm with the clay pot that catches its sap overnight. */
+function datePalm(x: number, base: number, tall: number, color: string): string {
+  const top = base - tall;
+  let out = shape(`M${x - 4} ${base} L${x - 2.5} ${top} L${x + 2.5} ${top} L${x + 4} ${base} Z`, color);
+  for (let y = top + 8; y < base - 4; y += 7) out += line(`M${x - 4} ${y - 2} l4 3 l4 -3`, '#4a6376', 1);
+  const fronds = [[-38, 12], [-34, -9], [-18, -23], [3, -28], [23, -21], [36, -6], [38, 13], [-21, 18], [21, 20]];
+  fronds.forEach(([dx, dy]) => {
+    out += shape(
+      `M${x} ${top} Q${n(x + dx * 0.55)} ${top + dy - 15} ${x + dx} ${top + dy} Q${n(x + dx * 0.5)} ${top + dy - 6} ${x} ${top + 4} Z`,
+      color,
+    );
+  });
+  return (
+    out +
+    shape(`M${x + 5} ${top + 10} c8 0 9 7 6 11 c-3 4 -9 4 -12 0 c-3 -4 -2 -11 6 -11 Z`, '#b9653c') +
+    line(`M${x + 1} ${top + 10} h8`, '#e09163', 2)
+  );
+}
+
+/** Kash grass: a thin stem and a white plume bent by the wind. */
+function kash(x: number, base: number, tall: number, bend: number): string {
+  const tx = n(x + bend);
+  const ty = n(base - tall);
+  return (
+    line(`M${x} ${base} Q${x} ${n(base - tall * 0.6)} ${tx} ${ty}`, '#a9b873', 1.2) +
+    shape(`M${tx} ${n(ty + 2)} c2 -10 11 -15 21 -11 c-6 2 -9 6 -13 10 c-2 3 -5 4 -8 1 Z`, '#ffffff', 'opacity="0.95"') +
+    shape(`M${n(tx - 1)} ${n(ty + 5)} c6 -4 12 -4 17 0 c-6 0 -11 2 -16 3 Z`, '#eaf3f8', 'opacity="0.9"')
+  );
+}
+
+/** A ripe stalk of rice, heavy at the tip. */
+function paddy(x: number, base: number, tall: number, lean: number): string {
+  const tx = x + lean;
+  const ty = base - tall;
+  let out = line(`M${x} ${base} Q${x} ${n(ty - 5)} ${n(tx + 6)} ${n(ty + 3)}`, '#8c6a1c', 1);
+  for (let i = 0; i < 4; i++) {
+    const gx = n(tx + 2 + i * 2.2);
+    const gy = n(ty - 1 + i * 2.6);
+    out += `<ellipse cx="${gx}" cy="${gy}" rx="1.3" ry="2.7" fill="#f6d062" transform="rotate(35 ${gx} ${gy})"/>`;
+  }
+  return out;
+}
+
+/** A shimul or palash flower. */
+function blossom(x: number, y: number, size: number, color: string): string {
+  let out = '';
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    out += disc(x + Math.cos(angle) * 3 * size, y + Math.sin(angle) * 3 * size, 2.7 * size, color);
+  }
+  return out + disc(x, y, 1.6 * size, '#ffcf3f');
+}
+
+/** A kadam flower: a golden ball with white threads all round. */
+function kadam(x: number, y: number, r: number): string {
+  let out = '';
+  for (let i = 0; i < 20; i++) {
+    const angle = (i / 20) * Math.PI * 2;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    out += line(`M${n(x + cos * r)} ${n(y + sin * r)} l${n(cos * 3)} ${n(sin * 3)}`, '#fff3d0', 1);
+  }
+  return out + disc(x, y, r, '#eea01b') + disc(x - r * 0.25, y - r * 0.25, r * 0.55, '#ffd35a', 'opacity="0.85"');
+}
+
+function hut(x: number, y: number, width: number, wall: string, roof: string): string {
+  return (
+    shape(`M${x} ${y} h${width} v${n(-width * 0.36)} h${-width} Z`, wall) +
+    shape(`M${x - 5} ${n(y - width * 0.33)} L${x + width / 2} ${n(y - width * 0.78)} L${x + width + 5} ${n(y - width * 0.33)} Z`, roof) +
+    `<rect x="${n(x + width * 0.4)}" y="${n(y - width * 0.24)}" width="${n(width * 0.2)}" height="${n(width * 0.24)}" fill="#2a1a0e"/>`
+  );
+}
+
+/** The country boat with a woven hood. */
+function nouka(x: number, y: number): string {
+  return (
+    shape(
+      `M${x - 50} ${y - 8} C${x - 34} ${y + 13} ${x + 32} ${y + 13} ${x + 54} ${y - 13} C${x + 32} ${y} ${x - 30} ${y + 2} ${x - 50} ${y - 8} Z`,
+      '#3b2417',
+    ) +
+    shape(`M${x - 20} ${y - 1} C${x - 18} ${y - 24} ${x + 16} ${y - 24} ${x + 18} ${y - 1} Z`, '#a8844b') +
+    line(`M${x - 12} ${y - 2} q1 -14 9 -16 M${x - 2} ${y - 1} q0 -15 6 -17 M${x + 9} ${y - 2} q-1 -10 3 -12`, '#6d5128', 1.2) +
+    disc(x + 34, y - 21, 3.4, '#1c2a2e') +
+    line(`M${x + 34} ${y - 18} l-1 13 M${x + 33} ${y - 14} l8 4`, '#1c2a2e', 2.6) +
+    line(`M${x + 42} ${y - 30} L${x + 30} ${y + 16}`, '#c7a56d', 1.4)
+  );
+}
+
+function butterfly(x: number, y: number, size: number, color: string): string {
+  return (
+    `<g transform="translate(${x} ${y}) scale(${size})">` +
+    shape('M0 0 C-9 -13 -19 -7 -11 1 C-17 4 -11 12 0 3 Z', color) +
+    shape('M0 0 C9 -13 19 -7 11 1 C17 4 11 12 0 3 Z', color) +
+    line('M0 -3 v9', '#3b2618', 1.6) +
+    '</g>'
+  );
+}
+
+function winter(): string {
+  return (
+    band('w-sky', 0, 200, [[0, '#3b5676'], [0.62, '#a8bfd1'], [1, '#e0e8ee']]) +
+    glow('w-halo', 266, 62, 54, 54, '#fff0c8', 0.95) +
+    disc(266, 62, 15, '#fff5d8') +
+    treeline(124, '#92a8bb', 3, 'opacity="0.75"') +
+    treeline(138, '#6d879c', 11) +
+    glow('w-mist1', 100, 136, 180, 13, '#ffffff', 0.85, drift(28, 17)) +
+    shape('M0 152 Q90 142 180 151 T360 148 V200 H0 Z', '#47627a') +
+    hut(232, 156, 24, '#2c4254', '#1f3142') +
+    hut(262, 158, 18, '#2c4254', '#1f3142') +
+    glow('w-mist2', 250, 158, 190, 14, '#ffffff', 0.7, drift(-32, 21)) +
+    datePalm(44, 184, 96, '#203240') +
+    datePalm(322, 190, 120, '#1a2b39') +
+    datePalm(92, 176, 58, '#35505f') +
+    shape('M0 178 Q110 166 220 180 T360 174 V200 H0 Z', '#1d2f3d') +
+    glow('w-mist3', 170, 182, 200, 10, '#dfeaf2', 0.5, drift(36, 25))
+  );
+}
+
+function spring(): string {
+  const reds = ['#e23a27', '#f2542d', '#d92b22', '#ff6e3a'];
+  const next = seeded(29);
+  let flowers = '';
+  [[236, 108], [258, 66], [330, 84], [346, 136], [300, 58], [318, 112], [272, 90]].forEach(([x, y]) => {
+    for (let i = 0; i < 6; i++) {
+      flowers += blossom(x + next() * 30 - 15, y + next() * 22 - 11, 0.75 + next() * 0.45, reds[Math.floor(next() * reds.length)]);
+    }
+  });
+  let marigolds = '';
+  for (let i = 0; i < 24; i++) {
+    const x = next() * 236;
+    const y = 180 + next() * 18;
+    marigolds += disc(x, y, 4.6, next() > 0.5 ? '#f59a00' : '#ffc21f') + disc(x, y, 2.3, '#ffdc5e') + disc(x, y, 1, '#e8590c');
+  }
+  return (
+    band('s-sky', 0, 200, [[0, '#cf6257'], [0.55, '#f5a768'], [1, '#ffe6b8']]) +
+    glow('s-halo', 96, 66, 58, 58, '#fff1c0', 0.9) +
+    disc(96, 66, 17, '#fff2c6') +
+    shape('M0 132 C60 108 122 112 184 128 S300 108 360 122 V200 H0 Z', '#adc474') +
+    shape('M0 152 C80 132 160 142 222 150 S322 136 360 142 V200 H0 Z', '#78a655') +
+    shape('M0 172 Q180 156 360 170 V200 H0 Z', '#4d7e3b') +
+    line('M298 202 C295 162 288 130 290 92', '#4a2e23', 10) +
+    line('M290 134 C270 118 254 114 236 108 M290 114 C302 98 314 90 330 84 M290 96 C280 80 270 70 258 66 M292 152 C312 138 330 134 346 136 M290 92 l10 -34', '#4a2e23', 4) +
+    flowers +
+    shape('M262 104 c6 -7 16 -5 17 1 l9 2 l-10 3 c-5 4 -13 3 -16 -1 l-9 4 Z', '#1f1712') +
+    marigolds +
+    `<g>${butterfly(150, 104, 0.8, '#ffd23f')}${drift(14, 7)}</g>` +
+    `<g>${butterfly(196, 70, 0.6, '#fff1d6')}${drift(-18, 9)}</g>`
+  );
+}
+
+function summer(): string {
+  return (
+    band('g-sky', 0, 200, [[0, '#c4461f'], [0.5, '#f18a38'], [1, '#ffd889']]) +
+    glow('g-halo', 250, 66, 100, 100, '#fff2b4', 0.9) +
+    disc(250, 66, 27, '#fff2c0') +
+    treeline(128, '#a94f28', 21, 'opacity="0.85"') +
+    band('g-land', 144, 56, [[0, '#c9803e'], [1, '#86491f']]) +
+    line('M140 160 l14 6 l6 10 l16 4 M154 166 l12 -5 M196 188 l18 -6 l10 8 M236 168 l-12 8 l2 10 M110 190 l16 -4 l12 8', '#6e3814', 1.2) +
+    line('M118 136 q14 -5 28 0 t28 0 M190 132 q14 -5 28 0 t28 0 M170 148 q14 -5 28 0 t28 0', '#fff0c4', 1.6, 'opacity="0.45"') +
+    line('M66 182 C62 156 70 138 60 116 M63 146 C50 130 40 124 28 122 M66 138 C78 122 90 118 104 114', '#4a2717', 7) +
+    canopy(66, 100, 62, 32, ['#c92a14', '#e8441c', '#ff6a26', '#ff8a2e'], 110, 5.4, 7) +
+    canopy(62, 104, 56, 26, ['#5f7c2c', '#6f8f34'], 14, 3, 9) +
+    line('M310 184 C308 160 314 142 306 122 M309 150 C320 138 328 136 338 134', '#4a2c14', 7) +
+    canopy(308, 112, 40, 28, ['#3d5c22', '#4f7529', '#5f8a30'], 70, 7, 13) +
+    line('M290 128 v10 M304 134 v12 M324 126 v11 M314 120 v12', '#54741f', 1) +
+    [[290, 142], [304, 150], [324, 141], [314, 136]]
+      .map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="4" ry="5.6" fill="#ffc230" transform="rotate(22 ${x} ${y})"/>`)
+      .join('') +
+    shape('M0 188 Q90 180 180 190 T360 184 V200 H0 Z', '#6b3716')
+  );
+}
+
+function monsoon(): string {
+  const next = seeded(41);
+  let rain = '';
+  for (let i = 0; i < 60; i++) rain += `M${n(next() * 390)} ${n(next() * 190)} l-4 12 `;
+  const leaves = [[344, 26, 28], [318, 34, -34], [300, 58, 24], [352, 50, 66]]
+    .map(([x, y, turn]) => `<ellipse cx="${x}" cy="${y}" rx="19" ry="9" fill="#2f6d46" transform="rotate(${turn} ${x} ${y})"/>`)
+    .join('');
+  return (
+    band('m-sky', 0, 200, [[0, '#1e2c40'], [0.6, '#48657e'], [1, '#84a0ab']]) +
+    cloud(16, 30, 2.1, '#2d4156', 1, drift(16, 19)) +
+    cloud(142, 20, 2.5, '#394f68', 1, drift(-14, 23)) +
+    cloud(268, 46, 1.7, '#2a3c51', 1, drift(12, 17)) +
+    treeline(122, '#24463e', 5) +
+    treeline(131, '#18342e', 17) +
+    band('m-river', 132, 68, [[0, '#4a7282'], [1, '#1b3440']]) +
+    line('M20 148 h30 M90 142 h18 M238 150 h36 M300 164 h26 M44 176 h40 M262 184 h30 M120 190 h22 M330 142 h16', '#cfe8ee', 1.4, 'opacity="0.4"') +
+    `<g>${nouka(160, 163)}<animateTransform attributeName="transform" type="translate" values="0 0;5 2;0 0" dur="5s" repeatCount="indefinite"/></g>` +
+    line(rain, '#d8ecf4', 0.9, 'opacity="0.35"') +
+    line('M366 6 C340 22 320 30 294 54 M330 30 C326 40 328 46 330 50 M312 40 C306 34 298 34 290 36', '#3c2a1a', 3) +
+    leaves +
+    kadam(300, 66, 11) +
+    kadam(332, 48, 9) +
+    kadam(282, 40, 7.5)
+  );
+}
+
+function autumn(): string {
+  const next = seeded(53);
+  const field = (from: number, to: number, count: number) => {
+    let out = '';
+    for (let i = 0; i < count; i++) {
+      out += kash(n(from + next() * (to - from)), n(188 + next() * 14), n(26 + next() * 36), n(5 + next() * 9));
+    }
+    return out;
+  };
+  return (
+    band('a-sky', 0, 200, [[0, '#2767ae'], [0.6, '#6db0e3'], [1, '#d6eef9']]) +
+    cloud(36, 54, 1.6, '#ffffff', 0.96, drift(22, 29)) +
+    cloud(190, 34, 1.2, '#ffffff', 0.92, drift(-18, 33)) +
+    cloud(286, 78, 0.9, '#ffffff', 0.88, drift(12, 23)) +
+    treeline(128, '#5a8d69', 9) +
+    band('a-river', 136, 22, [[0, '#a5d5f2'], [1, '#6fa9d6']]) +
+    line('M40 142 h26 M120 147 h40 M230 141 h22 M290 149 h34', '#ffffff', 1.2, 'opacity="0.7"') +
+    shape('M0 156 Q90 148 180 158 T360 152 V200 H0 Z', '#5d8f4d') +
+    `<g>${field(0, 116, 17)}${sway(2.2, 60, 200, 5)}</g>` +
+    `<g>${field(122, 236, 10)}${sway(2.8, 180, 200, 6)}</g>` +
+    `<g>${field(238, 346, 17)}${sway(2.4, 300, 200, 5.4)}</g>` +
+    shape('M0 190 Q90 182 180 192 T360 186 V200 H0 Z', '#3f6b39')
+  );
+}
+
+function lateAutumn(): string {
+  const next = seeded(67);
+  const rows = (y: number, count: number) => {
+    let out = '';
+    for (let i = 0; i < count; i++) {
+      out += paddy(n((i * 368) / count + next() * 6 - 6), n(y + next() * 6), n(14 + next() * 9), n(next() * 5));
+    }
+    return out;
+  };
+  return (
+    band('h-sky', 0, 200, [[0, '#a4502a'], [0.55, '#e39a4b'], [1, '#f9de9b']]) +
+    glow('h-halo', 80, 100, 66, 66, '#fff0b8', 0.9) +
+    disc(80, 100, 21, '#ffe9ae') +
+    line('M168 58 q6 -6 11 0 q5 -6 11 0 M196 44 q5 -5 9 0 q4 -5 9 0 M214 66 q5 -5 9 0 q4 -5 9 0', '#5c2f18', 1.6) +
+    treeline(124, '#8c5c2b', 13) +
+    hut(262, 146, 30, '#7a4c22', '#5d3717') +
+    hut(300, 149, 22, '#7a4c22', '#5d3717') +
+    band('h-field', 146, 54, [[0, '#dcab3f'], [1, '#94671b']]) +
+    shape('M204 158 C204 142 213 122 224 116 C235 122 244 142 244 158 Z', '#c48f2b') +
+    line('M224 116 v-9 M214 134 l-4 14 M224 128 v24 M234 136 l4 14', '#805716', 1.4) +
+    `<g>${rows(170, 40)}${sway(0.6, 180, 200, 6)}</g>` +
+    `<g>${rows(186, 38)}${sway(0.9, 180, 200, 5)}</g>` +
+    `<g>${rows(204, 34)}${sway(1.1, 180, 210, 5.6)}</g>` +
+    glow('h-mist', 180, 152, 220, 9, '#fff3d6', 0.45, drift(24, 21))
+  );
+}
+
+const SCENES: { [id in SeasonId]: () => string } = {
+  summer,
+  monsoon,
+  autumn,
+  'late-autumn': lateAutumn,
+  winter,
+  spring,
+};
+
+export function sceneSvg(id: SeasonId, animate: boolean): string {
+  const svg =
+    '<svg viewBox="0 0 360 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + SCENES[id]() + '</svg>';
+  return animate ? svg : svg.replace(/<animate[^>]*\/>/g, '');
+}
+
+/** A quiet outline of the season along the bottom of the other screens. */
+export function horizonSvg(id: SeasonId, color: string): string {
+  const next = seeded(83);
+  let art = '';
+  if (id === 'winter') art = treeline(68, color, 4) + datePalm(36, 86, 56, color) + datePalm(322, 88, 62, color);
+  else if (id === 'spring') {
+    art = shape('M0 62 C70 40 150 58 210 68 S310 50 360 56 V90 H0 Z', color);
+    for (let i = 0; i < 12; i++) art += blossom(n(250 + next() * 100), n(28 + next() * 26), 1, color);
+  } else if (id === 'summer') art = treeline(74, color, 6) + canopy(58, 52, 40, 22, [color], 60, 5, 7) + line('M58 62 v26', color, 6);
+  else if (id === 'monsoon') art = shape('M0 66 q30 -10 60 0 t60 0 t60 0 t60 0 t60 0 t60 0 V90 H0 Z', color) + nouka(268, 62);
+  else if (id === 'autumn') {
+    for (let i = 0; i < 34; i++) art += kash(n(next() * 350), 92, n(20 + next() * 40), n(5 + next() * 9));
+  } else for (let i = 0; i < 80; i++) art += paddy(n(i * 4.6), 92, n(14 + next() * 24), n(next() * 5));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 90"><g opacity="0.13">${art.replace(/#\w{6}/g, color)}</g></svg>`;
+}

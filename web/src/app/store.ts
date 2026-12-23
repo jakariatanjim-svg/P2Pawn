@@ -1,4 +1,5 @@
 // Settings and saved data, kept on this device only.
+import type { SeasonId } from './season.ts';
 
 export function readJson<T>(key: string, fallback: T): T {
   try {
@@ -33,9 +34,18 @@ export interface Settings {
   legalMoves: boolean;
   table: TableMode;
   name: string;
+  season: SeasonId | 'auto';
+  effects: boolean;
 }
 
-const DEFAULTS: Settings = { sounds: true, legalMoves: true, table: 'face', name: '' };
+const DEFAULTS: Settings = {
+  sounds: true,
+  legalMoves: true,
+  table: 'face',
+  name: '',
+  season: 'auto',
+  effects: true,
+};
 
 export const settings: Settings = Object.assign({}, DEFAULTS, readJson<Partial<Settings>>('p2pawn.settings', {}));
 
