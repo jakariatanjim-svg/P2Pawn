@@ -129,6 +129,11 @@ final class Updater {
         }
     }
 
+    /** The screen is closing: don't keep it alive. */
+    void detach() {
+        if (latest == this) latest = null;
+    }
+
     /** The installer said no: offer the button again. */
     static void failed(boolean cancelledByUser) {
         if (latest != null) latest.report(cancelledByUser ? "ready" : "error", 0);
