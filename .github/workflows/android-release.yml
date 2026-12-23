@@ -1,0 +1,153 @@
+# Android — Release (Primary)
+#
+# Picks the next version from the tags, builds and signs the APK, then creates the
+# tag and the GitHub release, with auto-generated notes and the APK attached.
+#
+# It commits nothing to the repository and never changes an earlier release.
+# Releases come from the default branch; from any other branch, tick "confirm".
+name: Android — Release (Primary)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version override such as 2.0 or 2.0.1 (leave empty for the next one)'
+        type: string
+      confirm:
+        description: 'Release from a branch other than the default one'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# One release at a time; later runs wait their turn instead of replacing each other.
+concurrency:
+  group: android-release
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the branch
+        if: github.ref_name != github.event.repository.default_branch && !inputs.confirm
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          echo "::error::Releases come from $DEFAULT_BRANCH. Run the workflow there, or tick confirm to release this branch."
+          exit 1
+
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check the signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is missing. Add it under Settings → Secrets and variables → Actions."
+              exit 1
+            fi
+          done
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          gradle-version: '9.9.4'
+
+      # A broken keystore stops the run here, before the long steps.
+      - name: Open the keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/release.p12"
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.p12" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS"; then
+            echo "::error::The keystore does not open. Check that ANDROID_KEYSTORE_BASE64 is the whole value and that the password and alias belong to it."
+            exit 1
+          fi
+
+      - name: Work out the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERRIDE: ${{ inputs.version }}
+        run: node scripts/version.mjs
+
+      - name: Install, typecheck and test
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Build the web app
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: npm run build
+
+      - name: Build and sign the APK
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          KEYSTORE_FILE: ${{ runner.temp }}/release.p12
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon lintRelease assembleRelease
+
+      - name: Verify the signature
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$tools/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+
+      # gh creates the tag on the commit that was just built.
+      - name: Publish the release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          name=${GITHUB_REPOSITORY#*/}
+          apk="$RUNNER_TEMP/$name-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --silent 2>/dev/null; then
+            echo "::error::The tag v$VERSION already exists. Run the workflow again to get the next version."
+            exit 1
+          fi
+          url=$(gh release create "v$VERSION" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$name — v$VERSION" --generate-notes --latest)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+          URL: ${{ steps.publish.outputs.url }}
+        run: |
+          {
+            echo '| Branch | Version | Tag | Release |'
+            echo '| --- | --- | --- | --- |'
+            echo "| $BRANCH | $VERSION | v$VERSION | $URL |"
+          } >> "$GITHUB_STEP_SUMMARY"
