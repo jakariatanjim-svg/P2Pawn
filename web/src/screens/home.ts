@@ -31,6 +31,15 @@ function mode(name: IconName, title: string, detail: string, open: () => Screen,
   );
 }
 
+let introPlayed = false;
+
+/** The brand knight, the same as the app icon, whatever set is in play. It rises once per launch. */
+function brandKnight(): HTMLImageElement {
+  const img = h('img', { src: 'pieces/tatiana/wN.svg', alt: '', class: introPlayed ? null : 'intro' });
+  introPlayed = true;
+  return img;
+}
+
 export function homeScreen(): Screen {
   const banner = h('div', null);
   const resume = h('div', null);
@@ -86,8 +95,7 @@ export function homeScreen(): Screen {
     h(
       'header',
       { class: 'brand' },
-      // The brand knight, the same as the app icon, whatever set is in play.
-      h('img', { src: 'pieces/tatiana/wN.svg', alt: '' }),
+      brandKnight(),
       h('h1', null, 'P2Pawn'),
       iconButton('settings', 'Settings', () => push(settingsScreen())),
     ),

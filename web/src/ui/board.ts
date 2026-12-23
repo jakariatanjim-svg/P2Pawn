@@ -112,6 +112,16 @@ export class BoardView {
     }
     if (state.ply !== this.shownPly) this.skipAnimation = false;
     this.shownPly = state.ply;
+    if (state.check && (!previous || previous.check !== state.check)) this.nudge(state.check);
+  }
+
+  /** The king in check shakes once; it does not keep moving. */
+  private nudge(square: Square): void {
+    const img = this.cells[this.indexOf(square)].img;
+    img.className = 'piece nudge';
+    window.setTimeout(() => {
+      img.className = 'piece';
+    }, 400);
   }
 
   private squareOf(index: number): { square: Square; file: number; rank: number } {
@@ -179,7 +189,8 @@ export class BoardView {
     const rest = img.style.transform;
     img.style.transform = 'translate(' + dx + 'px,' + dy + 'px) ' + rest;
     void img.offsetWidth; // apply the start position before animating
-    img.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)';
+    // A slight overshoot, so the piece settles onto its square.
+    img.style.transition = 'transform 160ms cubic-bezier(0.34, 1.4, 0.64, 1)';
     img.style.transform = rest;
   }
 
@@ -289,7 +300,8 @@ export class BoardView {
       drag.moved = true;
       const source = this.cells[this.indexOf(drag.from)].img;
       this.ghost.src = source.getAttribute('src') || '';
-      this.ghost.style.transform = source.style.transform;
+      // The piece lifts a little off the board while it is dragged.
+      this.ghost.style.transform = 'scale(1.08) ' + source.style.transform;
       this.ghost.style.width = this.ghost.style.height = this.size / 6 + 'px';
       this.ghost.style.display = '';
       this.paint();

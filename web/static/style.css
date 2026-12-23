@@ -460,6 +460,11 @@ summary {
   margin-right: 8px;
 }
 
+.brand img.intro {
+  -webkit-animation: rise 520ms var(--ease);
+  animation: rise 520ms var(--ease);
+}
+
 .brand h1 {
   flex: 1;
   font: 400 32px/1 var(--serif);
@@ -911,19 +916,36 @@ input.code-input {
 .sq.check .mark {
   border-radius: 6px;
   background: rgba(229, 72, 77, 0.82);
-  -webkit-animation: checked 0.8s ease-in-out 4;
-  animation: checked 0.8s ease-in-out 4;
 }
 
-@-webkit-keyframes checked {
+/* The king's one shake when it comes into check. Only margin moves, so a
+   rotated piece keeps its turn. */
+.piece.nudge {
+  -webkit-animation: nudge 360ms ease-out;
+  animation: nudge 360ms ease-out;
+}
+
+@-webkit-keyframes nudge {
+  25% {
+    margin-left: -4px;
+  }
   50% {
-    box-shadow: 0 0 18px 7px rgba(255, 86, 86, 0.9);
+    margin-left: 4px;
+  }
+  75% {
+    margin-left: -2px;
   }
 }
 
-@keyframes checked {
+@keyframes nudge {
+  25% {
+    margin-left: -4px;
+  }
   50% {
-    box-shadow: 0 0 18px 7px rgba(255, 86, 86, 0.9);
+    margin-left: 4px;
+  }
+  75% {
+    margin-left: -2px;
   }
 }
 
@@ -988,6 +1010,8 @@ input.code-input {
   position: absolute;
   z-index: 5;
   pointer-events: none;
+  -webkit-filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
 }
 
 .picker {
