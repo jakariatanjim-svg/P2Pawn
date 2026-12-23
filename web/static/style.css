@@ -960,6 +960,82 @@ input.code-input {
   pointer-events: none;
 }
 
+/* A captured piece shrinks away on its square. */
+.vanish {
+  position: absolute;
+  top: 1%;
+  left: 4%;
+  width: 92%;
+  height: 92%;
+  z-index: 1;
+  pointer-events: none;
+  -webkit-animation: vanish 220ms ease-in forwards;
+  animation: vanish 220ms ease-in forwards;
+}
+
+.vanish img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@-webkit-keyframes vanish {
+  to {
+    opacity: 0;
+    -webkit-transform: scale(0.2);
+    transform: scale(0.2);
+  }
+}
+
+@keyframes vanish {
+  to {
+    opacity: 0;
+    -webkit-transform: scale(0.2);
+    transform: scale(0.2);
+  }
+}
+
+/* A promoted pawn: one ring opens around its new square and fades. */
+.sq.promoted:after {
+  content: '';
+  position: absolute;
+  top: 12%;
+  right: 12%;
+  bottom: 12%;
+  left: 12%;
+  border: 3px solid #ffdc6e;
+  border-radius: 50%;
+  pointer-events: none;
+  -webkit-animation: ring 420ms ease-out;
+  animation: ring 420ms ease-out;
+}
+
+@-webkit-keyframes ring {
+  from {
+    opacity: 1;
+    -webkit-transform: scale(0.4);
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    -webkit-transform: scale(1.1);
+    transform: scale(1.1);
+  }
+}
+
+@keyframes ring {
+  from {
+    opacity: 1;
+    -webkit-transform: scale(0.4);
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    -webkit-transform: scale(1.1);
+    transform: scale(1.1);
+  }
+}
+
 .dot {
   display: none;
   position: absolute;
