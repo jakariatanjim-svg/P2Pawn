@@ -1,0 +1,346 @@
+// The season's weather, drawn on one canvas behind the whole app: fog and dew in
+// winter, rain in the monsoon, falling flowers in summer and spring.
+import type { SeasonId } from '../app/season.ts';
+
+type Kind =
+  | 'fog' | 'dew' | 'palash' | 'marigold' | 'butterfly' | 'krishnachura' | 'dust'
+  | 'rain' | 'ripple' | 'fluff' | 'shiuli' | 'chaff' | 'leaf';
+
+const RECIPES: { [id in SeasonId]: Array<[number, Kind]> } = {
+  summer: [[14, 'krishnachura'], [26, 'dust']],
+  monsoon: [[80, 'rain'], [9, 'ripple']],
+  autumn: [[16, 'fluff'], [7, 'shiuli']],
+  'late-autumn': [[3, 'fog'], [28, 'chaff'], [7, 'leaf']],
+  winter: [[6, 'fog'], [30, 'dew']],
+  spring: [[10, 'palash'], [8, 'marigold'], [2, 'butterfly']],
+};
+
+interface Particle {
+  kind: Kind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  angle: number;
+  spin: number;
+  phase: number;
+}
+
+let canvas: HTMLCanvasElement | null = null;
+let context: CanvasRenderingContext2D | null = null;
+let particles: Particle[] = [];
+let season: SeasonId | null = null;
+let calm = false;
+let frame = 0;
+let last = 0;
+let width = 0;
+let height = 0;
+const sprites: { [key: string]: HTMLCanvasElement } = {};
+
+const random = (min: number, max: number) => min + Math.random() * (max - min);
+
+export function motionAllowed(): boolean {
+  return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+/** Flower, leaf and fog shapes are painted once and stamped many times. */
+function sprite(kind: Kind): HTMLCanvasElement {
+  if (sprites[kind]) return sprites[kind];
+  const el = document.createElement('canvas');
+  const size = kind === 'fog' ? 128 : 40;
+  el.width = el.height = size;
+  const c = el.getContext('2d') as CanvasRenderingContext2D;
+  c.translate(size / 2, size / 2);
+  if (kind === 'fog') {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 64);
+    g.addColorStop(0, 'rgba(226,236,244,0.2)');
+    g.addColorStop(1, 'rgba(226,236,244,0)');
+    c.fillStyle = g;
+    c.fillRect(-64, -64, 128, 128);
+  } else if (kind === 'shiuli') {
+    c.fillStyle = 'rgba(255,255,255,0.92)';
+    for (let i = 0; i < 6; i++) {
+      c.rotate(Math.PI / 3);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(7, -9, 0, -18);
+      c.quadraticCurveTo(-7, -9, 0, 0);
+      c.fill();
+    }
+    c.fillStyle = '#ff7a1a';
+    c.beginPath();
+    c.arc(0, 0, 4.5, 0, Math.PI * 2);
+    c.fill();
+  } else if (kind === 'marigold') {
+    ['#f08c00', '#ffb000', '#ffd43b'].forEach((color, ring) => {
+      c.fillStyle = color;
+      const r = 14 - ring * 4;
+      for (let i = 0; i < 10; i++) {
+        c.beginPath();
+        c.arc(Math.cos(i * 0.63) * r * 0.7, Math.sin(i * 0.63) * r * 0.7, r * 0.42, 0, Math.PI * 2);
+        c.fill();
+      }
+    });
+  } else if (kind === 'fluff') {
+    c.strokeStyle = 'rgba(255,255,255,0.75)';
+    c.lineWidth = 1;
+    for (let i = 0; i < 11; i++) {
+      c.rotate((Math.PI * 2) / 11);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(5, -8, 2, -17);
+      c.stroke();
+    }
+    c.fillStyle = '#ffffff';
+    c.beginPath();
+    c.arc(0, 0, 3, 0, Math.PI * 2);
+    c.fill();
+  } else if (kind === 'butterfly') {
+    c.fillStyle = '#ffcf3a';
+    [-1, 1].forEach((side) => {
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.bezierCurveTo(side * 9, -18, side * 22, -10, side * 12, 0);
+      c.bezierCurveTo(side * 20, 6, side * 10, 16, 0, 3);
+      c.fill();
+    });
+    c.fillStyle = '#3b2618';
+    c.fillRect(-1, -8, 2, 17);
+  } else {
+    // A petal, or a dry leaf with its rib.
+    const colors = kind === 'leaf' ? ['#8c5a1e', '#d0962f'] : kind === 'palash' ? ['#c92116', '#ff6a2c'] : ['#e0300f', '#ff8a2a'];
+    const g = c.createLinearGradient(0, -18, 0, 18);
+    g.addColorStop(0, colors[1]);
+    g.addColorStop(1, colors[0]);
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(0, -18);
+    c.bezierCurveTo(14, -12, 12, 10, 0, 18);
+    c.bezierCurveTo(-12, 10, -14, -12, 0, -18);
+    c.fill();
+    if (kind === 'leaf') {
+      c.strokeStyle = '#6b4215';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(0, -16);
+      c.lineTo(0, 19);
+      c.stroke();
+    }
+  }
+  sprites[kind] = el;
+  return el;
+}
+
+/** Gives a particle a fresh start: anywhere on screen, or just outside it. */
+function spawn(p: Particle, anywhere: boolean): Particle {
+  p.x = random(0, width);
+  p.y = anywhere ? random(0, height) : -30;
+  p.angle = random(0, Math.PI * 2);
+  p.phase = random(0, Math.PI * 2);
+  p.spin = random(-1.4, 1.4);
+  p.vx = random(-8, 12);
+  p.vy = random(18, 38);
+  p.size = random(9, 15);
+  switch (p.kind) {
+    case 'rain':
+      p.x = random(0, width * 1.2);
+      p.vy = random(520, 760);
+      p.vx = -p.vy * 0.2;
+      p.size = random(10, 18);
+      break;
+    case 'ripple':
+      p.y = random(height * 0.7, height);
+      p.phase = anywhere ? Math.random() : 0;
+      break;
+    case 'fog':
+      p.size = random(280, 460);
+      p.x = anywhere ? random(0, width) : -p.size / 2;
+      p.y = random(height * 0.3, height);
+      p.vx = random(5, 13);
+      break;
+    case 'dew':
+      p.vy = random(2, 7);
+      p.size = random(0.8, 1.9);
+      break;
+    case 'dust':
+    case 'chaff':
+      p.y = anywhere ? p.y : height + 8;
+      p.vy = -random(7, 18);
+      p.size = random(1, 2.4);
+      break;
+    case 'fluff':
+      p.x = anywhere ? p.x : -20;
+      p.y = random(0, height);
+      p.vx = random(10, 24);
+      p.vy = random(-3, 6);
+      break;
+    case 'butterfly':
+      p.x = random(width * 0.1, width * 0.9);
+      p.y = random(height * 0.2, height * 0.7);
+      p.vx = random(18, 28);
+      p.size = random(16, 20);
+      break;
+  }
+  return p;
+}
+
+function step(p: Particle, dt: number, t: number): void {
+  switch (p.kind) {
+    case 'rain':
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y > height + 20) spawn(p, false);
+      return;
+    case 'ripple':
+      p.phase += dt * 0.9;
+      if (p.phase > 1) spawn(p, false);
+      return;
+    case 'fog':
+      p.x += p.vx * dt;
+      if (p.x - p.size / 2 > width) spawn(p, false);
+      return;
+    case 'dew':
+      p.y += p.vy * dt;
+      if (p.y > height + 4) spawn(p, false);
+      return;
+    case 'dust':
+    case 'chaff':
+      p.x += (p.vx + Math.sin(t + p.phase) * 8) * dt;
+      p.y += p.vy * dt;
+      if (p.y < -6) spawn(p, false);
+      return;
+    case 'fluff':
+      p.x += p.vx * dt;
+      p.y += (p.vy + Math.sin(t * 1.3 + p.phase) * 10) * dt;
+      p.angle += p.spin * dt * 0.3;
+      if (p.x > width + 20 || p.y > height + 20 || p.y < -30) spawn(p, false);
+      return;
+    case 'butterfly':
+      p.angle += random(-2, 2) * dt;
+      p.x += Math.cos(p.angle) * p.vx * dt;
+      p.y += Math.sin(p.angle) * p.vx * 0.6 * dt;
+      if (p.x < 16 || p.x > width - 16) p.angle = Math.PI - p.angle;
+      if (p.y < 60 || p.y > height * 0.85) p.angle = -p.angle;
+      p.x = Math.max(16, Math.min(width - 16, p.x));
+      p.y = Math.max(60, Math.min(height * 0.85, p.y));
+      return;
+    default:
+      p.x += (p.vx + Math.sin(t * 1.2 + p.phase) * 18) * dt;
+      p.y += p.vy * dt;
+      p.angle += p.spin * dt;
+      if (p.y > height + 20 || p.x < -30 || p.x > width + 30) spawn(p, false);
+  }
+}
+
+function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
+  switch (p.kind) {
+    case 'rain':
+      c.strokeStyle = 'rgba(190,222,236,0.3)';
+      c.lineWidth = 1.1;
+      c.beginPath();
+      c.moveTo(p.x, p.y);
+      c.lineTo(p.x - (p.vx / p.vy) * p.size, p.y - p.size);
+      c.stroke();
+      return;
+    case 'ripple':
+      c.save();
+      c.translate(p.x, p.y);
+      c.scale(1, 0.35);
+      c.strokeStyle = 'rgba(200,232,240,' + 0.35 * (1 - p.phase) + ')';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, 0, 2 + p.phase * 18, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+      return;
+    case 'fog':
+      c.drawImage(sprite('fog'), p.x - p.size / 2, p.y - p.size * 0.16, p.size, p.size * 0.32);
+      return;
+    case 'dew':
+    case 'dust':
+    case 'chaff': {
+      const glint = Math.max(0, Math.sin(t * 2 + p.phase));
+      const color = p.kind === 'dew' ? '232,244,255' : p.kind === 'dust' ? '255,212,150' : '255,208,104';
+      c.fillStyle = 'rgba(' + color + ',' + (0.2 + 0.45 * glint) + ')';
+      c.beginPath();
+      c.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      c.fill();
+      return;
+    }
+    default: {
+      c.save();
+      c.translate(p.x, p.y);
+      if (p.kind === 'butterfly') c.scale(0.25 + 0.75 * Math.abs(Math.sin(t * 9 + p.phase)), 1);
+      else {
+        c.rotate(p.angle);
+        c.scale(0.45 + 0.55 * Math.abs(Math.cos(t * 1.6 + p.phase)), 1); // tumbling as it falls
+      }
+      c.drawImage(sprite(p.kind), -p.size / 2, -p.size / 2, p.size, p.size);
+      c.restore();
+    }
+  }
+}
+
+/** About 30 frames a second, which is plenty for weather and kind to old phones. */
+function loop(time: number): void {
+  frame = window.requestAnimationFrame(loop);
+  if (time - last < 32) return;
+  const dt = Math.min(0.1, (time - last) / 1000);
+  last = time;
+  const c = context as CanvasRenderingContext2D;
+  c.clearRect(0, 0, width, height);
+  c.globalAlpha = calm ? 0.55 : 0.85;
+  for (let i = 0; i < particles.length; i += calm ? 2 : 1) {
+    step(particles[i], dt, time / 1000);
+    draw(c, particles[i], time / 1000);
+  }
+}
+
+function run(): void {
+  window.cancelAnimationFrame(frame);
+  if (!context) return;
+  context.clearRect(0, 0, width, height);
+  if (season && !document.hidden && motionAllowed()) frame = window.requestAnimationFrame(loop);
+}
+
+function resize(): void {
+  if (!canvas || !context) return;
+  const scale = Math.min(window.devicePixelRatio || 1, 1.5);
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+}
+
+/** Starts the weather of a season, or stops it with `null`. */
+export function showWeather(next: SeasonId | null): void {
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.className = 'weather';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.insertBefore(canvas, document.body.firstChild);
+    context = canvas.getContext('2d');
+    resize();
+    window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', run);
+  }
+  season = next;
+  particles = [];
+  if (next) {
+    RECIPES[next].forEach(([count, kind]) => {
+      for (let i = 0; i < count; i++) {
+        particles.push(spawn({ kind, x: 0, y: 0, vx: 0, vy: 0, size: 0, angle: 0, spin: 0, phase: 0 }, true));
+      }
+    });
+  }
+  run();
+}
+
+/** Fewer and fainter while a game is on. */
+export function calmWeather(value: boolean): void {
+  calm = value;
+}
