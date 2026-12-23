@@ -1,9 +1,13 @@
-// The first screen: pick how to play.
+// The first screen: the season outside, and how to play.
 import { fill, h } from '../ui/dom.ts';
 import { icon, type IconName } from '../ui/icons.ts';
 import { button, iconButton } from '../ui/widgets.ts';
 import { push, type Screen } from '../app/router.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
+import { currentSeason, onSeasonChange, SEASONS } from '../app/season.ts';
+import { settings } from '../app/store.ts';
+import { sceneSvg } from '../ui/scene.ts';
+import { motionAllowed } from '../ui/weather.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
 import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
@@ -12,19 +16,45 @@ import { nearbyScreen } from './nearby.ts';
 import { lichessScreen } from './lichess.ts';
 import { settingsScreen } from './settings.ts';
 
-function mode(name: IconName, title: string, detail: string, open: () => Screen): HTMLElement {
+/** A way to play: a row with an arrow, or a tile when `kind` says so. */
+function mode(name: IconName, title: string, detail: string, open: () => Screen, kind = ''): HTMLElement {
   return h(
     'button',
-    { type: 'button', class: 'mode', onclick: () => push(open()) },
-    h('span', { class: 'mode-icon' }, icon(name, 26)),
+    { type: 'button', class: 'mode ' + kind, onclick: () => push(open()) },
+    h('span', { class: 'mode-icon' }, icon(name, 24)),
     h('span', { class: 'mode-text' }, h('strong', null, title), h('span', null, detail)),
-    icon('next', 20),
+    kind ? null : icon('next', 20),
   );
 }
 
 export function homeScreen(): Screen {
   const banner = h('div', null);
   const resume = h('div', null);
+  const hero = h('div', { class: 'hero' });
+  let unsubscribe: () => void = () => {};
+
+  function showSeason(): void {
+    const season = currentSeason();
+    hero.innerHTML = sceneSvg(season.id, settings.effects && motionAllowed());
+    hero.appendChild(
+      h(
+        'div',
+        { class: 'hero-text' },
+        h('div', { class: 'season-name' }, season.name),
+        h(
+          'div',
+          { class: 'season-months' },
+          h('span', null, season.months),
+          // Six dots, one for each season of the Bangla year.
+          h(
+            'span',
+            { class: 'dots', 'aria-hidden': 'true' },
+            SEASONS.map((item) => h('i', { class: item.id === season.id ? 'on' : '' })),
+          ),
+        ),
+      ),
+    );
+  }
   const el = h(
     'div',
     { class: 'screen home' },
@@ -39,12 +69,17 @@ export function homeScreen(): Screen {
       'main',
       { class: 'page' },
       banner,
+      hero,
       resume,
       h(
         'nav',
         { class: 'modes' },
-        mode('phone', 'Same phone', 'Two players share this screen', newGameScreen),
-        mode('globe', 'Play a friend', 'Send a code and play over the internet', friendScreen),
+        h(
+          'div',
+          { class: 'tiles' },
+          mode('phone', 'Same phone', 'Two players, one screen', newGameScreen, 'tile'),
+          mode('globe', 'Play a friend', 'Send a code, play online', friendScreen, 'tile featured'),
+        ),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),
         mode('swords', 'Lichess', 'Play with your lichess.org account', lichessScreen),
       ),
@@ -91,6 +126,8 @@ export function homeScreen(): Screen {
   return {
     el,
     onShow() {
+      showSeason();
+      unsubscribe = onSeasonChange(showSeason);
       showResume();
       findUpdate().then(
         (release) => {
@@ -98,6 +135,9 @@ export function homeScreen(): Screen {
         },
         () => {},
       );
+    },
+    onHide() {
+      unsubscribe();
     },
   };
 }

@@ -1,20 +1,25 @@
-/* Colours. The build writes these in place, for WebViews without CSS variables.
+/* The neutrals every season shares; app/season.ts adds the season's colours.
+   The build writes these values in place, for WebViews without CSS variables.
    No flexbox `gap`, `aspect-ratio` or `inset` either, for the same reason. */
 :root {
-  --bg: #1f1f1f;
-  --surface: #2b2b2b;
-  --raised: #393939;
-  --button: #44474f;
-  --line: #454545;
-  --text: #f2f2f2;
-  --text-2: #b6b8bd;
-  --text-3: #8d9096;
-  --accent: #3f8f45;
-  --accent-soft: #2c4a30;
-  --danger: #d64045;
-  --light: #fbe8b5;
-  --dark: #789f77;
-  --dark-ink: #4f7350;
+  --base: #0f1318;
+  --panel: rgba(255, 255, 255, 0.06);
+  --raised: rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.1);
+  --sheet: #1a1f27;
+  --text: #f4f1ea;
+  --text-2: #bfc3ca;
+  --text-3: #8f95a0;
+  --danger: #e5484d;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  src: url(fonts/instrument-serif.woff2) format('woff2');
+  font-weight: 400;
+  font-style: normal;
 }
 
 * {
@@ -30,12 +35,26 @@ body,
 }
 
 body {
-  background: var(--bg);
+  background-color: var(--base);
   color: var(--text);
-  font: 16px/1.4 Roboto, system-ui, sans-serif;
+  font: 16px/1.5 Roboto, system-ui, sans-serif;
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* Weather behind, app in front. */
+.weather {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+#app {
+  position: relative;
+  z-index: 1;
 }
 
 h1,
@@ -59,7 +78,7 @@ button:focus {
 }
 
 button:focus-visible {
-  outline: 2px solid var(--light);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 
@@ -104,15 +123,14 @@ img {
   flex: none;
   display: flex;
   align-items: center;
-  height: 52px;
+  height: 56px;
   padding: 0 4px;
 }
 
 .bar h1 {
   flex: 1;
   min-width: 0;
-  font-size: 17px;
-  font-weight: 500;
+  font: 400 24px/1.2 var(--serif);
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -128,7 +146,9 @@ img {
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 4px 16px 32px;
+  padding: 4px 16px 80px;
+  -webkit-animation: rise 260ms var(--ease);
+  animation: rise 260ms var(--ease);
 }
 
 .page > * {
@@ -142,6 +162,11 @@ img {
   margin-bottom: 8px;
 }
 
+.page h2.center {
+  margin-top: 16px;
+  font: 400 28px/1.2 var(--serif);
+}
+
 /* ------------------------------------------------------------- controls */
 
 .btn {
@@ -149,12 +174,12 @@ img {
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 0 18px;
+  padding: 0 20px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--raised);
   font-weight: 500;
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 140ms var(--ease);
 }
 
 .btn:active {
@@ -166,8 +191,8 @@ img {
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 8px 20px rgba(0, 0, 0, 0.25);
+  font-weight: 600;
 }
 
 .btn-ghost {
@@ -184,16 +209,17 @@ img {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   width: 48px;
   height: 48px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 16px;
   background: transparent;
 }
 
 .icon-btn:active {
-  background: var(--surface);
+  background: var(--panel);
 }
 
 .chips {
@@ -206,27 +232,26 @@ img {
   min-width: 56px;
   min-height: 44px;
   margin: 4px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: transparent;
+  border-radius: 12px;
+  background: var(--panel);
   color: var(--text-2);
+  transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
 }
 
 .chip.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
   color: var(--text);
 }
 
 .field {
   display: block;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .field > span {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   color: var(--text-2);
   font-size: 14px;
 }
@@ -235,16 +260,16 @@ input[type='text'] {
   display: block;
   width: 100%;
   height: 48px;
-  padding: 0 12px;
+  padding: 0 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.28);
   -webkit-user-select: text;
   user-select: text;
 }
 
 input[type='text']:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text-2);
   outline-offset: -1px;
 }
 
@@ -253,7 +278,12 @@ input[type='text']:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 52px;
+  min-height: 56px;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
   cursor: pointer;
 }
 
@@ -265,26 +295,24 @@ input[type='text']:focus {
 .toggle i {
   position: relative;
   flex: none;
-  width: 44px;
-  height: 26px;
-  border-radius: 13px;
-  background: var(--button);
+  width: 46px;
+  height: 28px;
+  margin-left: 12px;
+  border-radius: 14px;
+  background: var(--raised);
 }
 
 .toggle i:after {
   content: '';
   position: absolute;
-  top: 3px;
-  left: 3px;
+  top: 4px;
+  left: 4px;
   width: 20px;
   height: 20px;
   border-radius: 50%;
   background: #ffffff;
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.toggle input:checked + i {
-  background: var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 160ms var(--ease);
 }
 
 .toggle input:checked + i:after {
@@ -292,10 +320,8 @@ input[type='text']:focus {
 }
 
 .section h2 {
-  margin: 20px 0 8px;
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 500;
+  margin: 24px 0 8px;
+  font: 400 22px/1.2 var(--serif);
 }
 
 .row {
@@ -329,7 +355,7 @@ input[type='text']:focus {
 .submit {
   display: flex;
   flex-direction: column;
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 summary {
@@ -346,21 +372,85 @@ summary {
   display: flex;
   align-items: center;
   width: 100%;
-  max-width: 552px;
+  max-width: 540px;
   margin: 0 auto;
-  padding: 14px 8px 8px 16px;
+  padding: 12px 8px 4px 16px;
 }
 
 .brand img {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   margin-right: 8px;
 }
 
 .brand h1 {
   flex: 1;
-  font-size: 22px;
-  font-weight: 600;
+  font: 400 32px/1 var(--serif);
+}
+
+.home .page {
+  padding-bottom: 24px;
+}
+
+/* The season, painted. */
+.hero {
+  position: relative;
+  height: 196px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--panel);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.3);
+}
+
+.hero svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-text {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 40px 16px 12px;
+  background: linear-gradient(180deg, rgba(6, 9, 13, 0) 0%, rgba(6, 9, 13, 0.78) 100%);
+  color: #ffffff;
+}
+
+.season-name {
+  font: 400 36px/1 var(--serif);
+}
+
+.season-months {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 13px;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+}
+
+.dots i {
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.dots i.on {
+  width: 18px;
+}
+
+.modes {
+  margin-top: 12px;
 }
 
 .mode,
@@ -368,24 +458,25 @@ summary {
   display: flex;
   align-items: center;
   width: 100%;
-  border: 0;
-  background: var(--surface);
+  border: 1px solid var(--line);
+  background: var(--panel);
   text-align: left;
 }
 
 .mode {
-  min-height: 76px;
-  margin-top: 10px;
-  padding: 12px 14px 12px 12px;
-  border-radius: 14px;
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  min-height: 72px;
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 20px;
+  transition: transform 160ms var(--ease);
 }
 
 .mode:active {
   transform: scale(0.98);
 }
 
-.mode > .icon {
+.mode > .icon:last-child {
+  margin-left: 8px;
   color: var(--text-3);
 }
 
@@ -394,12 +485,11 @@ summary {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 50px;
-  height: 50px;
-  margin-right: 14px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  margin-right: 12px;
+  border-radius: 14px;
   background: var(--raised);
-  color: var(--light);
 }
 
 .mode-text {
@@ -410,46 +500,127 @@ summary {
 .mode-text strong,
 .mode-text span,
 .row-item strong,
-.row-item span span,
-.card strong + .muted {
+.row-item span span {
   display: block;
 }
 
-.mode-text strong,
-.row-item strong {
+.mode-text strong {
+  font-size: 17px;
   font-weight: 500;
+  line-height: 1.3;
 }
 
 .mode-text span {
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tiles {
+  display: flex;
+  margin: 0 -4px;
+}
+
+.tiles .mode {
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 132px;
+  margin: 0 4px;
+  padding: 16px;
+}
+
+.tiles .mode-icon {
+  margin: 0 0 16px;
+}
+
+.tiles .mode-text {
+  flex: none;
+  width: 100%;
+}
+
+@media screen and (max-height: 660px) {
+  .hero {
+    height: 148px;
+  }
+
+  .season-name {
+    font-size: 30px;
+  }
+
+  .tiles .mode {
+    min-height: 112px;
+    padding: 12px;
+  }
+
+  .tiles .mode-icon {
+    margin-bottom: 8px;
+  }
+
+  .mode {
+    min-height: 64px;
+  }
+}
+
+@media screen and (max-height: 560px) {
+  .hero {
+    height: 116px;
+  }
+
+  .hero-text {
+    padding: 24px 12px 8px;
+  }
+}
+
+@media screen and (min-width: 480px) and (min-height: 700px) {
+  .hero {
+    height: 236px;
+  }
 }
 
 .row-item {
   min-height: 56px;
   margin-top: 8px;
-  padding: 8px 14px;
-  border-radius: 12px;
+  padding: 8px 16px;
+  border-radius: 16px;
 }
 
 .row-item .icon {
   margin-right: 12px;
 }
 
+.row-item strong {
+  font-weight: 500;
+}
+
 .card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 10px;
-  padding: 10px 10px 10px 16px;
-  border-radius: 14px;
-  background: var(--surface);
+  margin-top: 12px;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
 }
 
+/* Long names and codes are cut short instead of wrapping. */
 .card > span {
   flex: 1;
   min-width: 0;
-  margin-right: 10px;
+  margin-right: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.card .muted {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
 }
 
 .card > .row {
@@ -458,16 +629,23 @@ summary {
 }
 
 .card.waiting {
-  border: 1px solid var(--accent);
+  border-style: solid;
+}
+
+/* Messages, unlike names, must be read in full. */
+.card.waiting > span,
+.card.update > span {
+  white-space: normal;
 }
 
 .code {
   margin: 16px 0;
-  padding: 18px 8px;
-  border-radius: 14px;
-  background: var(--surface);
+  padding: 20px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.3);
   font-family: monospace;
-  font-size: 26px;
+  font-size: 28px;
   letter-spacing: 1px;
   text-align: center;
   -webkit-user-select: text;
@@ -483,6 +661,7 @@ summary {
 }
 
 input.code-input {
+  height: 56px;
   font-family: monospace;
   font-size: 20px;
   text-align: center;
@@ -519,11 +698,12 @@ input.code-input {
   display: flex;
   align-items: center;
   width: 100%;
-  min-height: 52px;
-  margin: 6px 0;
-  padding: 6px 8px;
-  border-radius: 26px;
-  background: var(--surface);
+  min-height: 56px;
+  margin: 4px 0;
+  padding: 6px 6px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
 }
 
 .player.turned {
@@ -535,20 +715,20 @@ input.code-input {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 38px;
-  height: 38px;
-  margin-right: 10px;
-  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  margin-right: 12px;
+  border-radius: 14px;
 }
 
 .avatar.w {
-  background: #e9e9e9;
-  color: #2b2b2b;
+  background: #f1ede4;
+  color: #23262b;
 }
 
 .avatar.b {
   border: 1px solid var(--line);
-  background: #101010;
+  background: #0a0c0f;
   color: #e9e9e9;
 }
 
@@ -563,6 +743,7 @@ input.code-input {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-weight: 500;
+  line-height: 1.3;
 }
 
 .taken {
@@ -587,24 +768,20 @@ input.code-input {
 
 .clock {
   flex: none;
-  min-width: 82px;
+  min-width: 88px;
   margin-left: 8px;
-  padding: 4px 12px;
-  border-radius: 20px;
-  background: var(--raised);
-  font-size: 22px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.32);
+  font-size: 24px;
   font-weight: 500;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
-/* The side to move lights up in the board's cream. */
-.clock.running {
-  background: var(--light);
-  color: #222222;
-}
-
-.clock.low {
+/* Stronger than the season's running colour. */
+.clock.running.low {
   background: var(--danger);
   color: #ffffff;
 }
@@ -612,9 +789,8 @@ input.code-input {
 .board {
   position: relative;
   flex: none;
-  margin: 5px 0;
-  border-radius: 2px;
-  box-shadow: 0 0 0 5px var(--light);
+  margin: 6px 0;
+  border-radius: 4px;
 }
 
 .grid {
@@ -632,14 +808,6 @@ input.code-input {
   height: 12.5%;
 }
 
-.sq.light {
-  background: var(--light);
-}
-
-.sq.dark {
-  background: var(--dark);
-}
-
 .mark {
   position: absolute;
   top: 0;
@@ -649,17 +817,17 @@ input.code-input {
 }
 
 .sq.last .mark {
-  background: rgba(255, 208, 40, 0.45);
+  background: rgba(255, 205, 40, 0.48);
 }
 
 .sq.selected .mark {
   border-radius: 6px;
-  background: rgba(255, 206, 56, 0.85);
+  background: rgba(255, 196, 46, 0.86);
 }
 
 .sq.check .mark {
   border-radius: 6px;
-  background: rgba(214, 64, 69, 0.8);
+  background: rgba(229, 72, 77, 0.82);
 }
 
 /* A little high, so pieces leave the file letters below them readable. */
@@ -688,7 +856,7 @@ input.code-input {
   height: 28%;
   border: 1px solid rgba(0, 0, 0, 0.35);
   border-radius: 50%;
-  background: #ffdf80;
+  background: #ffdc6e;
 }
 
 .sq.capture .dot {
@@ -719,14 +887,6 @@ input.code-input {
   bottom: 1px;
 }
 
-.sq.light .coord {
-  color: var(--dark-ink);
-}
-
-.sq.dark .coord {
-  color: var(--light);
-}
-
 .ghost {
   position: absolute;
   z-index: 5;
@@ -750,8 +910,8 @@ input.code-input {
   display: flex;
   width: 92%;
   padding: 4px;
-  border-radius: 12px;
-  background: var(--light);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
 .picker-row button {
@@ -759,12 +919,8 @@ input.code-input {
   min-width: 0;
   padding: 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: transparent;
-}
-
-.picker-row button:active {
-  background: var(--dark);
 }
 
 .picker-row img {
@@ -773,12 +929,12 @@ input.code-input {
 
 .game-side {
   flex: none;
-  padding: 0 6px 10px;
+  padding: 0 8px 8px;
 }
 
 .status {
   min-height: 20px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   color: var(--text-2);
   font-size: 14px;
   text-align: center;
@@ -792,10 +948,11 @@ input.code-input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 4px 8px;
-  padding: 4px 4px 4px 14px;
-  border-radius: 12px;
-  background: var(--raised);
+  margin-bottom: 8px;
+  padding: 4px 4px 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--sheet);
   font-size: 14px;
 }
 
@@ -805,8 +962,13 @@ input.code-input {
   margin-left: 8px;
 }
 
+/* One quiet bar, so the board stays the loudest thing on screen. */
 .actions {
   display: flex;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--panel);
 }
 
 .action {
@@ -816,22 +978,24 @@ input.code-input {
   align-items: center;
   justify-content: center;
   min-width: 0;
-  height: 68px;
-  margin: 0 4px;
+  height: 60px;
   padding: 0;
   border: 0;
-  border-radius: 14px;
-  background: var(--button);
-  font-size: 13px;
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: 18px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  transition: transform 140ms var(--ease);
 }
 
 .action:active {
-  transform: scale(0.97);
+  background: var(--raised);
+  transform: scale(0.96);
 }
 
 .action .icon {
-  margin-bottom: 4px;
+  margin-bottom: 2px;
+  color: var(--text);
 }
 
 /* Phones held sideways: board on the left, controls on the right. */
@@ -851,7 +1015,7 @@ input.code-input {
     justify-content: center;
     width: 260px;
     overflow-y: auto;
-    padding: 0 10px 8px 0;
+    padding: 0 12px 8px 0;
   }
 
   .game-side .player {
@@ -868,9 +1032,8 @@ input.code-input {
   }
 
   .action {
-    flex: 0 0 calc(50% - 8px);
-    height: 54px;
-    margin: 4px;
+    flex: 0 0 50%;
+    height: 52px;
   }
 }
 
@@ -885,7 +1048,9 @@ input.code-input {
   display: flex;
   justify-content: center;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(5, 7, 11, 0.66);
+  -webkit-animation: fade 180ms ease-out;
+  animation: fade 180ms ease-out;
 }
 
 .backdrop-dialog {
@@ -901,56 +1066,79 @@ input.code-input {
 .sheet {
   width: 100%;
   overflow-y: auto;
-  background: var(--surface);
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.35);
 }
 
 .dialog {
   max-width: 360px;
   max-height: 100%;
-  padding: 20px;
-  border-radius: 16px;
+  padding: 24px;
+  border-radius: 24px;
 }
 
 .sheet {
   max-width: 520px;
   max-height: 85%;
-  padding: 18px 16px 20px;
-  border-radius: 16px 16px 0 0;
-  animation: rise 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  padding: 12px 16px 20px;
+  border-bottom: 0;
+  border-radius: 28px 28px 0 0;
+  -webkit-animation: rise 240ms var(--ease);
+  animation: rise 240ms var(--ease);
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
+.sheet:before {
+  content: '';
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 16px;
+  border-radius: 2px;
+  background: var(--raised);
+}
+
+.sheet .toggle {
+  margin-top: 8px;
 }
 
 .dialog h2,
 .sheet h2 {
   margin-bottom: 8px;
-  font-size: 18px;
-  font-weight: 600;
+  font: 400 26px/1.2 var(--serif);
 }
 
 .sheet h2.result {
-  font-size: 24px;
+  margin-bottom: 0;
+  font-size: 44px;
+  text-align: center;
+}
+
+.sheet h2.result + p {
+  text-align: center;
+}
+
+.sheet h2.result ~ .row {
+  justify-content: center;
 }
 
 /* At the top, clear of the buttons at the bottom of sheets and the board screen. */
 .toast {
   position: fixed;
-  top: 60px;
+  top: 64px;
   right: 16px;
   left: 16px;
   max-width: 420px;
   margin: 0 auto;
   padding: 12px 16px;
   z-index: 200;
-  border-radius: 10px;
-  background: #ececec;
-  color: #161616;
+  border-radius: 16px;
+  background: #f4f1ea;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  color: #14181e;
   text-align: center;
+  -webkit-animation: rise 220ms var(--ease);
+  animation: rise 220ms var(--ease);
 }
 
 /* The move list reads like a paper scoresheet. */
@@ -967,13 +1155,13 @@ input.code-input {
 
 .scoresheet th,
 .scoresheet td {
-  height: 34px;
+  height: 36px;
   border-bottom: 1px solid var(--line);
 }
 
 .scoresheet th {
   width: 48px;
-  padding-right: 10px;
+  padding-right: 12px;
   color: var(--text-3);
   font-weight: 400;
   text-align: right;
@@ -985,8 +1173,36 @@ input.code-input {
   border-left: 1px solid var(--line);
 }
 
+@-webkit-keyframes rise {
+  from {
+    opacity: 0;
+    -webkit-transform: translateY(16px);
+    transform: translateY(16px);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@-webkit-keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
+    -webkit-animation: none !important;
     animation: none !important;
     transition: none !important;
   }
