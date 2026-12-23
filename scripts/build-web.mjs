@@ -1,0 +1,74 @@
+// Bundles web/ into app/src/main/assets/web, which the APK ships and the
+// preview serves. esbuild bundles; SWC lowers everything to ES5 so the app also
+// runs in the WebView that Android 5.0 came with (Chrome 37).
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { transform as swc } from '@swc/core';
+import * as esbuild from 'esbuild';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const source = path.join(root, 'web');
+const out = path.join(root, 'app/src/main/assets/web');
+const { version } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+const TARGETS = 'chrome >= 37';
+
+const es5 = {
+  name: 'es5',
+  setup(build) {
+    build.onLoad({ filter: /\.[cm]?[jt]s$/ }, async (args) => {
+      if (args.path.includes(`${path.sep}node_modules${path.sep}core-js${path.sep}`)) return undefined;
+      const code = await readFile(args.path, 'utf8');
+      // Only polyfills.ts pulls in polyfills, expanded to what TARGETS lacks.
+      const env = args.path.endsWith('polyfills.ts')
+        ? { targets: TARGETS, mode: 'entry', coreJs: '3.52' }
+        : { targets: TARGETS };
+      const result = await swc(code, {
+        filename: args.path,
+        swcrc: false,
+        isModule: 'unknown',
+        jsc: { parser: { syntax: args.path.endsWith('.ts') ? 'typescript' : 'ecmascript' } },
+        env,
+      });
+      return { contents: result.code, loader: 'js' };
+    });
+  },
+};
+
+/** Old WebViews lack CSS variables, so write their values in place. */
+async function buildCss() {
+  const css = await readFile(path.join(source, 'static/style.css'), 'utf8');
+  const variables = new Map();
+  const rules = css.replace(/:root\s*\{([^}]*)\}/, (_, body) => {
+    for (const [, name, value] of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) variables.set(name, value.trim());
+    return '';
+  });
+  const inlined = rules.replace(/var\((--[\w-]+)\)/g, (_, name) => {
+    if (!variables.has(name)) throw new Error(`Unknown CSS variable ${name}`);
+    return variables.get(name);
+  });
+  const result = await esbuild.transform(inlined, { loader: 'css', minify: true, target: 'chrome37' });
+  await writeFile(path.join(out, 'app.css'), result.code);
+}
+
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+await Promise.all([
+  esbuild.build({
+    absWorkingDir: root,
+    entryPoints: ['web/src/main.ts'],
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es5',
+    minify: true,
+    outfile: path.join(out, 'app.js'),
+    define: { __VERSION__: JSON.stringify(version) },
+    plugins: [es5],
+    logLevel: 'warning',
+  }),
+  buildCss(),
+  cp(path.join(source, 'static/index.html'), path.join(out, 'index.html')),
+  cp(path.join(source, 'static/pieces'), path.join(out, 'pieces'), { recursive: true }),
+]);
+console.log(`Built web ${version} into ${path.relative(root, out)}`);

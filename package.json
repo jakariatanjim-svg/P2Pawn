@@ -1,0 +1,28 @@
+{
+  "name": "p2pawn",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build-web.mjs",
+    "preview": "node scripts/build-web.mjs && node scripts/preview.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --import ./web/test/setup.ts --test web/test/*.test.ts"
+  },
+  "dependencies": {
+    "chess.js": "1.2.0",
+    "paho-mqtt": "1.1.0",
+    "tweetnacl": "1.0.3"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.32",
+    "@types/node": "^24.19.5",
+    "@types/paho-mqtt": "^1.0.10",
+    "core-js": "^3.52.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

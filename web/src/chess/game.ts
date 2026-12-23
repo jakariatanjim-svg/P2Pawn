@@ -1,0 +1,329 @@
+// A game of chess with clocks. Move rules come from chess.js.
+import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
+
+export type Color = 'w' | 'b';
+
+export interface TimeControl {
+  /** Seconds on each clock at the start. */
+  base: number;
+  /** Seconds added after each move. */
+  inc: number;
+}
+
+export type Reason =
+  | 'checkmate'
+  | 'stalemate'
+  | 'repetition'
+  | 'fifty-move'
+  | 'material'
+  | 'resignation'
+  | 'timeout'
+  | 'agreement'
+  | 'abandonment'
+  | 'aborted'
+  | 'other';
+
+export interface Result {
+  winner: Color | null;
+  reason: Reason;
+}
+
+export interface Target {
+  to: Square;
+  capture: boolean;
+  promotion: boolean;
+}
+
+export interface Clocks {
+  w: number;
+  b: number;
+}
+
+export const TIME_CONTROLS: Array<{ label: string; value: TimeControl | null }> = [
+  { label: '1+0', value: { base: 60, inc: 0 } },
+  { label: '3+2', value: { base: 180, inc: 2 } },
+  { label: '5+0', value: { base: 300, inc: 0 } },
+  { label: '10+0', value: { base: 600, inc: 0 } },
+  { label: '15+10', value: { base: 900, inc: 10 } },
+  { label: '30+0', value: { base: 1800, inc: 0 } },
+  { label: 'No clock', value: null },
+];
+
+export function other(color: Color): Color {
+  return color === 'w' ? 'b' : 'w';
+}
+
+export class Game {
+  readonly tc: TimeControl | null;
+  result: Result | null = null;
+  private chess: Chess;
+  // Kept here because chess.js rebuilds its history by replaying every move.
+  private list: Move[] = [];
+  private left: Clocks;
+  private running: Color | null = null;
+  private since = 0;
+  private paused: Color | null = null;
+  private snapshots: Clocks[] = [];
+
+  constructor(tc: TimeControl | null, startFen?: string | null) {
+    this.tc = tc;
+    this.chess = startFen ? new Chess(startFen) : new Chess();
+    const base = tc ? tc.base * 1000 : 0;
+    this.left = { w: base, b: base };
+  }
+
+  turn(): Color {
+    return this.chess.turn();
+  }
+
+  board() {
+    return this.chess.board();
+  }
+
+  moves(): Move[] {
+    return this.list;
+  }
+
+  ply(): number {
+    return this.list.length;
+  }
+
+  uciList(): string[] {
+    return this.moves().map((move) => move.from + move.to + (move.promotion || ''));
+  }
+
+  lastMove(): Move | null {
+    return this.list.length ? this.list[this.list.length - 1] : null;
+  }
+
+  /** The square of a king in check, if any. */
+  checkSquare(): Square | null {
+    if (!this.chess.inCheck()) return null;
+    const turn = this.turn();
+    const rows = this.chess.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = rows[r][c];
+        if (piece && piece.type === 'k' && piece.color === turn) return piece.square;
+      }
+    }
+    return null;
+  }
+
+  pieceColor(square: Square): Color | null {
+    const piece = this.chess.get(square);
+    return piece ? piece.color : null;
+  }
+
+  targets(from: Square): Target[] {
+    return this.chess.moves({ square: from, verbose: true }).map((move) => ({
+      to: move.to,
+      capture: !!move.captured,
+      promotion: !!move.promotion,
+    }));
+  }
+
+  /** Plays a move and runs the clocks. Returns null if the move is illegal. */
+  play(from: Square, to: Square, promotion?: PieceSymbol, now = Date.now()): Move | null {
+    if (this.result) return null;
+    const mover = this.turn();
+    const remaining = this.timeLeft(mover, now);
+    const before = { w: this.left.w, b: this.left.b };
+    before[mover] = remaining;
+    const move = this.apply(from, to, promotion);
+    if (!move) return null;
+    this.snapshots.push(before);
+    if (this.tc) {
+      // Clocks start once White has made the first move.
+      if (this.running === mover) this.left[mover] = Math.max(0, remaining) + this.tc.inc * 1000;
+      this.running = other(mover);
+      this.since = now;
+    }
+    const result = this.positionResult();
+    if (result) this.finish(result, now);
+    return move;
+  }
+
+  /** Replays a move given as "e2e4" or "e7e8q", without touching the clocks. */
+  replay(uci: string): Move | null {
+    const from = uci.slice(0, 2) as Square;
+    let to = uci.slice(2, 4) as Square;
+    const piece = this.chess.get(from);
+    const target = this.chess.get(to);
+    // Some servers write castling as "king takes own rook".
+    if (piece && target && piece.type === 'k' && target.type === 'r' && piece.color === target.color) {
+      to = ((to > from ? 'g' : 'c') + from[1]) as Square;
+    }
+    return this.apply(from, to, (uci[4] as PieceSymbol) || undefined);
+  }
+
+  private apply(from: Square, to: Square, promotion?: PieceSymbol): Move | null {
+    try {
+      const move = this.chess.move({ from, to, promotion });
+      this.list.push(move);
+      return move;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  undo(now = Date.now()): boolean {
+    if (!this.chess.undo()) return false;
+    this.list.pop();
+    this.result = null;
+    const snapshot = this.snapshots.pop();
+    if (snapshot) this.left = snapshot;
+    this.paused = null;
+    this.running = this.tc && this.ply() > 0 ? this.turn() : null;
+    this.since = now;
+    return true;
+  }
+
+  positionResult(): Result | null {
+    if (this.chess.isCheckmate()) return { winner: other(this.turn()), reason: 'checkmate' };
+    if (this.chess.isStalemate()) return { winner: null, reason: 'stalemate' };
+    if (this.chess.isInsufficientMaterial()) return { winner: null, reason: 'material' };
+    if (this.chess.isThreefoldRepetition()) return { winner: null, reason: 'repetition' };
+    if (this.chess.isDraw()) return { winner: null, reason: 'fifty-move' };
+    return null;
+  }
+
+  /** Running out of time loses, unless the other side could never give mate. */
+  timeoutResult(flagged: Color): Result {
+    const winner = other(flagged);
+    const count: { [color: string]: string } = { w: '', b: '' };
+    this.chess.board().forEach((row) =>
+      row.forEach((piece) => {
+        if (piece && piece.type !== 'k') count[piece.color] += piece.type;
+      }),
+    );
+    const lone = count[winner] === '' || (/^[bn]$/.test(count[winner]) && count[flagged] === '');
+    return { winner: lone ? null : winner, reason: 'timeout' };
+  }
+
+  finish(result: Result, now = Date.now()): void {
+    if (this.result) return;
+    this.stopClock(now);
+    this.result = result;
+  }
+
+  // ---------------- clocks
+
+  timeLeft(color: Color, now = Date.now()): number {
+    return this.running === color ? this.left[color] - (now - this.since) : this.left[color];
+  }
+
+  clocks(now = Date.now()): Clocks {
+    return { w: this.timeLeft('w', now), b: this.timeLeft('b', now) };
+  }
+
+  runningColor(): Color | null {
+    return this.running;
+  }
+
+  setClock(color: Color, ms: number): void {
+    this.left[color] = ms;
+    if (this.running === color) this.since = Date.now();
+  }
+
+  startClock(color: Color, now = Date.now()): void {
+    this.stopClock(now);
+    this.running = color;
+    this.since = now;
+  }
+
+  stopClock(now = Date.now()): void {
+    if (this.running) {
+      this.left[this.running] = this.timeLeft(this.running, now);
+      this.running = null;
+    }
+  }
+
+  pause(): void {
+    if (this.running) {
+      this.paused = this.running;
+      this.stopClock();
+    }
+  }
+
+  resume(): void {
+    if (this.paused && !this.result) this.startClock(this.paused);
+    this.paused = null;
+  }
+
+  pgn(white: string, black: string): string {
+    const result = !this.result ? '*' : this.result.winner === 'w' ? '1-0' : this.result.winner === 'b' ? '0-1' : '1/2-1/2';
+    const date = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
+    this.chess.setHeader('Event', 'P2Pawn game');
+    this.chess.setHeader('Date', date);
+    this.chess.setHeader('White', white);
+    this.chess.setHeader('Black', black);
+    this.chess.setHeader('Result', result);
+    return this.chess.pgn();
+  }
+
+  // ---------------- saving
+
+  snapshot(): SavedGame {
+    return {
+      tc: this.tc,
+      moves: this.uciList(),
+      clocks: this.clocks(),
+      result: this.result,
+    };
+  }
+
+  /** Rebuilds a game from a saved or synchronised state. Clocks are left stopped. */
+  static restore(saved: SavedGame): Game {
+    const game = new Game(saved.tc);
+    saved.moves.forEach((uci) => game.replay(uci));
+    game.left = { w: saved.clocks.w, b: saved.clocks.b };
+    if (saved.result) game.result = saved.result;
+    return game;
+  }
+}
+
+export interface SavedGame {
+  tc: TimeControl | null;
+  moves: string[];
+  clocks: Clocks;
+  result: Result | null;
+}
+
+export function formatClock(ms: number): string {
+  const clamped = Math.max(0, ms);
+  if (clamped < 20000) {
+    const tenths = Math.floor(clamped / 100);
+    return '0:' + pad(Math.floor(tenths / 10)) + '.' + (tenths % 10);
+  }
+  const seconds = Math.ceil(clamped / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return (hours ? hours + ':' + pad(minutes) : String(minutes)) + ':' + pad(seconds % 60);
+}
+
+function pad(value: number): string {
+  return (value < 10 ? '0' : '') + value;
+}
+
+export function resultText(result: Result, me: Color | null): { title: string; detail: string } {
+  const reasons: { [reason in Reason]: string } = {
+    checkmate: 'by checkmate',
+    stalemate: 'by stalemate',
+    repetition: 'by repetition',
+    'fifty-move': 'by the fifty-move rule',
+    material: 'not enough pieces to checkmate',
+    resignation: 'by resignation',
+    timeout: 'on time',
+    agreement: 'by agreement',
+    abandonment: 'opponent left the game',
+    aborted: 'the game was called off',
+    other: '',
+  };
+  let title: string;
+  if (result.reason === 'aborted') title = 'Game aborted';
+  else if (!result.winner) title = 'Draw';
+  else if (me) title = result.winner === me ? 'You won' : 'You lost';
+  else title = result.winner === 'w' ? 'White wins' : 'Black wins';
+  return { title, detail: reasons[result.reason] };
+}

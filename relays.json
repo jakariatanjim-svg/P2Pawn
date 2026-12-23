@@ -1,0 +1,7 @@
+{
+  "relays": [
+    ["wss://broker.emqx.io:8084/mqtt", "ws://broker.emqx.io:8083/mqtt"],
+    ["wss://broker.hivemq.com:8884/mqtt", "ws://broker.hivemq.com:8000/mqtt"],
+    ["wss://test.mosquitto.org:8081/", "ws://test.mosquitto.org:8080/"]
+  ]
+}

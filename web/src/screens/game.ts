@@ -1,0 +1,419 @@
+// The board screen, shared by every way of playing.
+import type { PieceSymbol } from 'chess.js';
+import type { Controller } from '../play/controller.ts';
+import { formatClock, other, resultText, type Color } from '../chess/game.ts';
+import { BoardView, pieceUrl } from '../ui/board.ts';
+import { fill, h, setText } from '../ui/dom.ts';
+import { icon, type IconName } from '../ui/icons.ts';
+import { button, chips, confirmDialog, header, openLayer, toast, toggle, type Layer } from '../ui/widgets.ts';
+import { playSound } from '../ui/sound.ts';
+import { home, pop, type Screen } from '../app/router.ts';
+import { saveSettings, settings, type TableMode } from '../app/store.ts';
+import { copyText, keepScreenOn } from '../app/platform.ts';
+
+const VALUES: { [type: string]: number } = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const ORDER = 'pnbrq';
+
+interface PlayerBar {
+  el: HTMLElement;
+  avatar: HTMLElement;
+  name: HTMLElement;
+  taken: HTMLElement;
+  clock: HTMLElement;
+  key: string;
+}
+
+function playerBar(): PlayerBar {
+  const name = h('span', { class: 'name' });
+  const taken = h('span', { class: 'taken' });
+  const clock = h('span', { class: 'clock' });
+  const avatar = h('span', { class: 'avatar' }, icon('user', 20));
+  const el = h('div', { class: 'player' }, avatar, h('div', { class: 'who' }, name, taken), clock);
+  return { el, avatar, name, taken, clock, key: '' };
+}
+
+export function gameScreen(ctl: Controller): Screen {
+  let flipped = false;
+  let lastPly = ctl.game.ply();
+  let hadResult = !!ctl.game.result;
+  let noticeKey = '';
+  let actionsKey = '';
+  let lowWarned = '';
+  let resultLayer: Layer | null = null;
+  let movesList: HTMLElement | null = null;
+  let timer = 0;
+  let unsubscribe: () => void = () => {};
+
+  const board = new BoardView({
+    canPick: (square) => {
+      const color = ctl.game.pieceColor(square);
+      return !!color && ctl.canMove(color);
+    },
+    targets: (square) => ctl.game.targets(square),
+    move: (from, to, promotion) => ctl.move(from, to, promotion),
+  });
+
+  const top = playerBar();
+  const bottom = playerBar();
+  const title = h('span', null, ctl.title);
+  const status = h('p', { class: 'status', 'aria-live': 'polite' });
+  const notice = h('div', { class: 'notice' });
+  const actions = h('div', { class: 'actions' });
+  const main = h('div', { class: 'game-main' }, top.el, board.el, bottom.el);
+  const side = h('div', { class: 'game-side' }, status, notice, actions);
+  const sideways = window.matchMedia('screen and (orientation: landscape) and (max-height: 540px)');
+  const head = header('', () => leave());
+  fill(head.querySelector('h1') as Element, title);
+  const el = h(
+    'div',
+    { class: 'screen game' },
+    head,
+    h('div', { class: 'game-body' }, main, side),
+  );
+
+  function bottomColor(): Color {
+    let color: Color = ctl.me || 'w';
+    if (ctl.me === null && settings.table === 'flip') color = ctl.game.turn();
+    return flipped ? other(color) : color;
+  }
+
+  function captured(): { w: PieceSymbol[]; b: PieceSymbol[]; lead: number } {
+    const taken = { w: [] as PieceSymbol[], b: [] as PieceSymbol[], lead: 0 };
+    ctl.game.moves().forEach((move) => {
+      if (move.captured) taken[move.color].push(move.captured);
+    });
+    ctl.game.board().forEach((row) =>
+      row.forEach((piece) => {
+        if (piece) taken.lead += piece.color === 'w' ? VALUES[piece.type] : -VALUES[piece.type];
+      }),
+    );
+    return taken;
+  }
+
+  function renderPlayer(bar: PlayerBar, color: Color, taken: ReturnType<typeof captured>): void {
+    const player = ctl.player(color);
+    bar.avatar.className = 'avatar ' + color; // the circle shows which side they play
+    setText(bar.name, player.rating ? player.name + ' (' + player.rating + ')' : player.name);
+    const lead = color === 'w' ? taken.lead : -taken.lead;
+    const list = taken[color].slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+    const key = color + list.join('') + lead;
+    if (key !== bar.key) {
+      bar.key = key;
+      fill(
+        bar.taken,
+        list.map((type) => h('img', { src: pieceUrl(other(color), type), alt: '' })),
+        lead > 0 ? h('span', null, '+' + lead) : null,
+      );
+    }
+  }
+
+  function renderClocks(): void {
+    const bottomSide = bottomColor();
+    [top, bottom].forEach((bar) => {
+      const color = bar === bottom ? bottomSide : other(bottomSide);
+      if (!ctl.game.tc) {
+        bar.clock.style.display = 'none';
+        return;
+      }
+      const left = ctl.game.timeLeft(color);
+      const running = ctl.game.runningColor() === color;
+      const low = left < Math.min(20000, ctl.game.tc.base * 100);
+      bar.clock.style.display = '';
+      setText(bar.clock, formatClock(left));
+      const name = 'clock' + (running ? ' running' : '') + (low && running ? ' low' : '');
+      if (bar.clock.className !== name) bar.clock.className = name;
+      const mine = ctl.me === null || ctl.me === color;
+      if (running && mine && left < 10000 && left > 0 && lowWarned !== color) {
+        lowWarned = color;
+        playSound('low');
+      }
+    });
+  }
+
+  function actionButton(label: string, name: IconName, run: () => void, disabled = false): HTMLElement {
+    return h(
+      'button',
+      { type: 'button', class: 'action', onclick: run, disabled },
+      icon(name, 26),
+      h('span', null, label),
+    );
+  }
+
+  function renderActions(): void {
+    const over = !!ctl.game.result;
+    // Rebuild only on change, so a tap is never lost to a redraw.
+    const key = over + ctl.resignLabel();
+    if (key === actionsKey) return;
+    actionsKey = key;
+    fill(
+      actions,
+      over
+        ? [
+            ctl.canRematch ? actionButton('Rematch', 'rematch', () => ctl.rematch()) : null,
+            actionButton('Home', 'home', () => leave(true)),
+          ]
+        : [
+            actionButton(ctl.resignLabel(), 'flag', () => ctl.resign()),
+            actionButton('Draw', 'handshake', () => ctl.draw()),
+          ],
+      actionButton('Moves', 'list', showMoves),
+      actionButton('Settings', 'settings', showSettings),
+    );
+  }
+
+  function renderNotice(): void {
+    const current = ctl.notice();
+    const key = current ? current.text + current.actions.map((action) => action.label).join() : '';
+    if (key === noticeKey) return;
+    noticeKey = key;
+    fill(
+      notice,
+      current
+        ? [
+            h('span', null, current.text),
+            h(
+              'div',
+              { class: 'row' },
+              current.actions.map((action) => button(action.label, action.run, action.primary ? 'primary' : 'ghost')),
+            ),
+          ]
+        : null,
+    );
+    notice.className = 'notice' + (current ? ' on' : '');
+    // Don't let the result sheet hide an offer, such as a rematch.
+    if (current && resultLayer) {
+      resultLayer.close();
+      resultLayer = null;
+    }
+  }
+
+  function showResult(): void {
+    const result = ctl.game.result;
+    if (!result) return;
+    const text = resultText(result, ctl.me);
+    // Name the winner on a shared phone, unless they never typed a name.
+    const name = ctl.me === null && result.winner ? ctl.player(result.winner).name : '';
+    const winner = name && name !== 'White' && name !== 'Black' ? name + ' wins the game' : '';
+    resultLayer = openLayer('sheet', [
+      h('h2', { class: 'result' }, text.title),
+      h('p', { class: 'muted' }, [winner, text.detail].filter(Boolean).join(' · ')),
+      h(
+        'div',
+        { class: 'row end' },
+        button('Close', () => resultLayer && resultLayer.close(), 'ghost'),
+        button('Home', () => leave(true), 'secondary'),
+        ctl.canRematch
+          ? button(
+              'Rematch',
+              () => {
+                if (resultLayer) resultLayer.close();
+                ctl.rematch();
+              },
+              'primary',
+            )
+          : null,
+      ),
+    ]);
+  }
+
+  function movesTable(): HTMLElement {
+    const moves = ctl.game.moves();
+    if (!moves.length) return h('p', { class: 'muted' }, 'No moves yet');
+    const rows: HTMLElement[] = [];
+    let row: HTMLElement | null = null;
+    moves.forEach((move, index) => {
+      if (move.color === 'w' || !row) {
+        row = h('tr', null, h('th', null, Math.floor(index / 2) + 1 + '.'));
+        if (move.color === 'b') row.appendChild(h('td', null, '…'));
+        rows.push(row);
+      }
+      row.appendChild(h('td', null, move.san));
+    });
+    return h('table', { class: 'scoresheet' }, h('tbody', null, rows));
+  }
+
+  function showMoves(): void {
+    const list = h('div', { class: 'moves' }, movesTable());
+    movesList = list;
+    const layer = openLayer(
+      'sheet',
+      [
+        h('h2', null, 'Moves'),
+        list,
+        h(
+          'div',
+          { class: 'row end' },
+          ctl.canUndo() ? button('Take back', () => ctl.undo(), 'ghost', 'undo') : null,
+          button(
+            'Copy PGN',
+            () => {
+              copyText(ctl.game.pgn(ctl.player('w').name, ctl.player('b').name));
+              toast('PGN copied');
+            },
+            'ghost',
+            'copy',
+          ),
+          button('Close', () => layer.close(), 'secondary'),
+        ),
+      ],
+      () => {
+        movesList = null;
+      },
+    );
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function showSettings(): void {
+    const layer = openLayer('sheet', [
+      h('h2', null, 'Game settings'),
+      toggle('Sounds', settings.sounds, (value) => saveSettings({ sounds: value })),
+      toggle('Show possible moves', settings.legalMoves, (value) => {
+        saveSettings({ legalMoves: value });
+        render();
+      }),
+      ctl.me === null
+        ? h(
+            'div',
+            { class: 'field' },
+            h('span', null, 'Shared board'),
+            chips<TableMode>(
+              [
+                { label: 'Face to face', value: 'face' },
+                { label: 'Turn each move', value: 'flip' },
+                { label: 'Fixed', value: 'fixed' },
+              ],
+              settings.table,
+              (value) => {
+                saveSettings({ table: value });
+                flipped = false;
+                render();
+              },
+            ),
+          )
+        : null,
+      h(
+        'div',
+        { class: 'row end' },
+        button('Leave game', () => {
+          layer.close();
+          leave();
+        }, 'ghost'),
+        button('Flip board', () => {
+          flipped = !flipped;
+          layer.close();
+          render();
+        }),
+        button('Done', () => layer.close(), 'primary'),
+      ),
+    ]);
+  }
+
+  /** Held sideways, the player bars sit beside the board instead of around it. */
+  function placeBars(): void {
+    const home = sideways.matches ? side : main;
+    if (top.el.parentNode === home) return;
+    home.insertBefore(top.el, sideways.matches ? status : board.el);
+    home.appendChild(bottom.el);
+  }
+
+  function layout(): void {
+    placeBars();
+    const width = main.clientWidth - 16;
+    const bars = sideways.matches ? 0 : top.el.offsetHeight + bottom.el.offsetHeight + 20;
+    const height = main.clientHeight - bars - 16;
+    if (width <= 0) return;
+    const size = Math.max(184, Math.min(width, height));
+    board.setSize(size);
+    // The player bars line up with the board's frame.
+    const bar = sideways.matches ? '' : Math.min(main.clientWidth - 6, Math.max(300, size + 10)) + 'px';
+    top.el.style.width = bar;
+    bottom.el.style.width = bar;
+  }
+
+  function render(): void {
+    const game = ctl.game;
+    const ply = game.ply();
+    const down = bottomColor();
+    const face = ctl.me === null && settings.table === 'face';
+    const last = game.lastMove();
+    board.render({
+      rows: game.board(),
+      ply,
+      orientation: down,
+      lastMove: last,
+      check: game.checkSquare(),
+      turned: face ? other(down) : null,
+      showTargets: settings.legalMoves,
+    });
+    const taken = captured();
+    renderPlayer(top, other(down), taken);
+    renderPlayer(bottom, down, taken);
+    top.el.className = 'player' + (face ? ' turned' : '');
+    renderClocks();
+    setText(title, ctl.title);
+    setText(status, ctl.status());
+    renderNotice();
+    renderActions();
+    if (movesList) fill(movesList, movesTable());
+
+    if (ply === lastPly + 1 && last) playSound(game.checkSquare() ? 'check' : last.captured ? 'capture' : 'move');
+    lastPly = ply;
+    const over = !!game.result;
+    if (over && !hadResult) {
+      playSound('end');
+      showResult();
+    }
+    if (!over) {
+      if (resultLayer) resultLayer.close();
+      resultLayer = null;
+      if (ply === 0) lowWarned = '';
+    }
+    hadResult = over;
+    keepScreenOn(!over);
+    layout();
+  }
+
+  function leave(confirmed = false): void {
+    const warning = confirmed ? null : ctl.leaveWarning();
+    if (!warning) {
+      if (confirmed) home();
+      else pop();
+      return;
+    }
+    confirmDialog('Leave the game?', warning, 'Leave', true).then((ok) => {
+      if (ok) pop();
+    });
+  }
+
+  const onVisibility = () => ctl.visibility(!document.hidden);
+  const onResize = () => layout();
+
+  return {
+    el,
+    onShow() {
+      unsubscribe = ctl.subscribe(render);
+      document.addEventListener('visibilitychange', onVisibility);
+      window.addEventListener('resize', onResize);
+      timer = window.setInterval(() => {
+        ctl.tick();
+        renderClocks();
+      }, 100);
+      render();
+      setTimeout(layout, 50);
+    },
+    onHide() {
+      unsubscribe();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('resize', onResize);
+      keepScreenOn(false);
+    },
+    onBack() {
+      leave();
+      return true;
+    },
+    destroy() {
+      ctl.close();
+    },
+  };
+}
