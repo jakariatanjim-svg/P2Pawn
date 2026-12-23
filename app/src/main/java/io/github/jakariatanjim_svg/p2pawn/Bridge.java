@@ -101,6 +101,11 @@ final class Bridge {
     }
 
     @JavascriptInterface
+    public void setSeasonIcon(String season) {
+        SeasonIcon.show(activity.getApplicationContext(), season);
+    }
+
+    @JavascriptInterface
     public String takeLaunchUrl() {
         return activity.takeLaunchUrl();
     }

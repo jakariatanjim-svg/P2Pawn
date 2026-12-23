@@ -2,11 +2,17 @@
 // open background does.
 import { settings } from './store.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange } from './season.ts';
+import { setSeasonIcon } from './platform.ts';
 import { gust, motionAllowed } from '../ui/weather.ts';
 import { burst, clearFx, random } from '../ui/fx.ts';
 import { catchMango, surprise } from '../ui/events.ts';
 import { playAmbience } from '../ui/ambience.ts';
 import { festivalSurprise } from '../ui/festival.ts';
+
+/** The launcher icon shows the season, or spring when the setting is off. */
+export function syncAppIcon(): void {
+  setSeasonIcon(settings.seasonIcon ? currentSeason().id : 'spring');
+}
 
 export function effectsOn(): boolean {
   return settings.effects && motionAllowed();
@@ -42,6 +48,7 @@ const BUSY = /(^| )(game|backdrop|card|hero|chips|toggle)( |$)/;
 
 export function initEffects(): void {
   syncAmbience();
+  syncAppIcon();
   document.addEventListener('visibilitychange', syncAmbience);
   // Browsers keep sound waiting until the first tap.
   document.addEventListener('click', syncAmbience, true);
@@ -54,6 +61,7 @@ export function initEffects(): void {
   let shown = showing();
   onSeasonChange(() => {
     syncAmbience();
+    syncAppIcon();
     if (showing() === shown) return;
     shown = showing();
     turn = 0;

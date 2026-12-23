@@ -33,10 +33,6 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Lichess sends the sign-in back here. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -47,6 +43,90 @@
                     android:scheme="p2pawn" />
             </intent-filter>
         </activity>
+
+        <!-- The summer launcher icon. SeasonIcon.java turns one of these on at a time. -->
+        <activity-alias
+            android:name=".IconSummer"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_summer"
+            android:label="P2Pawn"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- The monsoon launcher icon. SeasonIcon.java turns one of these on at a time. -->
+        <activity-alias
+            android:name=".IconMonsoon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_monsoon"
+            android:label="P2Pawn"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- The autumn launcher icon. SeasonIcon.java turns one of these on at a time. -->
+        <activity-alias
+            android:name=".IconAutumn"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_autumn"
+            android:label="P2Pawn"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- The late autumn launcher icon. SeasonIcon.java turns one of these on at a time. -->
+        <activity-alias
+            android:name=".IconLateAutumn"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_late_autumn"
+            android:label="P2Pawn"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- The winter launcher icon. SeasonIcon.java turns one of these on at a time. -->
+        <activity-alias
+            android:name=".IconWinter"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_winter"
+            android:label="P2Pawn"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- The spring launcher icon. SeasonIcon.java turns one of these on at a time. -->
+        <activity-alias
+            android:name=".IconSpring"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_spring"
+            android:label="P2Pawn"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver
             android:name=".InstallReceiver"
