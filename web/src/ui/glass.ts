@@ -42,7 +42,8 @@ interface Drop {
   x: number;
   y: number;
   r: number;
-  speed: number;
+  speed: number; // 0 while the drop is stuck to the glass
+  dead?: boolean; // merged into another drop
 }
 
 function layer(width: number, height: number): CanvasRenderingContext2D {
@@ -100,10 +101,11 @@ function pane(host: HTMLElement, before: Node, kind: 'fog' | 'rain'): () => void
     c.globalCompositeOperation = 'source-over';
     drops.forEach((drop) => {
       if (drop.speed) {
+        // The faster it runs, the longer the trail it leaves on the glass.
         c.strokeStyle = 'rgba(215,236,248,0.3)';
         c.lineWidth = drop.r;
         c.beginPath();
-        c.moveTo(drop.x, drop.y - 22);
+        c.moveTo(drop.x, drop.y - Math.min(30, 6 + drop.speed * 4));
         c.lineTo(drop.x, drop.y);
         c.stroke();
       }
@@ -136,14 +138,41 @@ function pane(host: HTMLElement, before: Node, kind: 'fog' | 'rain'): () => void
     }
     if (kind === 'rain') {
       if (drops.length < 90 && Math.random() < 0.5) drops.push(newDrop());
+      // A stuck drop lets go now and then.
       if (Math.random() < 0.04 && drops.length) {
         const drop = drops[Math.floor(Math.random() * drops.length)];
-        drop.speed = random(2, 5);
-        drop.r = Math.max(drop.r, 3);
+        if (!drop.speed) {
+          drop.speed = 0.6;
+          drop.r = Math.max(drop.r, 2.6);
+        }
+      }
+      // Gravity: a drop gathers speed as it runs, and a heavier drop runs faster.
+      drops.forEach((drop) => {
+        if (!drop.speed) return;
+        drop.speed = Math.min(drop.speed + 0.22 * (drop.r / 3), 4 + drop.r * 1.1);
+        drop.x += Math.sin(drop.y * 0.05) * 0.15; // a little wander as it goes
+        drop.y += drop.speed;
+        if (Math.random() < 0.006) drop.speed = 0; // it catches on the glass
+      });
+      // Drops that meet join up: the lower one stays and takes the other's water.
+      for (let i = 0; i < drops.length; i++) {
+        for (let j = i + 1; j < drops.length; j++) {
+          const a = drops[i];
+          const b = drops[j];
+          if (a.dead || b.dead) continue;
+          const reach = (a.r + b.r) * 0.85;
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          if (dx * dx + dy * dy > reach * reach) continue;
+          const low = a.y > b.y ? a : b;
+          const other = low === a ? b : a;
+          low.r = Math.min(9, Math.sqrt(a.r * a.r + b.r * b.r));
+          low.speed = Math.max(low.speed, other.speed * 0.7);
+          other.dead = true;
+        }
       }
       for (let i = drops.length - 1; i >= 0; i--) {
-        drops[i].y += drops[i].speed;
-        if (drops[i].y > height + 6) drops.splice(i, 1);
+        if (drops[i].dead || drops[i].y > height + 6) drops.splice(i, 1);
       }
       changed = true;
     }
