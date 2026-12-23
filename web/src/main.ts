@@ -1,5 +1,6 @@
 import './polyfills.ts';
 import { back, push, reset } from './app/router.ts';
+import { applySeason } from './app/season.ts';
 import { isApp, onNative, takeLaunchUrl } from './app/platform.ts';
 import { finishLogin } from './net/lichess-api.ts';
 import { homeScreen } from './screens/home.ts';
@@ -22,6 +23,12 @@ function openLink(url: string): void {
 }
 
 onNative('open', (event) => openLink(event.url));
+
+applySeason();
+// A phone left open overnight may wake up in the next season.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) applySeason();
+});
 
 reset(homeScreen());
 

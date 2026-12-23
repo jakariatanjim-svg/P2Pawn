@@ -74,5 +74,6 @@ await Promise.all([
   buildCss(),
   cp(path.join(source, 'static/index.html'), path.join(out, 'index.html')),
   cp(path.join(source, 'static/pieces'), path.join(out, 'pieces'), { recursive: true }),
+  cp(path.join(source, 'static/fonts'), path.join(out, 'fonts'), { recursive: true }),
 ]);
 console.log(`Built web ${version} into ${path.relative(root, out)}`);

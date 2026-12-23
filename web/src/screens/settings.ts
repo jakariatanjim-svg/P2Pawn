@@ -1,9 +1,10 @@
 // Preferences, updates and credits.
-import { fill, h } from '../ui/dom.ts';
+import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, header, section, toast, toggle } from '../ui/widgets.ts';
 import { pop, type Screen } from '../app/router.ts';
 import { APP_COMMIT, APP_VERSION, isApp, openUrl } from '../app/platform.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
+import { applySeason, currentSeason, SEASONS, type SeasonId } from '../app/season.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
 import { nameField } from './peer-form.ts';
 
@@ -12,6 +13,14 @@ const SOURCE = 'https://github.com/jakariatanjim-svg/P2Pawn';
 export function settingsScreen(): Screen {
   const name = nameField();
   const update = h('div', null);
+  const seasonNow = h('p', { class: 'muted' });
+
+  function showSeason(): void {
+    const season = currentSeason();
+    const lead = settings.season === 'auto' ? 'Follows the Bangla calendar. Now ' : 'Always ';
+    setText(seasonNow, lead + season.name + ' (' + season.dates + ')');
+  }
+  showSeason();
 
   function checkNow(): void {
     findUpdate(true).then(
@@ -46,6 +55,25 @@ export function settingsScreen(): Screen {
       ),
       name.el,
       section(
+        'Season',
+        chips<SeasonId | 'auto'>(
+          [{ label: 'Auto', value: 'auto' as SeasonId | 'auto' }].concat(
+            SEASONS.map((season) => ({ label: season.name, value: season.id as SeasonId | 'auto' })),
+          ),
+          settings.season,
+          (value) => {
+            saveSettings({ season: value });
+            applySeason();
+            showSeason();
+          },
+        ),
+        seasonNow,
+        toggle('Season effects', settings.effects, (value) => {
+          saveSettings({ effects: value });
+          applySeason();
+        }),
+      ),
+      section(
         'About',
         h('p', { class: 'muted' }, 'P2Pawn ' + APP_VERSION + (APP_COMMIT ? ' (' + APP_COMMIT + ')' : '')),
         isApp ? h('div', { class: 'row' }, button('Check for updates', checkNow)) : null,
@@ -54,7 +82,7 @@ export function settingsScreen(): Screen {
         h(
           'p',
           { class: 'credits' },
-          'Pieces: Chessnut by Alexis Luengas (Apache 2.0). Icons: Lucide (ISC). ' +
+          'Pieces: Chessnut by Alexis Luengas (Apache 2.0). Icons: Lucide (ISC). Font: Instrument Serif (OFL). ' +
             'Rules: chess.js (BSD). Encryption: TweetNaCl. Relay client: Eclipse Paho (EDL).',
         ),
       ),

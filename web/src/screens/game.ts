@@ -7,6 +7,7 @@ import { fill, h, setText } from '../ui/dom.ts';
 import { icon, type IconName } from '../ui/icons.ts';
 import { button, chips, confirmDialog, header, openLayer, toast, toggle, type Layer } from '../ui/widgets.ts';
 import { playSound } from '../ui/sound.ts';
+import { calmWeather } from '../ui/weather.ts';
 import { home, pop, type Screen } from '../app/router.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
 import { copyText, keepScreenOn } from '../app/platform.ts';
@@ -391,6 +392,7 @@ export function gameScreen(ctl: Controller): Screen {
   return {
     el,
     onShow() {
+      calmWeather(true);
       unsubscribe = ctl.subscribe(render);
       document.addEventListener('visibilitychange', onVisibility);
       window.addEventListener('resize', onResize);
@@ -402,6 +404,7 @@ export function gameScreen(ctl: Controller): Screen {
       setTimeout(layout, 50);
     },
     onHide() {
+      calmWeather(false);
       unsubscribe();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
