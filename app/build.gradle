@@ -56,7 +56,7 @@ android {
 
 // The web app is built by `npm run build` before Gradle runs.
 def webBundle = file('src/main/assets/web/app.js')
-tasks.named('preBuild') {
+tasks.matching { it.name == 'preBuild' }.configureEach {
     doFirst {
         if (!webBundle.exists()) throw new GradleException('Run "npm run build" first.')
     }
