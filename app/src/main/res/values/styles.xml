@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="background">#0f1318</color>
-    <color name="icon_background">#789f77</color>
+    <color name="icon_background">#86a461</color>
+    <!-- The launcher icon in each season: the same knight on the season's dark square. -->
+    <color name="icon_summer">#bf7e55</color>
+    <color name="icon_monsoon">#5d8d8b</color>
+    <color name="icon_autumn">#7397c1</color>
+    <color name="icon_late_autumn">#a7884a</color>
+    <color name="icon_winter">#7a96ab</color>
+    <color name="icon_spring">#86a461</color>
 
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
