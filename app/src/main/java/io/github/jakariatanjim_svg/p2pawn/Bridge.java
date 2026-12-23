@@ -62,6 +62,7 @@ final class Bridge {
         destroyed = true;
         http.cancelAll();
         local.stop();
+        updater.detach();
     }
 
     @JavascriptInterface

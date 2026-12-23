@@ -1,5 +1,6 @@
 package io.github.jakariatanjim_svg.p2pawn;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.content.Intent;
@@ -115,7 +116,9 @@ public class MainActivity extends Activity {
         });
     }
 
+    // Android 12 and older; newer ones use the callback registered in onCreate.
     @Override
+    @SuppressLint("GestureBackNavigation")
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         goBack();
@@ -151,6 +154,8 @@ public class MainActivity extends Activity {
         actions[ok ? 0 : 1].run();
     }
 
+    // Only LocalLink calls this, after it has the Bluetooth permission.
+    @SuppressLint("MissingPermission")
     @SuppressWarnings("deprecation")
     void enableBluetooth(Runnable enabled, Runnable refused) {
         afterBluetooth = new Runnable[] {enabled, refused};
