@@ -38,6 +38,11 @@ jobs:
         run: |
           text=$(grep -vE '^\s*$|^Download' "$RUNNER_TEMP/gradle.log" | tail -n 120 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error title=Gradle::$text"
+          if [ -f app/build/reports/lint-results-release.sarif ]; then
+            jq -r '.runs[].results[] | select(.level == "error") | .locations[0].physicalLocation as $at
+              | "::error file=\($at.artifactLocation.uri),line=\($at.region.startLine),title=\(.ruleId)::\(.message.text)"' \
+              app/build/reports/lint-results-release.sarif
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: p2pawn-debug
