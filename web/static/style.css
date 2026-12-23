@@ -293,6 +293,34 @@ img {
   color: var(--text);
 }
 
+/* Piece sets: two cards to a row, each showing its own pieces. */
+.chips.sets .chip {
+  flex: 1 1 40%;
+  padding: 12px 4px 8px;
+}
+
+.set-preview {
+  display: flex;
+  justify-content: center;
+}
+
+.set-preview span {
+  width: 40px;
+  height: 40px;
+}
+
+.set-preview img {
+  display: block;
+  width: 92%;
+  height: 92%;
+  margin: 3% 0 0 4%;
+}
+
+.set-name {
+  display: block;
+  margin-top: 8px;
+}
+
 .field {
   display: block;
   margin-top: 16px;

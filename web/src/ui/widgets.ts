@@ -110,7 +110,7 @@ export function iconButton(name: IconName, label: string, onClick: () => void): 
 
 /** A row of choices. Pass `undefined` as `selected` for one-tap action chips. */
 export function chips<T>(
-  options: Array<{ label: string; value: T }>,
+  options: Array<{ label: string | Node; value: T }>,
   selected: T | undefined,
   onSelect: (value: T) => void,
 ): HTMLDivElement {

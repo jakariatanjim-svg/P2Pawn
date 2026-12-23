@@ -1,3 +1,20 @@
-Chess pieces: "Chessnut" by Alexis Luengas, https://github.com/LexLuengas/chessnut-pieces
-Licensed under the Apache License 2.0 (see LICENSE.txt). Files unmodified, taken from
-https://github.com/lichess-org/lila/tree/master/public/piece/chessnut
+Chess pieces, one folder per set.
+
+tatiana/   "Tatiana" by sadsnake1.
+           Licensed under CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/
+           Unmodified, from https://github.com/lichess-org/lila/tree/master/public/piece/tatiana
+
+caliente/  "Caliente" by avi, https://github.com/avi-0/caliente
+           Licensed under CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/
+           Gradient links rewritten as xlink:href so old Android WebViews can draw them.
+           From https://github.com/lichess-org/lila/tree/master/public/piece/caliente
+
+modern/    Adapted from the pieces by RhosGFX, https://rhosgfx.itch.io/
+           Released under CC0 1.0 and recoloured to white and charcoal.
+           From https://github.com/lichess-org/lila/tree/master/public/piece/rhosgfx
+
+chessnut/  "Chessnut" by Alexis Luengas, https://github.com/LexLuengas/chessnut-pieces
+           Licensed under the Apache License 2.0, see chessnut/LICENSE.txt.
+           Unmodified, from https://github.com/lichess-org/lila/tree/master/public/piece/chessnut
+
+The Tatiana and Caliente sets may not be used commercially.

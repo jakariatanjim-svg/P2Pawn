@@ -1,6 +1,7 @@
 // The board: draws a position and turns taps and drags into moves.
 import type { PieceSymbol, Square } from 'chess.js';
 import { h } from './dom.ts';
+import { settings, type PieceSet } from '../app/store.ts';
 import type { Color, Target } from '../chess/game.ts';
 
 export interface Piece {
@@ -26,8 +27,8 @@ export interface BoardActions {
   move(from: Square, to: Square, promotion?: PieceSymbol): void;
 }
 
-export function pieceUrl(color: Color, type: PieceSymbol): string {
-  return 'pieces/' + color + type.toUpperCase() + '.svg';
+export function pieceUrl(color: Color, type: PieceSymbol, set: PieceSet = settings.pieces): string {
+  return 'pieces/' + set + '/' + color + type.toUpperCase() + '.svg';
 }
 
 const FILES = 'abcdefgh';

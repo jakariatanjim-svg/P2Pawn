@@ -29,9 +29,14 @@ export function removeKey(key: string): void {
 /** How the board behaves when two people share one phone. */
 export type TableMode = 'face' | 'flip' | 'fixed';
 
+/** The folders under web/static/pieces, the default first. */
+export const PIECE_SETS = ['tatiana', 'caliente', 'modern', 'chessnut'] as const;
+export type PieceSet = (typeof PIECE_SETS)[number];
+
 export interface Settings {
   sounds: boolean;
   legalMoves: boolean;
+  pieces: PieceSet;
   table: TableMode;
   name: string;
   season: SeasonId | 'auto';
@@ -42,6 +47,7 @@ export interface Settings {
 const DEFAULTS: Settings = {
   sounds: true,
   legalMoves: true,
+  pieces: 'tatiana',
   table: 'face',
   name: '',
   season: 'auto',

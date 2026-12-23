@@ -129,8 +129,8 @@ function themeCss(season: Season): string {
     // Kept apart: a WebView that does not know :focus-visible drops the whole rule.
     'button:focus-visible{outline-color:' + p.accent + '}',
     '.board{box-shadow:0 0 0 4px ' + p.light + ',0 18px 36px rgba(0,0,0,0.45)}',
-    '.sq.light,.picker-row{background:' + p.light + '}',
-    '.sq.dark,.picker-row button:active{background:' + p.dark + '}',
+    '.sq.light,.picker-row,.set-preview .light{background:' + p.light + '}',
+    '.sq.dark,.picker-row button:active,.set-preview .dark{background:' + p.dark + '}',
     '.sq.light .coord{color:' + p.coord + '}',
     '.sq.dark .coord{color:' + p.light + '}',
   ].join('');
