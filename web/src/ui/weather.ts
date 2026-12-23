@@ -26,6 +26,8 @@ interface Particle {
   spin: number;
   phase: number;
   z: number; // depth: below 1 is far away, above 1 close to the glass
+  gx: number; // a push from a tap, which fades back into the wind
+  gy: number;
 }
 
 let canvas: HTMLCanvasElement | null = null;
@@ -35,9 +37,32 @@ let season: SeasonId | null = null;
 let calm = false;
 let frame = 0;
 let last = 0;
+let wind = 0; // sideways air this frame, shared by all the weather
+
 let width = 0;
 let height = 0;
 const sprites: { [key: string]: HTMLCanvasElement } = {};
+
+/** How strong the season's air is. The monsoon blows hard, the winter air hardly moves. */
+const BREEZE: { [id in SeasonId]: number } = {
+  summer: 0.8,
+  monsoon: 1.7,
+  autumn: 1.2,
+  'late-autumn': 0.7,
+  winter: 0.45,
+  spring: 1,
+};
+
+/** The share of the wind each kind of thing takes: rain only leans, dust and chaff are blown along. */
+const SHARE: { [key: string]: number } = {
+  rain: 0.5,
+  dust: 0.7,
+  chaff: 0.9,
+  fluff: 1.2,
+  fog: 0.8,
+  dew: 0.2,
+  butterfly: 0.4,
+};
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 const limit = (value: number) => Math.max(-1, Math.min(1, value));
@@ -232,7 +257,20 @@ function spawn(p: Particle, anywhere: boolean): Particle {
   return p;
 }
 
+/** Several slow swells and a few quick puffs, so the air never looks mechanical. */
+function breeze(t: number): number {
+  const base = season ? BREEZE[season] : 1;
+  return base * (16 * Math.sin(t * 0.13) + 9 * Math.sin(t * 0.31 + 1.7) + 4 * Math.sin(t * 0.97 + 0.4));
+}
+
 function step(p: Particle, dt: number, t: number): void {
+  if (p.kind !== 'star' && p.kind !== 'ripple') {
+    p.x += (p.gx + wind * (SHARE[p.kind] || 1)) * dt;
+    p.y += p.gy * dt;
+    const ease = Math.exp(-dt * 2.2); // a push fades in about half a second
+    p.gx *= ease;
+    p.gy *= ease;
+  }
   switch (p.kind) {
     case 'star':
       return;
@@ -295,7 +333,7 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
       c.lineWidth = 1.1;
       c.beginPath();
       c.moveTo(p.x, p.y);
-      c.lineTo(p.x - (p.vx / p.vy) * p.size, p.y - p.size);
+      c.lineTo(p.x - ((p.vx + wind * 0.5 * p.z) / p.vy) * p.size, p.y - p.size);
       c.stroke();
       return;
     case 'ripple':
@@ -345,6 +383,7 @@ function loop(time: number): void {
   last = time;
   const c = context as CanvasRenderingContext2D;
   c.clearRect(0, 0, width, height);
+  wind = breeze(time / 1000);
   tilt.x += (aim.x - tilt.x) * 0.14;
   tilt.y += (aim.y - tilt.y) * 0.14;
   const strength = calm ? 0.55 : 0.85;
@@ -396,7 +435,7 @@ export function showWeather(next: SeasonId | null, night = false): void {
   particles = [];
   const add = (count: number, kind: Kind, z: number) => {
     for (let n = 0; n < count; n++) {
-      particles.push(spawn({ kind, x: 0, y: 0, vx: 0, vy: 0, size: 0, angle: 0, spin: 0, phase: 0, z }, true));
+      particles.push(spawn({ kind, x: 0, y: 0, vx: 0, vy: 0, size: 0, angle: 0, spin: 0, phase: 0, z, gx: 0, gy: 0 }, true));
     }
   };
   if (next) {
@@ -409,6 +448,23 @@ export function showWeather(next: SeasonId | null, night = false): void {
     });
   }
   run();
+}
+
+/** A tap pushes the weather near it away; the things pushed drift back into the wind. */
+export function gust(x: number, y: number, power = 1): void {
+  const reach = 140 * power;
+  particles.forEach((p) => {
+    if (p.kind === 'star') return;
+    const dx = p.x - x;
+    const dy = p.y - y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d > reach) return;
+    const falloff = 1 - d / reach;
+    // Light things and near things move further.
+    const force = (300 * power * falloff * falloff) / Math.max(0.6, p.z);
+    p.gx += (dx / (d || 1)) * force;
+    p.gy += (dy / (d || 1)) * force * 0.6;
+  });
 }
 
 /** Fewer and fainter while a game is on. */

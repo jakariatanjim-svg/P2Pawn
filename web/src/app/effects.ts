@@ -2,7 +2,7 @@
 // open background does.
 import { settings } from './store.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange } from './season.ts';
-import { motionAllowed } from '../ui/weather.ts';
+import { gust, motionAllowed } from '../ui/weather.ts';
 import { burst, clearFx, random } from '../ui/fx.ts';
 import { catchMango, surprise } from '../ui/events.ts';
 import { playAmbience } from '../ui/ambience.ts';
@@ -76,5 +76,6 @@ export function initEffects(): void {
       if (/^(BUTTON|INPUT|A|LABEL)$/.test(el.tagName) || BUSY.test(el.className)) return;
     }
     burst(currentSeason().id, event.clientX, event.clientY, 0.8);
+    gust(event.clientX, event.clientY, 0.8);
   });
 }
