@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The Tatiana knight by sadsnake1, CC BY-NC-SA 4.0 (see web/static/pieces). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/icon_background" />
-    <foreground android:drawable="@drawable/ic_knight" />
-    <monochrome android:drawable="@drawable/ic_knight_mono" />
+    <foreground android:drawable="@drawable/ic_knight_tatiana" />
+    <monochrome android:drawable="@drawable/ic_knight_tatiana_mono" />
 </adaptive-icon>
