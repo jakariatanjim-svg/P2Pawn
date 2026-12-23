@@ -2,9 +2,11 @@ plugins {
     id 'com.android.application'
 }
 
-// One version number for the web app and the APK: package.json.
-def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('package.json')).version
-def (major, minor, patch) = appVersion.tokenize('.').collect { it as int }
+// The workflows set APP_VERSION from the release tags; package.json only
+// stands in for local builds.
+def appVersion = System.getenv('APP_VERSION') ?:
+        new groovy.json.JsonSlurper().parse(rootProject.file('package.json')).version
+def (major, minor, patch) = (appVersion.tokenize('.') + ['0']).take(3).collect { it as int }
 
 // Release signing comes from the environment; keys never live in the repository.
 def keystore = System.getenv('KEYSTORE_FILE')
@@ -20,7 +22,7 @@ android {
         // Android 17 asks before apps targeting 37 use the local network;
         // at 36 Wi-Fi games work without that prompt.
         targetSdk = 36
-        versionCode = major * 10000 + minor * 100 + patch
+        versionCode = major * 100 + minor * 10 + patch // grows across 1.2 and 1.2.3 alike
         versionName = appVersion
     }
 

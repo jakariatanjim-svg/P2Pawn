@@ -2,7 +2,7 @@
 import { fill, h } from '../ui/dom.ts';
 import { button, chips, header, section, toast, toggle } from '../ui/widgets.ts';
 import { pop, type Screen } from '../app/router.ts';
-import { APP_VERSION, isApp, openUrl } from '../app/platform.ts';
+import { APP_COMMIT, APP_VERSION, isApp, openUrl } from '../app/platform.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
 import { nameField } from './peer-form.ts';
@@ -47,7 +47,7 @@ export function settingsScreen(): Screen {
       name.el,
       section(
         'About',
-        h('p', { class: 'muted' }, 'P2Pawn ' + APP_VERSION),
+        h('p', { class: 'muted' }, 'P2Pawn ' + APP_VERSION + (APP_COMMIT ? ' (' + APP_COMMIT + ')' : '')),
         isApp ? h('div', { class: 'row' }, button('Check for updates', checkNow)) : null,
         update,
         h('div', { class: 'row' }, button('Source code', () => openUrl(SOURCE), 'ghost')),

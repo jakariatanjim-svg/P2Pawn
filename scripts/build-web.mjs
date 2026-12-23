@@ -10,7 +10,11 @@ import * as esbuild from 'esbuild';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.join(root, 'web');
 const out = path.join(root, 'app/src/main/assets/web');
-const { version } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+// The workflows pass the version and commit in; package.json only stands in for
+// local builds.
+const version =
+  process.env.APP_VERSION || JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version;
+const commit = (process.env.GITHUB_SHA || '').slice(0, 7);
 const TARGETS = 'chrome >= 37';
 
 const es5 = {
@@ -63,7 +67,7 @@ await Promise.all([
     target: 'es5',
     minify: true,
     outfile: path.join(out, 'app.js'),
-    define: { __VERSION__: JSON.stringify(version) },
+    define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit) },
     plugins: [es5],
     logLevel: 'warning',
   }),
