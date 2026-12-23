@@ -106,6 +106,6 @@ npm run build && gradle assembleDebug
 
 The list of relay servers for friend games is [`relays.json`](relays.json); changes on `main` reach every phone without a new release.
 
-Pieces: [Chessnut](web/static/pieces/NOTICE.txt) by Alexis Luengas (Apache 2.0). Icons: Lucide (ISC). Rules: chess.js (BSD).
+Pieces: Tatiana by sadsnake1 and Caliente by avi (CC BY-NC-SA 4.0), RhosGFX (CC0) and Chessnut by Alexis Luengas (Apache 2.0), with details in the [notice](web/static/pieces/NOTICE.txt). Icons: Lucide (ISC). Rules: chess.js (BSD).
 
 </details>

@@ -86,7 +86,8 @@ export function homeScreen(): Screen {
     h(
       'header',
       { class: 'brand' },
-      h('img', { src: 'pieces/wN.svg', alt: '' }),
+      // The brand knight, the same as the app icon, whatever set is in play.
+      h('img', { src: 'pieces/chessnut/wN.svg', alt: '' }),
       h('h1', null, 'P2Pawn'),
       iconButton('settings', 'Settings', () => push(settingsScreen())),
     ),
