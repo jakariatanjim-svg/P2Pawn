@@ -11,7 +11,7 @@ import { festivalSurprise } from '../ui/festival.ts';
 import { celebrate } from '../ui/celebrate.ts';
 import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
-import { effectsOn, playSurprise, syncAmbience } from '../app/effects.ts';
+import { effectsOn, playSurprise, syncAmbience, syncAppIcon } from '../app/effects.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { nameField } from './peer-form.ts';
 
@@ -119,6 +119,12 @@ export function settingsScreen(): Screen {
           saveSettings({ effects: value });
           applySeason();
         }),
+        isApp
+          ? toggle('Icon follows the season', settings.seasonIcon, (value) => {
+              saveSettings({ seasonIcon: value });
+              syncAppIcon();
+            })
+          : null,
         toggle('Season sounds', settings.ambience, (value) => {
           saveSettings({ ambience: value });
           syncAmbience();

@@ -21,6 +21,7 @@ interface NativeBridge {
   localSend(line: string): void;
   localStop(): void;
   installUpdate(url: string): void;
+  setSeasonIcon(season: string): void;
 }
 
 const native: NativeBridge | null = (window as any).P2PawnNative || null;
@@ -171,6 +172,11 @@ export function openUrl(url: string): void {
 
 export function takeLaunchUrl(): string {
   return native ? native.takeLaunchUrl() : '';
+}
+
+/** The launcher icon of a season. Only the app can change it. */
+export function setSeasonIcon(season: string): void {
+  if (native) native.setSeasonIcon(season);
 }
 
 export function installUpdate(url: string): void {

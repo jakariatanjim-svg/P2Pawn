@@ -41,6 +41,7 @@ export interface Settings {
   name: string;
   season: SeasonId | 'auto';
   effects: boolean;
+  seasonIcon: boolean;
   ambience: boolean; // the sound of the season
 }
 
@@ -52,6 +53,7 @@ const DEFAULTS: Settings = {
   name: '',
   season: 'auto',
   effects: true,
+  seasonIcon: true,
   ambience: false,
 };
 
