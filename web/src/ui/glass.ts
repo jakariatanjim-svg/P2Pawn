@@ -1,8 +1,14 @@
-// The painted card on the home screen is a window: wipe the winter fog or the
-// monsoon rain off it, or scatter the season with a finger in other seasons.
+// The painted card on the home screen is a window, and each season does its own
+// thing with it. Winter fog takes a breath that drips. Monsoon rain runs, merges,
+// and a quick swipe down acts as a wiper. Autumn leaves stick to the glass until
+// a tap shakes them loose. Summer glass shimmers in the heat and flashes when
+// touched. A bird sits on the spring sill. Now and then a visitor crosses any window,
+// once a day, and a tap catches it.
 import type { SeasonId } from '../app/season.ts';
 import { h } from './dom.ts';
 import { burst, random } from './fx.ts';
+import { motionAllowed } from './weather.ts';
+import { toast } from './widgets.ts';
 
 type Point = (clientX: number, clientY: number, first: boolean) => void;
 
@@ -46,6 +52,27 @@ interface Drop {
   dead?: boolean; // merged into another drop
 }
 
+interface Leaf {
+  x: number;
+  y: number;
+  size: number;
+  angle: number;
+  color: string;
+  speed: number; // 0 while the leaf is stuck
+  sway: number;
+  until: number; // when a stuck leaf may let go
+}
+
+interface Visitor {
+  kind: string;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  phase: number;
+  left: number; // seconds it will stay
+}
+
 function layer(width: number, height: number): CanvasRenderingContext2D {
   const el = document.createElement('canvas');
   el.width = width;
@@ -53,70 +80,374 @@ function layer(width: number, height: number): CanvasRenderingContext2D {
   return el.getContext('2d') as CanvasRenderingContext2D;
 }
 
-function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string | CanvasGradient): void {
+function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string): void {
   c.fillStyle = fill;
   c.beginPath();
   c.arc(x, y, r, 0, Math.PI * 2);
   c.fill();
 }
 
-function soft(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, core = 0): void {
-  const g = c.createRadialGradient(x, y, r * core, x, y, r);
-  g.addColorStop(0, 'rgba(' + color + ')');
-  g.addColorStop(1, 'rgba(' + color.replace(/,[^,]*$/, ',0') + ')');
-  disc(c, x, y, r, g);
+/** A soft spot made of flat rings, so it reads as breath rather than a gradient. */
+function breathSpot(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  for (let i = 0; i < 4; i++) disc(c, x, y, r * (1 - i * 0.2), color);
 }
 
-/** A misted pane over the picture, cleared where the finger goes. */
-function pane(host: HTMLElement, before: Node, kind: 'fog' | 'rain'): () => void {
+/** Today's date as a key, so a visitor comes once a day. */
+function today(): string {
+  const d = new Date();
+  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+
+function readStore(key: string): any {
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null');
+  } catch (error) {
+    return null;
+  }
+}
+
+function writeStore(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    // Private browsing can refuse storage; the visitor just is not counted.
+  }
+}
+
+/** The visitor each season brings to the window. */
+const VISITORS: { [id in SeasonId]: { kind: string; name: string } } = {
+  summer: { kind: 'firefly', name: 'Firefly' },
+  monsoon: { kind: 'frog', name: 'Frog' },
+  autumn: { kind: 'moth', name: 'Moth' },
+  'late-autumn': { kind: 'dragonfly', name: 'Dragonfly' },
+  winter: { kind: 'snowflake', name: 'Snowflake' },
+  spring: { kind: 'butterfly', name: 'Butterfly' },
+};
+
+/** A tap on the window, or a press and hold: the handler is told which. */
+function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   const width = host.offsetWidth;
   const height = host.offsetHeight;
   if (!width || !height) return () => {};
   const canvas = h('canvas', { class: 'glass', 'aria-hidden': 'true' });
   canvas.width = width;
   canvas.height = height;
-  const hint = h('div', { class: 'hint' }, kind === 'fog' ? 'Wipe the fog with your finger' : 'Wipe the rain off with your finger');
+  const hintText: { [id in SeasonId]?: string } = {
+    winter: 'Wipe the fog with your finger',
+    monsoon: 'Wipe the rain off with your finger',
+    autumn: 'Tap a leaf to shake it loose',
+    spring: 'Tap the bird',
+  };
+  const hint = h('div', { class: 'hint' }, hintText[season] || '');
+  if (!hintText[season]) hint.className = 'hint gone';
   host.insertBefore(canvas, before);
   host.appendChild(hint);
   const c = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const animate = motionAllowed();
+  const misted = season === 'winter' || season === 'monsoon';
 
+  // Winter fog and monsoon rain: a film that the finger wipes away.
   const mist = layer(width, height);
-  mist.fillStyle = kind === 'fog' ? 'rgba(206,220,232,0.8)' : 'rgba(150,178,198,0.3)';
-  mist.fillRect(0, 0, width, height);
-  if (kind === 'fog') {
-    for (let i = 0; i < 70; i++) soft(mist, random(0, width), random(0, height), random(18, 56), '240,246,250,0.22');
+  if (season === 'winter') {
+    mist.fillStyle = 'rgba(206,220,232,0.8)';
+    mist.fillRect(0, 0, width, height);
+    for (let i = 0; i < 70; i++) breathSpot(mist, random(0, width), random(0, height), random(18, 56), 'rgba(240,246,250,0.12)');
     for (let i = 0; i < 110; i++) disc(mist, random(0, width), random(0, height), random(0.6, 1.7), 'rgba(255,255,255,0.6)');
+  } else if (season === 'monsoon') {
+    mist.fillStyle = 'rgba(150,178,198,0.3)';
+    mist.fillRect(0, 0, width, height);
   }
   const wiped = layer(width, height); // where the finger has been
 
-  const newDrop = (): Drop => ({ x: random(0, width), y: random(0, height), r: random(1.5, 4.2), speed: 0 });
   const drops: Drop[] = [];
-  if (kind === 'rain') for (let i = 0; i < 80; i++) drops.push(newDrop());
+  const newDrop = (): Drop => ({ x: random(0, width), y: random(0, height), r: random(1.5, 4.2), speed: 0 });
+  if (season === 'monsoon') for (let i = 0; i < 80; i++) drops.push(newDrop());
+
+  // Autumn: leaves that catch on the glass.
+  const leaves: Leaf[] = [];
+  const LEAF_COLORS = ['#c7682a', '#d9a22a', '#9c3f1d', '#b9562a'];
+  const newLeaf = (y: number): Leaf => ({
+    x: random(width * 0.05, width * 0.95),
+    y,
+    size: random(9, 14),
+    angle: random(0, Math.PI * 2),
+    color: LEAF_COLORS[Math.floor(random(0, LEAF_COLORS.length))],
+    speed: 0,
+    sway: random(0, Math.PI * 2),
+    until: Date.now() + random(4000, 16000),
+  });
+  if (season === 'autumn') for (let i = 0; i < 6; i++) leaves.push(newLeaf(random(height * 0.05, height * 0.6)));
+
+  // Summer: a glint that crosses the glass now and then, and a flash where it is touched.
+  let glintAt = Date.now() + 2500;
+  let glint = -1; // progress across the glass, or -1 when none
+  const flashes: Array<{ x: number; y: number; age: number }> = [];
+
+  // Spring: a bird on the sill, which flies off when tapped and comes back.
+  const sill = { x: width * 0.8, y: height - 16 };
+  const bird = { x: sill.x, y: sill.y, flyUntil: 0, flying: false };
+
+  // A visitor, once a day.
+  const visitor: { current: Visitor | null } = { current: null };
+  const visitKey = 'p2pawn.visit';
+  let visitTimer = 0;
+  if (readStore(visitKey) !== today()) {
+    visitTimer = window.setTimeout(() => {
+      if (!canvas.parentNode) return;
+      const base = VISITORS[season];
+      const fromLeft = Math.random() < 0.5;
+      visitor.current = {
+        kind: base.kind,
+        name: base.name,
+        x: fromLeft ? -20 : width + 20,
+        y: random(height * 0.25, height * 0.7),
+        vx: (fromLeft ? 1 : -1) * random(26, 38),
+        phase: random(0, 6),
+        left: 9,
+      };
+      writeStore(visitKey, today());
+    }, random(4000, 14000));
+  }
+
+  let lastY = 0;
+  let lastTime = 0;
+  let pressTimer = 0;
+  let pressAt = { x: 0, y: 0 };
+  let moved = false;
 
   function paint(): void {
     c.clearRect(0, 0, width, height);
-    c.drawImage(mist.canvas, 0, 0);
-    c.globalCompositeOperation = 'destination-out';
-    c.drawImage(wiped.canvas, 0, 0);
-    c.globalCompositeOperation = 'source-over';
-    drops.forEach((drop) => {
-      if (drop.speed) {
-        // The faster it runs, the longer the trail it leaves on the glass.
-        c.strokeStyle = 'rgba(215,236,248,0.3)';
-        c.lineWidth = drop.r;
+    if (misted) {
+      c.drawImage(mist.canvas, 0, 0);
+      c.globalCompositeOperation = 'destination-out';
+      c.drawImage(wiped.canvas, 0, 0);
+      c.globalCompositeOperation = 'source-over';
+    }
+    if (season === 'summer') paintShimmer();
+    if (season === 'autumn') leaves.forEach(paintLeaf);
+    if (season === 'spring') paintBird();
+    flashes.forEach(paintFlash);
+    if (visitor.current) paintVisitor(visitor.current);
+    drops.forEach(paintDrop);
+  }
+
+  function paintDrop(drop: Drop): void {
+    if (drop.speed) {
+      // The faster it runs, the longer the trail it leaves on the glass.
+      c.strokeStyle = 'rgba(215,236,248,0.3)';
+      c.lineWidth = drop.r;
+      c.beginPath();
+      c.moveTo(drop.x, drop.y - Math.min(30, 6 + drop.speed * 4));
+      c.lineTo(drop.x, drop.y);
+      c.stroke();
+    }
+    disc(c, drop.x, drop.y, drop.r, 'rgba(200,228,245,0.4)');
+    c.strokeStyle = 'rgba(255,255,255,0.6)';
+    c.lineWidth = 0.8;
+    c.beginPath();
+    c.arc(drop.x, drop.y, drop.r, 0.2, Math.PI - 0.2);
+    c.stroke();
+    disc(c, drop.x - drop.r * 0.3, drop.y - drop.r * 0.35, drop.r * 0.3, 'rgba(255,255,255,0.95)');
+  }
+
+  function paintLeaf(leaf: Leaf): void {
+    c.save();
+    c.translate(leaf.x, leaf.y);
+    c.rotate(leaf.angle + Math.sin(leaf.sway) * 0.15);
+    c.fillStyle = leaf.color;
+    c.beginPath();
+    c.moveTo(0, -leaf.size);
+    c.quadraticCurveTo(leaf.size * 0.7, 0, 0, leaf.size);
+    c.quadraticCurveTo(-leaf.size * 0.7, 0, 0, -leaf.size);
+    c.fill();
+    c.strokeStyle = 'rgba(60,30,10,0.45)';
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.moveTo(0, -leaf.size * 0.8);
+    c.lineTo(0, leaf.size * 0.8);
+    c.stroke();
+    c.restore();
+  }
+
+  function paintShimmer(): void {
+    // Heat over the bottom of the glass: a few faint wavy lines that move.
+    const t = Date.now() / 1000;
+    for (let row = 0; row < 3; row++) {
+      const y = height * (0.72 + row * 0.08);
+      c.strokeStyle = 'rgba(255,255,255,0.1)';
+      c.lineWidth = 1;
+      c.beginPath();
+      for (let x = 0; x <= width; x += 6) {
+        const wave = Math.sin(x * 0.07 + t * 2 + row) * 2.2;
+        if (x === 0) c.moveTo(x, y + wave);
+        else c.lineTo(x, y + wave);
+      }
+      c.stroke();
+    }
+    if (glint >= 0) {
+      // A diagonal band of light crossing the glass.
+      const x = -width * 0.3 + glint * width * 1.6;
+      c.save();
+      c.translate(x, 0);
+      c.rotate(-0.35);
+      c.fillStyle = 'rgba(255,255,255,0.16)';
+      c.fillRect(-18, -height, 36, height * 3);
+      c.restore();
+    }
+  }
+
+  function paintFlash(flash: { x: number; y: number; age: number }): void {
+    const reach = 10 + flash.age * 120;
+    const alpha = 0.5 * (1 - flash.age / 0.6);
+    c.strokeStyle = 'rgba(255,247,220,' + alpha + ')';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(flash.x, flash.y, reach, 0, Math.PI * 2);
+    c.stroke();
+  }
+
+  /** A small bird on the sill: a body, a head, a beak and a tail. */
+  function paintBird(): void {
+    const bob = bird.flying ? 0 : Math.sin(Date.now() / 900) * 0.8;
+    const x = bird.x;
+    const y = bird.y + bob;
+    c.save();
+    c.translate(x, y);
+    c.fillStyle = '#3d4450';
+    c.beginPath();
+    c.moveTo(-6, -4);
+    c.quadraticCurveTo(-2, -15, 6, -10);
+    c.quadraticCurveTo(10, -5, 4, 0);
+    c.quadraticCurveTo(-2, 1, -6, -4);
+    c.fill();
+    disc(c, 8, -13, 4.2, '#3d4450');
+    c.fillStyle = '#e0a03a';
+    c.beginPath();
+    c.moveTo(11.5, -14);
+    c.lineTo(16, -12.5);
+    c.lineTo(11.5, -11);
+    c.fill();
+    disc(c, 9.5, -14, 0.8, '#ffffff');
+    c.fillStyle = '#3d4450';
+    c.beginPath();
+    c.moveTo(-6, -4);
+    c.lineTo(-15, -2);
+    c.lineTo(-7, 0);
+    c.fill();
+    c.strokeStyle = '#3d4450';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(-1, 0);
+    c.lineTo(-1, 4);
+    c.moveTo(3, 0);
+    c.lineTo(3, 4);
+    c.stroke();
+    c.restore();
+  }
+
+  /** A visitor drawn with a few flat shapes, each kind a little different. */
+  function paintVisitor(v: Visitor): void {
+    const x = v.x;
+    const y = v.y + Math.sin(v.phase + v.x * 0.02) * 6;
+    c.save();
+    c.translate(x, y);
+    if (v.kind === 'firefly') {
+      const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 180);
+      disc(c, 0, 0, 9 + pulse * 3, 'rgba(255,236,120,' + 0.18 * pulse + ')');
+      disc(c, 0, 0, 3, 'rgba(255,244,170,' + (0.6 + pulse * 0.4) + ')');
+    } else if (v.kind === 'frog') {
+      disc(c, 0, 2, 9, '#5f9a4a');
+      disc(c, -5, -5, 3.5, '#7fbf62');
+      disc(c, 5, -5, 3.5, '#7fbf62');
+      disc(c, -5, -5, 1.4, '#1d2a14');
+      disc(c, 5, -5, 1.4, '#1d2a14');
+    } else if (v.kind === 'moth') {
+      c.fillStyle = '#8a6a4a';
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(-11, -7);
+      c.lineTo(-8, 3);
+      c.closePath();
+      c.moveTo(0, 0);
+      c.lineTo(11, -7);
+      c.lineTo(8, 3);
+      c.closePath();
+      c.fill();
+      disc(c, 0, 0, 1.6, '#3b2618');
+    } else if (v.kind === 'dragonfly') {
+      c.strokeStyle = 'rgba(120,200,220,0.8)';
+      c.lineWidth = 0.9;
+      c.beginPath();
+      c.moveTo(-10, -3);
+      c.lineTo(10, -3);
+      c.moveTo(-10, 2);
+      c.lineTo(10, 2);
+      c.stroke();
+      c.strokeStyle = '#2f6f7a';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-7, 0);
+      c.lineTo(7, 0);
+      c.stroke();
+    } else if (v.kind === 'snowflake') {
+      c.strokeStyle = 'rgba(255,255,255,0.95)';
+      c.lineWidth = 1.2;
+      for (let i = 0; i < 6; i++) {
+        c.rotate(Math.PI / 3);
         c.beginPath();
-        c.moveTo(drop.x, drop.y - Math.min(30, 6 + drop.speed * 4));
-        c.lineTo(drop.x, drop.y);
+        c.moveTo(0, 0);
+        c.lineTo(0, -7);
+        c.moveTo(0, -4);
+        c.lineTo(-2, -6);
+        c.moveTo(0, -4);
+        c.lineTo(2, -6);
         c.stroke();
       }
-      disc(c, drop.x, drop.y, drop.r, 'rgba(200,228,245,0.4)');
-      c.strokeStyle = 'rgba(255,255,255,0.6)';
-      c.lineWidth = 0.8;
-      c.beginPath();
-      c.arc(drop.x, drop.y, drop.r, 0.2, Math.PI - 0.2);
-      c.stroke();
-      disc(c, drop.x - drop.r * 0.3, drop.y - drop.r * 0.35, drop.r * 0.3, 'rgba(255,255,255,0.95)');
+    } else {
+      // Butterfly: two wings, each a blob of yellow.
+      c.fillStyle = '#ffcf3a';
+      [-1, 1].forEach((side) => {
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.bezierCurveTo(side * 9, -10, side * 14, -2, side * 8, 2);
+        c.bezierCurveTo(side * 6, 5, side * 2, 4, 0, 1);
+        c.fill();
+      });
+      disc(c, 0, 0, 1, '#3b2618');
+    }
+    c.restore();
+  }
+
+  function catchVisitor(v: Visitor): void {
+    visitor.current = null;
+    const stats = readStore('p2pawn.visitors') || { total: 0, seasons: {} };
+    stats.total = (stats.total || 0) + 1;
+    stats.seasons = stats.seasons || {};
+    stats.seasons[season] = (stats.seasons[season] || 0) + 1;
+    writeStore('p2pawn.visitors', stats);
+    toast('Caught today\u2019s visitor: ' + v.name);
+    const box = canvas.getBoundingClientRect();
+    burst(season, box.left + v.x, box.top + v.y, 0.6);
+  }
+
+  function stepVisitor(v: Visitor, dt: number): void {
+    v.x += v.vx * dt;
+    v.phase += dt * 2;
+    v.left -= dt;
+    if (v.left <= 0 || v.x < -40 || v.x > width + 40) visitor.current = null;
+  }
+
+  function nearest(x: number, y: number, reach: number): number {
+    let best = -1;
+    let bestDistance = reach;
+    leaves.forEach((leaf, i) => {
+      const d = Math.sqrt((leaf.x - x) * (leaf.x - x) + (leaf.y - y) * (leaf.y - y));
+      if (d < bestDistance) {
+        best = i;
+        bestDistance = d;
+      }
     });
+    return best;
   }
 
   let frame = 0;
@@ -125,25 +456,31 @@ function pane(host: HTMLElement, before: Node, kind: 'fog' | 'rain'): () => void
   function tick(time: number): void {
     frame = window.requestAnimationFrame(tick);
     if (time - last < 45) return;
+    const dt = Math.min(0.1, (time - last) / 1000 || 0.045);
     last = time;
-    let changed = false;
-    if (idle < 500) {
+    const now = Date.now();
+    let changed = true;
+
+    if (misted && idle < 500) {
       idle++;
       // The mist creeps back: each step keeps a little less of the wipe.
       wiped.globalCompositeOperation = 'destination-out';
       wiped.fillStyle = 'rgba(0,0,0,' + (idle > 30 ? 0.035 : 0) + ')';
       wiped.fillRect(0, 0, width, height);
       wiped.globalCompositeOperation = 'source-over';
-      changed = idle > 30;
     }
-    if (kind === 'rain') {
-      if (drops.length < 90 && Math.random() < 0.5) drops.push(newDrop());
-      // A stuck drop lets go now and then.
-      if (Math.random() < 0.04 && drops.length) {
-        const drop = drops[Math.floor(Math.random() * drops.length)];
-        if (!drop.speed) {
-          drop.speed = 0.6;
-          drop.r = Math.max(drop.r, 2.6);
+
+    // Drops run down under gravity: winter drips from a breath, monsoon rain runs.
+    if (misted) {
+      if (season === 'monsoon') {
+        if (drops.length < 90 && Math.random() < 0.5) drops.push(newDrop());
+        // A stuck drop lets go now and then.
+        if (Math.random() < 0.04 && drops.length) {
+          const drop = drops[Math.floor(Math.random() * drops.length)];
+          if (!drop.speed) {
+            drop.speed = 0.6;
+            drop.r = Math.max(drop.r, 2.6);
+          }
         }
       }
       // Gravity: a drop gathers speed as it runs, and a heavier drop runs faster.
@@ -174,8 +511,56 @@ function pane(host: HTMLElement, before: Node, kind: 'fog' | 'rain'): () => void
       for (let i = drops.length - 1; i >= 0; i--) {
         if (drops[i].dead || drops[i].y > height + 6) drops.splice(i, 1);
       }
-      changed = true;
     }
+
+    if (season === 'autumn') {
+      leaves.forEach((leaf, i) => {
+        if (!leaf.speed && now > leaf.until) {
+          leaf.speed = random(14, 22); // it lets go and slides down the glass
+        }
+        if (leaf.speed) {
+          leaf.y += leaf.speed * dt;
+          leaf.sway += dt * 1.4;
+          leaf.x += Math.sin(leaf.sway) * 0.4;
+          if (Math.random() < 0.01) leaf.speed = 0; // it catches again
+        }
+        if (leaf.y > height + 20) leaves[i] = newLeaf(random(height * 0.05, height * 0.3));
+      });
+    }
+
+    if (season === 'summer') {
+      if (glint < 0 && now > glintAt) glint = 0;
+      if (glint >= 0) {
+        glint += dt / 2.6;
+        if (glint > 1) {
+          glint = -1;
+          glintAt = now + random(7000, 12000);
+        }
+      }
+    }
+
+    if (season === 'spring') {
+      if (bird.flying) {
+        // Off the top right, then back to the sill.
+        if (now < bird.flyUntil) {
+          bird.x += 160 * dt;
+          bird.y -= 110 * dt;
+        } else {
+          bird.x += (sill.x - bird.x) * Math.min(1, dt * 2.2);
+          bird.y += (sill.y - bird.y) * Math.min(1, dt * 2.2);
+          if (Math.abs(bird.x - sill.x) < 0.5 && Math.abs(bird.y - sill.y) < 0.5) {
+            bird.flying = false;
+            bird.x = sill.x;
+            bird.y = sill.y;
+          }
+        }
+      }
+    }
+
+    flashes.forEach((flash) => (flash.age += dt));
+    for (let i = flashes.length - 1; i >= 0; i--) if (flashes[i].age > 0.6) flashes.splice(i, 1);
+
+    if (visitor.current) stepVisitor(visitor.current, dt);
     if (changed) paint();
   }
 
@@ -185,40 +570,120 @@ function pane(host: HTMLElement, before: Node, kind: 'fog' | 'rain'): () => void
     const x = clientX - box.left;
     const y = clientY - box.top;
     const start = first || !from ? { x, y } : from;
+    // A quick swipe down is a wiper: it clears a wider band.
+    const now = Date.now();
+    const elapsed = Math.max(1, now - lastTime);
+    const fast = !first && (y - lastY) / elapsed > 1.1 && y > lastY;
+    const reach = fast ? 52 : 30;
     const steps = Math.ceil(Math.sqrt((x - start.x) * (x - start.x) + (y - start.y) * (y - start.y)) / 8) + 1;
     for (let i = 1; i <= steps; i++) {
       const px = start.x + ((x - start.x) * i) / steps;
       const py = start.y + ((y - start.y) * i) / steps;
-      soft(wiped, px, py, 30, '0,0,0,1', 0.55);
+      if (misted) soft(wiped, px, py, reach, '0,0,0,1', 0.55);
       for (let d = drops.length - 1; d >= 0; d--) {
-        if (Math.abs(drops[d].x - px) < 24 && Math.abs(drops[d].y - py) < 24) drops.splice(d, 1);
+        if (Math.abs(drops[d].x - px) < reach - 6 && Math.abs(drops[d].y - py) < reach - 6) drops.splice(d, 1);
       }
     }
+    lastY = y;
+    lastTime = now;
     from = { x, y };
     idle = 0;
     hint.className = 'hint gone';
     paint();
   }
 
-  const stopFollowing = follow(host, wipe);
+  /** A tap that no picture item answers: a flash on summer glass, or a burst of the season. */
+  function tapAt(x: number, y: number): void {
+    const box = canvas.getBoundingClientRect();
+    if (season === 'summer') {
+      flashes.push({ x, y, age: 0 });
+      glint = -1;
+      glintAt = Date.now() + random(6000, 10000);
+    }
+    burst(season, box.left + x, box.top + y, 0.8);
+  }
+
+  function point(clientX: number, clientY: number, first: boolean): void {
+    const box = canvas.getBoundingClientRect();
+    const x = clientX - box.left;
+    const y = clientY - box.top;
+    if (first) {
+      pressAt = { x, y };
+      moved = false;
+      if (season === 'winter') {
+        window.clearTimeout(pressTimer);
+        // Holding still is a breath: it fogs the glass again, and a drop runs down from it.
+        pressTimer = window.setTimeout(() => {
+          if (moved) return;
+          // The wipe under the breath is taken back, and a little more mist is breathed onto the glass.
+          wiped.globalCompositeOperation = 'destination-out';
+          disc(wiped, pressAt.x, pressAt.y, 40, 'rgba(0,0,0,1)');
+          wiped.globalCompositeOperation = 'source-over';
+          breathSpot(mist, pressAt.x, pressAt.y, 26, 'rgba(248,251,255,0.35)');
+          drops.push({ x: pressAt.x, y: pressAt.y, r: 2.8, speed: 0.8 });
+          idle = 0;
+          paint();
+        }, 480);
+      }
+    } else if (Math.abs(x - pressAt.x) + Math.abs(y - pressAt.y) > 10) {
+      moved = true;
+      window.clearTimeout(pressTimer);
+    }
+
+    if (!first && !misted) return; // dragging over a picture that is not wiped does nothing
+    if (first) {
+      // The things on the glass come first: the visitor, a leaf, the bird.
+      if (visitor.current && Math.abs(visitor.current.x - x) < 26 && Math.abs(visitor.current.y - y) < 26) {
+        catchVisitor(visitor.current);
+        return;
+      }
+      if (season === 'autumn') {
+        const i = nearest(x, y, 26);
+        if (i >= 0) {
+          leaves[i].speed = 6;
+          leaves[i].x += random(-6, 6);
+          hint.className = 'hint gone';
+          paint();
+          return;
+        }
+      }
+      if (season === 'spring' && !bird.flying && Math.abs(bird.x - x) < 26 && Math.abs(bird.y - y) < 26) {
+        bird.flying = true;
+        bird.flyUntil = Date.now() + 2600;
+        hint.className = 'hint gone';
+        return;
+      }
+    }
+    if (misted) {
+      wipe(clientX, clientY, first);
+      return;
+    }
+    if (first) tapAt(x, y);
+  }
+
+  const stopFollowing = follow(host, point);
   paint();
-  frame = window.requestAnimationFrame(tick);
+  if (animate) frame = window.requestAnimationFrame(tick);
   return () => {
     stopFollowing();
     window.cancelAnimationFrame(frame);
+    window.clearTimeout(pressTimer);
+    window.clearTimeout(visitTimer);
     if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     if (hint.parentNode) hint.parentNode.removeChild(hint);
   };
 }
 
+/** A soft wipe: a disc with a feathered edge, used to clear the fog. */
+function soft(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, core = 0): void {
+  if (core > 0) {
+    for (let i = 0; i < 5; i++) disc(c, x, y, r * (1 - i * 0.15 * (1 - core)), 'rgba(' + color.replace(/,[^,]*$/, ',' + (0.25 + i * 0.15)) + ')');
+  } else {
+    disc(c, x, y, r, 'rgba(' + color + ')');
+  }
+}
+
 /** Makes the season's picture answer the finger. Returns how to stop. */
 export function playWindow(host: HTMLElement, season: SeasonId, before: Node): () => void {
-  if (season === 'winter') return pane(host, before, 'fog');
-  if (season === 'monsoon') return pane(host, before, 'rain');
-  let last = 0;
-  return follow(host, (x, y, first) => {
-    if (!first && Date.now() - last < 90) return;
-    last = Date.now();
-    burst(season, x, y, first ? 0.8 : 0.3);
-  });
+  return pane(host, before, season);
 }
