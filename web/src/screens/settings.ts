@@ -4,8 +4,14 @@ import { button, chips, header, section, toast, toggle } from '../ui/widgets.ts'
 import { pop, type Screen } from '../app/router.ts';
 import { APP_COMMIT, APP_VERSION, isApp, openUrl } from '../app/platform.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
-import { applySeason, currentSeason, SEASONS, type SeasonId } from '../app/season.ts';
+import { applySeason, currentFestival, currentSeason, currentSky, preview, SEASONS, type SeasonId } from '../app/season.ts';
+import { FESTIVALS, type FestivalId } from '../app/festivals.ts';
+import { festivalSurprise } from '../ui/festival.ts';
+import { celebrate } from '../ui/celebrate.ts';
+import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
+import { effectsOn, playSurprise, syncAmbience } from '../app/effects.ts';
+import type { SkyTime } from '../ui/scene.ts';
 import { nameField } from './peer-form.ts';
 
 const SOURCE = 'https://github.com/jakariatanjim-svg/P2Pawn';
@@ -17,10 +23,20 @@ export function settingsScreen(): Screen {
 
   function showSeason(): void {
     const season = currentSeason();
-    const lead = settings.season === 'auto' ? 'Follows the Bangla calendar. Now ' : 'Always ';
+    const lead = preview.festival ? 'Trying a festival: ' : settings.season === 'auto' ? 'Follows the Bangla calendar. Now ' : 'Always ';
     setText(seasonNow, lead + season.name + ' (' + season.dates + ')');
   }
   showSeason();
+
+  /** Effects asked for by hand start clean and say why if they cannot run. */
+  function demo(run: () => void): void {
+    if (!effectsOn()) {
+      toast('Turn on Season effects first');
+      return;
+    }
+    clearFx();
+    run();
+  }
 
   function checkNow(): void {
     findUpdate(true).then(
@@ -39,7 +55,10 @@ export function settingsScreen(): Screen {
     h(
       'main',
       { class: 'page' },
-      toggle('Sounds', settings.sounds, (value) => saveSettings({ sounds: value })),
+      toggle('Sounds', settings.sounds, (value) => {
+        saveSettings({ sounds: value });
+        syncAmbience();
+      }),
       toggle('Show possible moves', settings.legalMoves, (value) => saveSettings({ legalMoves: value })),
       section(
         'Same phone board',
@@ -72,6 +91,55 @@ export function settingsScreen(): Screen {
           saveSettings({ effects: value });
           applySeason();
         }),
+        toggle('Season sounds', settings.ambience, (value) => {
+          saveSettings({ ambience: value });
+          syncAmbience();
+        }),
+      ),
+      section(
+        'Try the effects',
+        h('div', { class: 'field' }, h('span', null, 'Sky'),
+          chips<SkyTime | 'auto'>(
+            [
+              { label: 'By the clock', value: 'auto' },
+              { label: 'Dawn', value: 'dawn' },
+              { label: 'Day', value: 'day' },
+              { label: 'Dusk', value: 'dusk' },
+              { label: 'Night', value: 'night' },
+            ],
+            preview.sky || 'auto',
+            (value) => {
+              preview.sky = value === 'auto' ? null : value;
+              applySeason();
+            },
+          ),
+        ),
+        h('div', { class: 'field' }, h('span', null, 'Festival'),
+          chips<FestivalId | 'none'>(
+            [{ label: 'By the date', value: 'none' as FestivalId | 'none' }].concat(
+              FESTIVALS.map((f) => ({ label: f.name, value: f.id as FestivalId | 'none' })),
+            ),
+            preview.festival || 'none',
+            (value) => {
+              preview.festival = value === 'none' ? null : value;
+              applySeason();
+              showSeason();
+            },
+          ),
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          button('Show a surprise', () =>
+            demo(() => {
+              const festival = currentFestival();
+              if (festival) festivalSurprise(festival.id, currentSky());
+              else playSurprise();
+            }),
+          ),
+          button('Show a win', () => demo(() => celebrate(currentSeason().id))),
+        ),
+        h('p', { class: 'muted' }, 'Only for a look: these are forgotten when the app restarts.'),
       ),
       section(
         'About',

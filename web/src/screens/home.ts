@@ -4,10 +4,14 @@ import { icon, type IconName } from '../ui/icons.ts';
 import { button, iconButton } from '../ui/widgets.ts';
 import { push, type Screen } from '../app/router.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
-import { currentSeason, onSeasonChange, SEASONS } from '../app/season.ts';
+import { currentFestival, currentSeason, currentSky, onSeasonChange, SEASONS } from '../app/season.ts';
+import { greeting } from '../app/festivals.ts';
+import { festivalArt } from '../ui/festival.ts';
 import { settings } from '../app/store.ts';
 import { sceneSvg } from '../ui/scene.ts';
-import { motionAllowed } from '../ui/weather.ts';
+import { playWindow } from '../ui/glass.ts';
+import { motionAllowed, onTilt } from '../ui/weather.ts';
+import { effectsOn } from '../app/effects.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
 import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
@@ -32,12 +36,19 @@ export function homeScreen(): Screen {
   const resume = h('div', null);
   const hero = h('div', { class: 'hero' });
   let unsubscribe: () => void = () => {};
+  let stopPlay: () => void = () => {};
 
   function showSeason(): void {
     const season = currentSeason();
-    hero.innerHTML = sceneSvg(season.id, settings.effects && motionAllowed());
-    hero.appendChild(
-      h(
+    stopPlay();
+    stopPlay = () => {};
+    const festival = currentFestival();
+    const animate = settings.effects && motionAllowed();
+    let dressing = festival ? festivalArt(festival.id, currentSky()) : '';
+    if (!animate) dressing = dressing.replace(/<animate[^>]*\/>/g, '');
+    hero.innerHTML = sceneSvg(season.id, animate, currentSky(), dressing);
+    hero.className = 'hero' + (festival ? ' festive' : '');
+    const text = h(
         'div',
         { class: 'hero-text' },
         h('div', { class: 'season-name' }, season.name),
@@ -52,8 +63,22 @@ export function homeScreen(): Screen {
             SEASONS.map((item) => h('i', { class: item.id === season.id ? 'on' : '' })),
           ),
         ),
-      ),
     );
+    hero.appendChild(text);
+    if (festival) hero.appendChild(h('div', { class: 'greeting' }, greeting(festival, new Date())));
+    if (!effectsOn()) return;
+    const picture = hero.firstChild as SVGElement;
+    let leaning = '';
+    // The picture sits a little deeper than the pane in front of it.
+    const stopLean = onTilt((x, y) => {
+      const next = 'translate(' + (-x * 6).toFixed(1) + 'px,' + (-y * 4).toFixed(1) + 'px) scale(1.06)';
+      if (next !== leaning) picture.style.transform = leaning = next;
+    });
+    const stopWindow = playWindow(hero, season.id, text);
+    stopPlay = () => {
+      stopLean();
+      stopWindow();
+    };
   }
   const el = h(
     'div',
@@ -138,6 +163,7 @@ export function homeScreen(): Screen {
     },
     onHide() {
       unsubscribe();
+      stopPlay();
     },
   };
 }

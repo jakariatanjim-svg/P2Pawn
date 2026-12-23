@@ -1,7 +1,8 @@
 // Bangladesh's six seasons, by the revised Bangla calendar in which Pohela
 // Boishakh is 14 April. The app dresses itself for the season it is.
 import { settings } from './store.ts';
-import { horizonSvg } from '../ui/scene.ts';
+import { FESTIVALS, festivalOn, type Festival, type FestivalId } from './festivals.ts';
+import { horizonSvg, skyAt, type SkyTime } from '../ui/scene.ts';
 import { showWeather } from '../ui/weather.ts';
 
 export type SeasonId = 'summer' | 'monsoon' | 'autumn' | 'late-autumn' | 'winter' | 'spring';
@@ -80,11 +81,27 @@ export function seasonOn(date: Date): SeasonId {
   return 'late-autumn';
 }
 
-/** The season picked in Settings, or today's. */
+const named = (id: FestivalId | null) => FESTIVALS.filter((f) => f.id === id)[0] || null;
+
+/** A festival being tried out, else the season picked in Settings, or today's. */
 export function currentSeason(): Season {
-  const today = seasonOn(new Date());
-  const picked = SEASONS.filter((season) => season.id === settings.season)[0];
-  return picked || SEASONS.filter((season) => season.id === today)[0];
+  const tried = named(preview.festival);
+  const id = tried ? tried.season : settings.season === 'auto' ? seasonOn(new Date()) : settings.season;
+  return SEASONS.filter((season) => season.id === id)[0] || SEASONS[4];
+}
+
+/** Today's festival, if its season is the one showing, or one being tried out. */
+export function currentFestival(): Festival | null {
+  if (preview.festival) return named(preview.festival);
+  const today = festivalOn(new Date());
+  return today && today.season === currentSeason().id ? today : null;
+}
+
+/** What Settings is trying out; forgotten when the app restarts. */
+export const preview: { sky: SkyTime | null; festival: FestivalId | null } = { sky: null, festival: null };
+
+export function currentSky(): SkyTime {
+  return preview.sky || skyAt(new Date());
 }
 
 const BASE = '#0f1318'; // also the Android status and navigation bars
@@ -126,7 +143,9 @@ const watchers: Array<() => void> = [];
 /** Puts the current season on screen. Cheap to call again. */
 export function applySeason(): void {
   const season = currentSeason();
-  const key = season.id + ' ' + settings.effects;
+  const night = currentSky() === 'night';
+  const festival = currentFestival();
+  const key = season.id + ' ' + settings.effects + ' ' + currentSky() + ' ' + (festival && festival.id);
   if (key === shown) return;
   shown = key;
   if (!style) {
@@ -134,7 +153,7 @@ export function applySeason(): void {
     document.head.appendChild(style);
   }
   style.textContent = themeCss(season);
-  showWeather(settings.effects ? season.id : null);
+  showWeather(settings.effects ? season.id : null, night);
   watchers.slice().forEach((watch) => watch());
 }
 

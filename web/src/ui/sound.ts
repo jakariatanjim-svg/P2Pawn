@@ -5,7 +5,7 @@ export type Sound = 'move' | 'capture' | 'check' | 'end' | 'low';
 
 let context: any = null;
 
-function audio(): AudioContext | null {
+export function audio(): AudioContext | null {
   const Ctor = (window as any).AudioContext || (window as any).webkitAudioContext;
   if (!Ctor) return null;
   if (!context) context = new Ctor();
