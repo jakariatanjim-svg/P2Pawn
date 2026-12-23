@@ -33,6 +33,8 @@ interface Particle {
 let canvas: HTMLCanvasElement | null = null;
 let context: CanvasRenderingContext2D | null = null;
 let particles: Particle[] = [];
+/** Where rain has hit the bottom of the screen, fading as it spreads. */
+const splashes: Array<{ x: number; y: number; age: number }> = [];
 let season: SeasonId | null = null;
 let calm = false;
 let frame = 0;
@@ -277,7 +279,10 @@ function step(p: Particle, dt: number, t: number): void {
     case 'rain':
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.y > height + 20) spawn(p, false);
+      if (p.y > height) {
+        if (splashes.length < 40) splashes.push({ x: p.x, y: height - 3, age: 0 });
+        spawn(p, false);
+      }
       return;
     case 'ripple':
       p.phase += dt * 0.9;
@@ -396,6 +401,20 @@ function loop(time: number): void {
     draw(c, p, time / 1000);
     c.restore();
   }
+  // Rain splashes at the bottom edge and fades out.
+  splashes.forEach((s) => (s.age += dt * 2.4));
+  for (let i = splashes.length - 1; i >= 0; i--) if (splashes[i].age >= 1) splashes.splice(i, 1);
+  splashes.forEach((s) => {
+    c.save();
+    c.translate(s.x, s.y);
+    c.scale(1, 0.35);
+    c.strokeStyle = 'rgba(200,232,240,' + 0.4 * (1 - s.age) + ')';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.arc(0, 0, 2 + s.age * 14, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  });
   leaners.forEach((listener) => listener(tilt.x, tilt.y));
 }
 
@@ -433,6 +452,7 @@ export function showWeather(next: SeasonId | null, night = false): void {
   }
   season = next;
   particles = [];
+  splashes.length = 0;
   const add = (count: number, kind: Kind, z: number) => {
     for (let n = 0; n < count; n++) {
       particles.push(spawn({ kind, x: 0, y: 0, vx: 0, vy: 0, size: 0, angle: 0, spin: 0, phase: 0, z, gx: 0, gy: 0 }, true));
