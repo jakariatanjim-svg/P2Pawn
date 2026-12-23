@@ -4,8 +4,27 @@ import type { SeasonId } from '../app/season.ts';
 
 const n = (value: number) => Math.round(value * 10) / 10;
 
+export type SkyTime = 'dawn' | 'day' | 'dusk' | 'night';
+
+/** Where the sun is, roughly, in Bangladesh. */
+export function skyAt(date: Date): SkyTime {
+  const hour = date.getHours() + date.getMinutes() / 60;
+  if (hour < 5 || hour >= 18.5) return 'night';
+  if (hour < 7.5) return 'dawn';
+  return hour < 16.5 ? 'day' : 'dusk';
+}
+
+let time: SkyTime = 'day'; // of the scene being painted
+let lights = ''; // lamps, painted over the night
+
+const SKIES: { [key: string]: Array<[number, string]> } = {
+  dawn: [[0, '#39497a'], [0.55, '#c9808c'], [1, '#ffd6a0']],
+  dusk: [[0, '#2a2a58'], [0.5, '#a9466c'], [1, '#ff9a52']],
+  night: [[0, '#050a1c'], [0.62, '#132250'], [1, '#2c4270']],
+};
+
 /** The same numbers every time, so a scene always looks the same. */
-function seeded(seed: number): () => number {
+export function seeded(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state * 16807) % 2147483647;
@@ -13,15 +32,15 @@ function seeded(seed: number): () => number {
   };
 }
 
-function disc(x: number, y: number, r: number, fill: string, extra = ''): string {
+export function disc(x: number, y: number, r: number, fill: string, extra = ''): string {
   return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="${fill}" ${extra}/>`;
 }
 
-function shape(d: string, fill: string, extra = ''): string {
+export function shape(d: string, fill: string, extra = ''): string {
   return `<path d="${d}" fill="${fill}" ${extra}/>`;
 }
 
-function line(d: string, stroke: string, width: number, extra = ''): string {
+export function line(d: string, stroke: string, width: number, extra = ''): string {
   return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
 }
 
@@ -51,6 +70,44 @@ function sway(degrees: number, x: number, y: number, seconds: number): string {
   return `<animateTransform attributeName="transform" type="rotate" values="${-degrees} ${x} ${y};${degrees} ${x} ${y};${-degrees} ${x} ${y}" dur="${seconds}s" repeatCount="indefinite"/>`;
 }
 
+function stars(): string {
+  const next = seeded(97);
+  let out = '';
+  for (let i = 0; i < 70; i++) {
+    const twinkle = i % 6 ? '' : `<animate attributeName="opacity" values="1;0.2;1" dur="${n(2 + next() * 3)}s" repeatCount="indefinite"/>`;
+    out += `<circle cx="${n(next() * 360)}" cy="${n(next() * 112)}" r="${n(0.4 + next() * 0.9)}" fill="#ffffff">${twinkle}</circle>`;
+  }
+  return out;
+}
+
+/** The sky of the hour; `day` is the season's own. */
+function sky(id: string, day: Array<[number, string]>): string {
+  return band(id, 0, 200, time === 'day' ? day : SKIES[time]) + (time === 'night' ? stars() : '');
+}
+
+function moon(x: number, y: number, r: number): string {
+  return (
+    glow('moon-halo', x, y, r * 3.4, r * 3.4, '#cfe0ff', 0.45) +
+    shape(`M${x} ${y - r} A${r} ${r} 0 1 0 ${x} ${y + r} A${n(r * 1.5)} ${n(r * 1.5)} 0 0 1 ${x} ${y - r} Z`, '#fbf6dc', `transform="rotate(-28 ${x} ${y})"`)
+  );
+}
+
+/** The sun by day, low and orange at either end of it, the moon by night. */
+function sun(id: string, x: number, y: number, halo: number, haloColor: string, r: number, color: string): string {
+  if (time === 'night') return moon(x, y - 8, r * 0.95);
+  if (time === 'day') return glow(id, x, y, halo, halo, haloColor, 0.9) + disc(x, y, r, color);
+  return glow(id, x, y + 30, halo * 1.4, halo, '#ffb05c', 0.9) + disc(x, y + 30, r, time === 'dawn' ? '#ffe2a8' : '#ffb06a');
+}
+
+/** Darkens the land for the hour, leaving the sky above as painted. */
+function shade(color: string, strength: number): string {
+  const stop = (at: number, opacity: number) => `<stop offset="${at}" stop-color="${color}" stop-opacity="${opacity}"/>`;
+  return (
+    `<defs><linearGradient id="hour-shade" x1="0" y1="0" x2="0" y2="1">${stop(0, 0)}${stop(0.4, strength)}${stop(1, strength)}</linearGradient></defs>` +
+    '<rect x="0" y="80" width="360" height="120" fill="url(#hour-shade)"/>'
+  );
+}
+
 /** A far row of round tree tops, down to the bottom edge. */
 function treeline(y: number, color: string, seed: number, extra = ''): string {
   const next = seeded(seed);
@@ -64,6 +121,8 @@ function treeline(y: number, color: string, seed: number, extra = ''): string {
 }
 
 function cloud(x: number, y: number, size: number, color: string, opacity: number, move = ''): string {
+  if (time === 'night') color = '#33436e';
+  else if (time !== 'day' && color === '#ffffff') color = time === 'dusk' ? '#f7b7a6' : '#ffdcc6';
   return (
     `<g opacity="${opacity}">` +
     disc(x, y, 12 * size, color) +
@@ -123,7 +182,7 @@ function kash(x: number, base: number, tall: number, bend: number): string {
 }
 
 /** A ripe stalk of rice, heavy at the tip. */
-function paddy(x: number, base: number, tall: number, lean: number): string {
+export function paddy(x: number, base: number, tall: number, lean: number): string {
   const tx = x + lean;
   const ty = base - tall;
   let out = line(`M${x} ${base} Q${x} ${n(ty - 5)} ${n(tx + 6)} ${n(ty + 3)}`, '#8c6a1c', 1);
@@ -158,6 +217,10 @@ function kadam(x: number, y: number, r: number): string {
 }
 
 function hut(x: number, y: number, width: number, wall: string, roof: string): string {
+  if (time === 'night' || time === 'dusk') {
+    lights += `<rect x="${n(x + width * 0.4)}" y="${n(y - width * 0.24)}" width="${n(width * 0.2)}" height="${n(width * 0.24)}" fill="#ffc451"/>`;
+    lights += glow('lamp' + x, x + width * 0.5, y - width * 0.1, width * 0.55, width * 0.4, '#ffc451', 0.55);
+  }
   return (
     shape(`M${x} ${y} h${width} v${n(-width * 0.36)} h${-width} Z`, wall) +
     shape(`M${x - 5} ${n(y - width * 0.33)} L${x + width / 2} ${n(y - width * 0.78)} L${x + width + 5} ${n(y - width * 0.33)} Z`, roof) +
@@ -192,9 +255,8 @@ function butterfly(x: number, y: number, size: number, color: string): string {
 
 function winter(): string {
   return (
-    band('w-sky', 0, 200, [[0, '#3b5676'], [0.62, '#a8bfd1'], [1, '#e0e8ee']]) +
-    glow('w-halo', 266, 62, 54, 54, '#fff0c8', 0.95) +
-    disc(266, 62, 15, '#fff5d8') +
+    sky('w-sky', [[0, '#3b5676'], [0.62, '#a8bfd1'], [1, '#e0e8ee']]) +
+    sun('w-halo', 266, 62, 54, '#fff0c8', 15, '#fff5d8') +
     treeline(124, '#92a8bb', 3, 'opacity="0.75"') +
     treeline(138, '#6d879c', 11) +
     glow('w-mist1', 100, 136, 180, 13, '#ffffff', 0.85, drift(28, 17)) +
@@ -226,9 +288,8 @@ function spring(): string {
     marigolds += disc(x, y, 4.6, next() > 0.5 ? '#f59a00' : '#ffc21f') + disc(x, y, 2.3, '#ffdc5e') + disc(x, y, 1, '#e8590c');
   }
   return (
-    band('s-sky', 0, 200, [[0, '#cf6257'], [0.55, '#f5a768'], [1, '#ffe6b8']]) +
-    glow('s-halo', 96, 66, 58, 58, '#fff1c0', 0.9) +
-    disc(96, 66, 17, '#fff2c6') +
+    sky('s-sky', [[0, '#cf6257'], [0.55, '#f5a768'], [1, '#ffe6b8']]) +
+    sun('s-halo', 96, 66, 58, '#fff1c0', 17, '#fff2c6') +
     shape('M0 132 C60 108 122 112 184 128 S300 108 360 122 V200 H0 Z', '#adc474') +
     shape('M0 152 C80 132 160 142 222 150 S322 136 360 142 V200 H0 Z', '#78a655') +
     shape('M0 172 Q180 156 360 170 V200 H0 Z', '#4d7e3b') +
@@ -244,9 +305,8 @@ function spring(): string {
 
 function summer(): string {
   return (
-    band('g-sky', 0, 200, [[0, '#c4461f'], [0.5, '#f18a38'], [1, '#ffd889']]) +
-    glow('g-halo', 250, 66, 100, 100, '#fff2b4', 0.9) +
-    disc(250, 66, 27, '#fff2c0') +
+    sky('g-sky', [[0, '#c4461f'], [0.5, '#f18a38'], [1, '#ffd889']]) +
+    sun('g-halo', 250, 66, 100, '#fff2b4', 27, '#fff2c0') +
     treeline(128, '#a94f28', 21, 'opacity="0.85"') +
     band('g-land', 144, 56, [[0, '#c9803e'], [1, '#86491f']]) +
     line('M140 160 l14 6 l6 10 l16 4 M154 166 l12 -5 M196 188 l18 -6 l10 8 M236 168 l-12 8 l2 10 M110 190 l16 -4 l12 8', '#6e3814', 1.2) +
@@ -272,7 +332,7 @@ function monsoon(): string {
     .map(([x, y, turn]) => `<ellipse cx="${x}" cy="${y}" rx="19" ry="9" fill="#2f6d46" transform="rotate(${turn} ${x} ${y})"/>`)
     .join('');
   return (
-    band('m-sky', 0, 200, [[0, '#1e2c40'], [0.6, '#48657e'], [1, '#84a0ab']]) +
+    sky('m-sky', [[0, '#1e2c40'], [0.6, '#48657e'], [1, '#84a0ab']]) +
     cloud(16, 30, 2.1, '#2d4156', 1, drift(16, 19)) +
     cloud(142, 20, 2.5, '#394f68', 1, drift(-14, 23)) +
     cloud(268, 46, 1.7, '#2a3c51', 1, drift(12, 17)) +
@@ -300,7 +360,8 @@ function autumn(): string {
     return out;
   };
   return (
-    band('a-sky', 0, 200, [[0, '#2767ae'], [0.6, '#6db0e3'], [1, '#d6eef9']]) +
+    sky('a-sky', [[0, '#2767ae'], [0.6, '#6db0e3'], [1, '#d6eef9']]) +
+    (time === 'night' ? moon(300, 36, 15) : '') +
     cloud(36, 54, 1.6, '#ffffff', 0.96, drift(22, 29)) +
     cloud(190, 34, 1.2, '#ffffff', 0.92, drift(-18, 33)) +
     cloud(286, 78, 0.9, '#ffffff', 0.88, drift(12, 23)) +
@@ -325,9 +386,8 @@ function lateAutumn(): string {
     return out;
   };
   return (
-    band('h-sky', 0, 200, [[0, '#a4502a'], [0.55, '#e39a4b'], [1, '#f9de9b']]) +
-    glow('h-halo', 80, 100, 66, 66, '#fff0b8', 0.9) +
-    disc(80, 100, 21, '#ffe9ae') +
+    sky('h-sky', [[0, '#a4502a'], [0.55, '#e39a4b'], [1, '#f9de9b']]) +
+    sun('h-halo', 80, 100, 66, '#fff0b8', 21, '#ffe9ae') +
     line('M168 58 q6 -6 11 0 q5 -6 11 0 M196 44 q5 -5 9 0 q4 -5 9 0 M214 66 q5 -5 9 0 q4 -5 9 0', '#5c2f18', 1.6) +
     treeline(124, '#8c5c2b', 13) +
     hut(262, 146, 30, '#7a4c22', '#5d3717') +
@@ -351,9 +411,15 @@ const SCENES: { [id in SeasonId]: () => string } = {
   spring,
 };
 
-export function sceneSvg(id: SeasonId, animate: boolean): string {
-  const svg =
-    '<svg viewBox="0 0 360 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + SCENES[id]() + '</svg>';
+export function sceneSvg(id: SeasonId, animate: boolean, when: SkyTime = 'day', extra = ''): string {
+  time = when;
+  lights = '';
+  let art = SCENES[id]();
+  if (when === 'night') art += shade('#040a1e', 0.55);
+  else if (when === 'dusk') art += shade('#3c1236', 0.22);
+  else if (when === 'dawn') art += shade('#3a2446', 0.16);
+  const svg = '<svg viewBox="0 0 360 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + art + extra + lights + '</svg>';
+  time = 'day';
   return animate ? svg : svg.replace(/<animate[^>]*\/>/g, '');
 }
 

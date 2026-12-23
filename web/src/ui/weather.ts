@@ -2,9 +2,9 @@
 // winter, rain in the monsoon, falling flowers in summer and spring.
 import type { SeasonId } from '../app/season.ts';
 
-type Kind =
+export type Kind =
   | 'fog' | 'dew' | 'palash' | 'marigold' | 'butterfly' | 'krishnachura' | 'dust'
-  | 'rain' | 'ripple' | 'fluff' | 'shiuli' | 'chaff' | 'leaf';
+  | 'rain' | 'ripple' | 'fluff' | 'shiuli' | 'chaff' | 'leaf' | 'star';
 
 const RECIPES: { [id in SeasonId]: Array<[number, Kind]> } = {
   summer: [[14, 'krishnachura'], [26, 'dust']],
@@ -25,6 +25,7 @@ interface Particle {
   angle: number;
   spin: number;
   phase: number;
+  z: number; // depth: below 1 is far away, above 1 close to the glass
 }
 
 let canvas: HTMLCanvasElement | null = null;
@@ -39,13 +40,52 @@ let height = 0;
 const sprites: { [key: string]: HTMLCanvasElement } = {};
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
+const limit = (value: number) => Math.max(-1, Math.min(1, value));
+
+/** Which way the phone leans (on a computer, where the mouse is), from -1 to 1. */
+const tilt = { x: 0, y: 0 };
+const aim = { x: 0, y: 0 };
+const leaners: Array<(x: number, y: number) => void> = [];
+
+/** Hears about the lean on every frame of weather. */
+export function onTilt(listener: (x: number, y: number) => void): () => void {
+  leaners.push(listener);
+  return () => {
+    const at = leaners.indexOf(listener);
+    if (at >= 0) leaners.splice(at, 1);
+  };
+}
+
+function watchLean(): void {
+  window.addEventListener('deviceorientation', (event: DeviceOrientationEvent) => {
+    if (event.gamma === null || event.beta === null) return;
+    aim.x = limit(event.gamma / 28);
+    aim.y = limit((event.beta - 45) / 28);
+  });
+  document.addEventListener('mousemove', (event) => {
+    aim.x = limit((event.clientX / window.innerWidth) * 2 - 1);
+    aim.y = limit((event.clientY / window.innerHeight) * 2 - 1);
+  });
+}
+
+const blurs: { [key: string]: HTMLCanvasElement } = {};
+
+/** The same shape out of focus, for things passing close by. */
+function blurred(kind: Kind): HTMLCanvasElement {
+  if (blurs[kind]) return blurs[kind];
+  const el = document.createElement('canvas');
+  el.width = el.height = 13;
+  (el.getContext('2d') as CanvasRenderingContext2D).drawImage(sprite(kind), 0, 0, 13, 13);
+  blurs[kind] = el;
+  return el;
+}
 
 export function motionAllowed(): boolean {
   return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
 
 /** Flower, leaf and fog shapes are painted once and stamped many times. */
-function sprite(kind: Kind): HTMLCanvasElement {
+export function sprite(kind: Kind): HTMLCanvasElement {
   if (sprites[kind]) return sprites[kind];
   const el = document.createElement('canvas');
   const size = kind === 'fog' ? 128 : 40;
@@ -181,12 +221,21 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       p.vx = random(18, 28);
       p.size = random(16, 20);
       break;
+    case 'star':
+      p.y = random(0, height * 0.55);
+      p.size = random(0.5, 1.5);
+      break;
   }
+  p.size *= p.z;
+  p.vx *= p.z;
+  p.vy *= p.z;
   return p;
 }
 
 function step(p: Particle, dt: number, t: number): void {
   switch (p.kind) {
+    case 'star':
+      return;
     case 'rain':
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -235,6 +284,12 @@ function step(p: Particle, dt: number, t: number): void {
 
 function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
   switch (p.kind) {
+    case 'star':
+      c.fillStyle = 'rgba(255,255,255,' + (0.2 + 0.7 * Math.abs(Math.sin(t * 1.3 + p.phase))) + ')';
+      c.beginPath();
+      c.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      c.fill();
+      return;
     case 'rain':
       c.strokeStyle = 'rgba(190,222,236,0.3)';
       c.lineWidth = 1.1;
@@ -276,7 +331,7 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
         c.rotate(p.angle);
         c.scale(0.45 + 0.55 * Math.abs(Math.cos(t * 1.6 + p.phase)), 1); // tumbling as it falls
       }
-      c.drawImage(sprite(p.kind), -p.size / 2, -p.size / 2, p.size, p.size);
+      c.drawImage(p.z > 1.5 ? blurred(p.kind) : sprite(p.kind), -p.size / 2, -p.size / 2, p.size, p.size);
       c.restore();
     }
   }
@@ -290,11 +345,19 @@ function loop(time: number): void {
   last = time;
   const c = context as CanvasRenderingContext2D;
   c.clearRect(0, 0, width, height);
-  c.globalAlpha = calm ? 0.55 : 0.85;
+  tilt.x += (aim.x - tilt.x) * 0.14;
+  tilt.y += (aim.y - tilt.y) * 0.14;
+  const strength = calm ? 0.55 : 0.85;
   for (let i = 0; i < particles.length; i += calm ? 2 : 1) {
-    step(particles[i], dt, time / 1000);
-    draw(c, particles[i], time / 1000);
+    const p = particles[i];
+    step(p, dt, time / 1000);
+    c.save();
+    c.globalAlpha = strength * (p.z < 0.9 ? 0.6 : p.z > 1.5 ? 0.7 : 1);
+    c.translate(-tilt.x * (p.z - 0.75) * 24, -tilt.y * (p.z - 0.75) * 16);
+    draw(c, p, time / 1000);
+    c.restore();
   }
+  leaners.forEach((listener) => listener(tilt.x, tilt.y));
 }
 
 function run(): void {
@@ -317,7 +380,7 @@ function resize(): void {
 }
 
 /** Starts the weather of a season, or stops it with `null`. */
-export function showWeather(next: SeasonId | null): void {
+export function showWeather(next: SeasonId | null, night = false): void {
   if (!canvas) {
     canvas = document.createElement('canvas');
     canvas.className = 'weather';
@@ -327,14 +390,22 @@ export function showWeather(next: SeasonId | null): void {
     resize();
     window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', run);
+    watchLean();
   }
   season = next;
   particles = [];
+  const add = (count: number, kind: Kind, z: number) => {
+    for (let n = 0; n < count; n++) {
+      particles.push(spawn({ kind, x: 0, y: 0, vx: 0, vy: 0, size: 0, angle: 0, spin: 0, phase: 0, z }, true));
+    }
+  };
   if (next) {
+    if (night) add(46, 'star', 1);
     RECIPES[next].forEach(([count, kind]) => {
-      for (let i = 0; i < count; i++) {
-        particles.push(spawn({ kind, x: 0, y: 0, vx: 0, vy: 0, size: 0, angle: 0, spin: 0, phase: 0 }, true));
-      }
+      add(count, kind, 1);
+      if (kind === 'fog' || kind === 'ripple' || kind === 'butterfly') return;
+      add(Math.ceil(count * 0.45), kind, 0.55);
+      add(Math.min(4, Math.ceil(count / 6)), kind, 2.1);
     });
   }
   run();

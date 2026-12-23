@@ -36,6 +36,7 @@ export interface Settings {
   name: string;
   season: SeasonId | 'auto';
   effects: boolean;
+  ambience: boolean; // the sound of the season
 }
 
 const DEFAULTS: Settings = {
@@ -45,6 +46,7 @@ const DEFAULTS: Settings = {
   name: '',
   season: 'auto',
   effects: true,
+  ambience: false,
 };
 
 export const settings: Settings = Object.assign({}, DEFAULTS, readJson<Partial<Settings>>('p2pawn.settings', {}));

@@ -43,6 +43,55 @@ body {
   user-select: none;
 }
 
+/* Effects in front of everything; they never take a tap. */
+.fx {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 150;
+  pointer-events: none;
+}
+
+.glass {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.greeting {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 1;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgba(8, 10, 20, 0.7);
+  color: #ffffff;
+  font-size: 15px;
+  white-space: nowrap;
+  -webkit-transform: translateX(-50%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.hint {
+  position: absolute;
+  top: 38%;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  color: #ffffff;
+  font-size: 13px;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+
+.hint.gone {
+  opacity: 0;
+}
+
 /* Weather behind, app in front. */
 .weather {
   position: fixed;
@@ -411,6 +460,8 @@ summary {
 
 .hero-text {
   position: absolute;
+  z-index: 1;
+  pointer-events: none;
   right: 0;
   bottom: 0;
   left: 0;
@@ -825,9 +876,27 @@ input.code-input {
   background: rgba(255, 196, 46, 0.86);
 }
 
+.sq.check {
+  z-index: 1;
+}
+
 .sq.check .mark {
   border-radius: 6px;
   background: rgba(229, 72, 77, 0.82);
+  -webkit-animation: checked 0.8s ease-in-out 4;
+  animation: checked 0.8s ease-in-out 4;
+}
+
+@-webkit-keyframes checked {
+  50% {
+    box-shadow: 0 0 18px 7px rgba(255, 86, 86, 0.9);
+  }
+}
+
+@keyframes checked {
+  50% {
+    box-shadow: 0 0 18px 7px rgba(255, 86, 86, 0.9);
+  }
 }
 
 /* A little high, so pieces leave the file letters below them readable. */

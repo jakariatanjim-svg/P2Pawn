@@ -84,6 +84,12 @@ export class BoardView {
     this.listen();
   }
 
+  /** The middle of a square in window coordinates, for effects over the board. */
+  centerOf(square: Square): { x: number; y: number } {
+    const box = this.cells[this.indexOf(square)].el.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  }
+
   setSize(px: number): void {
     this.size = Math.floor(px / 8) * 8;
     this.el.style.width = this.size + 'px';

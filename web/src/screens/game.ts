@@ -8,6 +8,11 @@ import { icon, type IconName } from '../ui/icons.ts';
 import { button, chips, confirmDialog, header, openLayer, toast, toggle, type Layer } from '../ui/widgets.ts';
 import { playSound } from '../ui/sound.ts';
 import { calmWeather } from '../ui/weather.ts';
+import { burst, clearFx } from '../ui/fx.ts';
+import { celebrate, checkFlare } from '../ui/celebrate.ts';
+import { effectsOn, syncAmbience } from '../app/effects.ts';
+import { calmAmbience } from '../ui/ambience.ts';
+import { currentSeason } from '../app/season.ts';
 import { home, pop, type Screen } from '../app/router.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
 import { copyText, keepScreenOn } from '../app/platform.ts';
@@ -267,7 +272,10 @@ export function gameScreen(ctl: Controller): Screen {
   function showSettings(): void {
     const layer = openLayer('sheet', [
       h('h2', null, 'Game settings'),
-      toggle('Sounds', settings.sounds, (value) => saveSettings({ sounds: value })),
+      toggle('Sounds', settings.sounds, (value) => {
+        saveSettings({ sounds: value });
+        syncAmbience();
+      }),
       toggle('Show possible moves', settings.legalMoves, (value) => {
         saveSettings({ legalMoves: value });
         render();
@@ -357,14 +365,34 @@ export function gameScreen(ctl: Controller): Screen {
     renderActions();
     if (movesList) fill(movesList, movesTable());
 
-    if (ply === lastPly + 1 && last) playSound(game.checkSquare() ? 'check' : last.captured ? 'capture' : 'move');
+    if (ply === lastPly + 1 && last) {
+      const check = game.checkSquare();
+      playSound(check ? 'check' : last.captured ? 'capture' : 'move');
+      // After the piece has slid into place.
+      if (effectsOn() && (check || last.captured)) {
+        setTimeout(() => {
+          if (last.captured) {
+            const at = board.centerOf(last.to);
+            burst(currentSeason().id, at.x, at.y, 0.55);
+          }
+          if (check) {
+            const king = board.centerOf(check);
+            checkFlare(king.x, king.y);
+          }
+        }, 150);
+      }
+    }
     lastPly = ply;
     const over = !!game.result;
     if (over && !hadResult) {
       playSound('end');
       showResult();
+      // No party for the player who just lost.
+      const winner = game.result && game.result.winner;
+      if (effectsOn() && winner && (ctl.me === null || ctl.me === winner)) celebrate(currentSeason().id);
     }
     if (!over) {
+      if (hadResult) clearFx(); // a rematch ends the party
       if (resultLayer) resultLayer.close();
       resultLayer = null;
       if (ply === 0) lowWarned = '';
@@ -393,6 +421,8 @@ export function gameScreen(ctl: Controller): Screen {
     el,
     onShow() {
       calmWeather(true);
+      calmAmbience(true);
+      clearFx(); // a surprise in full flight must not cross the board
       unsubscribe = ctl.subscribe(render);
       document.addEventListener('visibilitychange', onVisibility);
       window.addEventListener('resize', onResize);
@@ -405,6 +435,8 @@ export function gameScreen(ctl: Controller): Screen {
     },
     onHide() {
       calmWeather(false);
+      calmAmbience(false);
+      clearFx();
       unsubscribe();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
