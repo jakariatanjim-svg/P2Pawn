@@ -1,0 +1,134 @@
+# Android — Test Build
+#
+# Builds a signed APK from the branch you pick and keeps it for 7 days as a
+# workflow artifact, labelled with the version the next release would get.
+#
+# It does not create a tag or a release, and it publishes nothing.
+name: Android — Test Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check the signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is missing. Add it under Settings → Secrets and variables → Actions."
+              exit 1
+            fi
+          done
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          gradle-version: '9.9.4'
+
+      # A broken keystore stops the run here, before the long steps.
+      - name: Open the keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/release.p12"
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.p12" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS"; then
+            echo "::error::The keystore does not open. Check that ANDROID_KEYSTORE_BASE64 is the whole value and that the password and alias belong to it."
+            exit 1
+          fi
+
+      - name: Work out the version label
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/version.mjs
+
+      - name: Install, typecheck and test
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Build the web app
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: npm run build
+
+      - name: Build and sign the APK
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          KEYSTORE_FILE: ${{ runner.temp }}/release.p12
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon lintRelease assembleRelease
+
+      - name: Verify the signature
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$tools/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Name the APK
+        id: apk
+        env:
+          BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          branch=$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')
+          name="${GITHUB_REPOSITORY#*/}-$branch-${GITHUB_SHA::7}-v$VERSION"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$name.apk"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ runner.temp }}/${{ steps.apk.outputs.name }}.apk
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Summary
+        env:
+          BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo '| Branch | Version | Tag | Release |'
+            echo '| --- | --- | --- | --- |'
+            echo "| $BRANCH | $VERSION (test) | none | none |"
+          } >> "$GITHUB_STEP_SUMMARY"
