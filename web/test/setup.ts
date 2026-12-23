@@ -6,6 +6,7 @@ const define = (name: string, value: unknown) =>
 
 define('window', globalThis);
 define('__VERSION__', '1.2.3');
+define('__COMMIT__', '');
 define('localStorage', {
   getItem: (key: string) => (store.has(key) ? store.get(key) : null),
   setItem: (key: string, value: string) => void store.set(key, String(value)),

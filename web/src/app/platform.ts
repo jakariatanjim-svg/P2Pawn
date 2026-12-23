@@ -2,7 +2,10 @@
 // Inside the app, `P2PawnNative` is the Java bridge (see Bridge.java).
 
 declare const __VERSION__: string;
+declare const __COMMIT__: string;
 export const APP_VERSION: string = __VERSION__;
+/** The commit the app was built from; empty in local builds. */
+export const APP_COMMIT: string = __COMMIT__;
 
 interface NativeBridge {
   keepScreenOn(on: boolean): void;
