@@ -1,5 +1,6 @@
 // Game sounds, synthesised so the app ships no audio files.
 import { settings } from '../app/store.ts';
+import type { PieceSymbol } from 'chess.js';
 
 export type Sound = 'move' | 'capture' | 'check' | 'end' | 'low';
 
@@ -45,12 +46,23 @@ function tone(ac: AudioContext, at: number, frequency: number, volume: number, d
   oscillator.stop(at + duration);
 }
 
-export function playSound(sound: Sound): void {
+/** Each piece knocks differently: a king is heavy, a pawn is light. Frequency and loudness. */
+const KNOCKS: { [type: string]: [number, number] } = {
+  k: [420, 2.2],
+  q: [640, 1.8],
+  r: [560, 1.9],
+  b: [1000, 1.4],
+  n: [1150, 1.5],
+  p: [1600, 1.2],
+};
+
+export function playSound(sound: Sound, piece?: PieceSymbol): void {
   if (!settings.sounds) return;
   const ac = audio();
   if (!ac) return;
   const now = ac.currentTime;
-  if (sound === 'move') knock(ac, now, 1300, 1.6);
+  const [frequency, loudness] = (piece && KNOCKS[piece]) || [1300, 1.6];
+  if (sound === 'move') knock(ac, now, frequency, loudness);
   if (sound === 'capture') {
     knock(ac, now, 850, 2);
     knock(ac, now + 0.06, 1700, 1.2);

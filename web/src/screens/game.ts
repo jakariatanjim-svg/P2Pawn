@@ -367,7 +367,7 @@ export function gameScreen(ctl: Controller): Screen {
 
     if (ply === lastPly + 1 && last) {
       const check = game.checkSquare();
-      playSound(check ? 'check' : last.captured ? 'capture' : 'move');
+      playSound(check ? 'check' : last.captured ? 'capture' : 'move', last.piece);
       // A quiet puff of the season's dust where a piece lands.
       if (effectsOn() && !last.captured) {
         setTimeout(() => {
