@@ -3,6 +3,7 @@ import type { PieceSymbol, Square } from 'chess.js';
 import { h } from './dom.ts';
 import { settings, type PieceSet } from '../app/store.ts';
 import { motionAllowed as motionOn } from './weather.ts';
+import type { SeasonId } from '../app/season.ts';
 import type { Color, Target } from '../chess/game.ts';
 
 export interface Piece {
@@ -44,6 +45,30 @@ export function pieceUrl(color: Color, type: PieceSymbol, set: PieceSet = settin
 
 const FILES = 'abcdefgh';
 
+function rand(min: number, max: number): number {
+  return min + Math.random() * (max - min);
+}
+
+/** Frost grown from the four corners: a few branches each, with twigs. */
+function frostSvg(): string {
+  const corners: Array<[number, number, number]> = [[0, 0, 0], [100, 0, 90], [100, 100, 180], [0, 100, 270]];
+  let lines = '';
+  corners.forEach(([x, y, turn]) => {
+    for (let b = 0; b < 5; b++) {
+      const angle = ((turn + 8 + b * 20 + rand(-6, 6)) * Math.PI) / 180;
+      const length = rand(16, 34);
+      const mx = x + Math.cos(angle) * length * 0.5;
+      const my = y + Math.sin(angle) * length * 0.5;
+      const ex = x + Math.cos(angle) * length;
+      const ey = y + Math.sin(angle) * length;
+      lines += '<polyline points="' + x + ',' + y + ' ' + mx + ',' + my + ' ' + ex + ',' + ey + '"/>';
+      const twig = angle + (rand(0, 1) < 0.5 ? -0.5 : 0.5);
+      lines += '<polyline points="' + mx + ',' + my + ' ' + (mx + Math.cos(twig) * length * 0.35) + ',' + (my + Math.sin(twig) * length * 0.35) + '"/>';
+    }
+  });
+  return '<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="frost">' + lines + '</svg>';
+}
+
 /** How long a piece takes to slide, by set: Tatiana is soft and slow, Caliente snappy. */
 const SLIDE_MS: { [set: string]: number } = { tatiana: 200, caliente: 120, modern: 140, chessnut: 170 };
 
@@ -78,6 +103,8 @@ export class BoardView {
   private skipAnimation = false;
   /** The king that was checkmated and has tipped over, until the next game. */
   private fallen: Square | null = null;
+  /** The picture after a checkmate, until the next game. */
+  private finaleEl: HTMLElement | null = null;
 
   constructor(actions: BoardActions) {
     this.actions = actions;
@@ -128,10 +155,47 @@ export class BoardView {
       if (state.lastMove.captured) this.vanish(state.lastMove);
       if (state.lastMove.promotion) this.ring(state.lastMove.to);
     }
-    if (state.ply === 0) this.fallen = null;
+    if (state.ply === 0) {
+      this.fallen = null;
+      this.clearFinale();
+    }
     if (state.ply !== this.shownPly) this.skipAnimation = false;
     this.shownPly = state.ply;
     if (state.check && (!previous || previous.check !== state.check)) this.nudge(state.check);
+  }
+
+  /** After a checkmate, the season's own picture covers the board: frost, drops, a sweep of sun, falling leaves, petals or fog. */
+  finale(season: SeasonId): void {
+    this.clearFinale();
+    const el = h('div', { class: 'finale finale-' + season, 'aria-hidden': 'true' });
+    if (season === 'winter') {
+      el.innerHTML = frostSvg();
+    } else if (season === 'monsoon') {
+      for (let i = 0; i < 14; i++) {
+        el.appendChild(h('span', { class: 'finale-drop', style: 'left:' + rand(4, 92) + '%;top:' + rand(4, 92) + '%;width:' + rand(4, 9) + 'px;height:' + rand(4, 9) + 'px' }));
+      }
+    } else if (season === 'summer') {
+      el.appendChild(h('span', { class: 'finale-sweep' }));
+    } else if (season === 'autumn' || season === 'spring') {
+      const colors = season === 'autumn' ? ['#c7682a', '#d9a22a', '#9c3f1d'] : ['#f4b6c8', '#ffd6e0', '#e88aa6'];
+      for (let i = 0; i < 12; i++) {
+        el.appendChild(
+          h('span', {
+            class: 'finale-fall',
+            style: 'left:' + rand(2, 96) + '%;animation-delay:' + rand(0, 1.6).toFixed(2) + 's;background:' + colors[Math.floor(rand(0, colors.length))],
+          }),
+        );
+      }
+    } else {
+      el.appendChild(h('span', { class: 'finale-fog' }));
+    }
+    this.el.appendChild(el);
+    this.finaleEl = el;
+  }
+
+  private clearFinale(): void {
+    if (this.finaleEl && this.finaleEl.parentNode) this.finaleEl.parentNode.removeChild(this.finaleEl);
+    this.finaleEl = null;
   }
 
   /** The captured piece shrinks away on its square. En passant takes a pawn from beside the target. */
@@ -242,6 +306,29 @@ export class BoardView {
     }
   }
 
+  private typeAt(square: Square): PieceSymbol | null {
+    if (!this.state) return null;
+    const piece = this.state.rows[7 - (Number(square[1]) - 1)][FILES.indexOf(square[0])];
+    return piece ? piece.type : null;
+  }
+
+  /** A knight hops: it rises in an arc and comes down on its square. */
+  private hop(img: HTMLImageElement, dx: number, dy: number, rest: string): void {
+    const started = Date.now();
+    const length = 260;
+    img.style.transition = 'none';
+    const frame = () => {
+      const t = Math.min(1, (Date.now() - started) / length);
+      const ease = 1 - (1 - t) * (1 - t);
+      const x = dx * (1 - ease);
+      const y = dy * (1 - ease) - Math.sin(Math.PI * t) * this.size * 0.06;
+      img.style.transform = 'translate(' + x + 'px,' + y + 'px) ' + rest;
+      if (t < 1) window.requestAnimationFrame(frame);
+      else img.style.transform = rest;
+    };
+    frame();
+  }
+
   /** Slides the piece that just moved from its old square to its new one. */
   private slide(from: Square, to: Square): void {
     const a = this.indexOf(from);
@@ -251,6 +338,10 @@ export class BoardView {
     const dx = ((a % 8) - (b % 8)) * step;
     const dy = (Math.floor(a / 8) - Math.floor(b / 8)) * step;
     const rest = img.style.transform;
+    if (this.typeAt(to) === 'n' && motionOn()) {
+      this.hop(img, dx, dy, rest);
+      return;
+    }
     img.style.transform = 'translate(' + dx + 'px,' + dy + 'px) ' + rest;
     void img.offsetWidth; // apply the start position before animating
     // A slight overshoot, so the piece settles onto its square.

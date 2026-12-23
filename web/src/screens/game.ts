@@ -8,7 +8,7 @@ import { icon, type IconName } from '../ui/icons.ts';
 import { button, chips, confirmDialog, header, openLayer, toast, toggle, type Layer } from '../ui/widgets.ts';
 import { playSound } from '../ui/sound.ts';
 import { calmWeather } from '../ui/weather.ts';
-import { burst, clearFx } from '../ui/fx.ts';
+import { burst, clearFx, puff } from '../ui/fx.ts';
 import { celebrate, checkFlare } from '../ui/celebrate.ts';
 import { effectsOn, syncAmbience } from '../app/effects.ts';
 import { calmAmbience } from '../ui/ambience.ts';
@@ -368,6 +368,13 @@ export function gameScreen(ctl: Controller): Screen {
     if (ply === lastPly + 1 && last) {
       const check = game.checkSquare();
       playSound(check ? 'check' : last.captured ? 'capture' : 'move');
+      // A quiet puff of the season's dust where a piece lands.
+      if (effectsOn() && !last.captured) {
+        setTimeout(() => {
+          const at = board.centerOf(last.to);
+          puff(at.x, at.y, currentSeason().palette.dark, 16);
+        }, 150);
+      }
       // After the piece has slid into place.
       if (effectsOn() && (check || last.captured)) {
         setTimeout(() => {
@@ -390,6 +397,7 @@ export function gameScreen(ctl: Controller): Screen {
       // Checkmate: the losing king tips over.
       if (game.result && game.result.reason === 'checkmate' && game.result.winner) {
         board.tipOver(other(game.result.winner));
+        board.finale(currentSeason().id);
       }
       // No party for the player who just lost.
       const winner = game.result && game.result.winner;
