@@ -2,6 +2,7 @@
 import type { PieceSymbol, Square } from 'chess.js';
 import { h } from './dom.ts';
 import { settings, type PieceSet } from '../app/store.ts';
+import { motionAllowed as motionOn } from './weather.ts';
 import type { Color, Target } from '../chess/game.ts';
 
 export interface Piece {
@@ -9,12 +10,22 @@ export interface Piece {
   color: Color;
 }
 
+/** The last move, as chess.js reports it. */
+export interface LastMove {
+  from: Square;
+  to: Square;
+  color?: Color;
+  captured?: PieceSymbol;
+  flags?: string;
+  promotion?: PieceSymbol;
+}
+
 export interface BoardState {
   /** Rank 8 first, as chess.js returns it. */
   rows: Array<Array<Piece | null>>;
   ply: number;
   orientation: Color;
-  lastMove: { from: Square; to: Square } | null;
+  lastMove: LastMove | null;
   check: Square | null;
   /** Pieces of this colour are drawn upside down, for the player sitting opposite. */
   turned: Color | null;
@@ -32,6 +43,9 @@ export function pieceUrl(color: Color, type: PieceSymbol, set: PieceSet = settin
 }
 
 const FILES = 'abcdefgh';
+
+/** How long a piece takes to slide, by set: Tatiana is soft and slow, Caliente snappy. */
+const SLIDE_MS: { [set: string]: number } = { tatiana: 200, caliente: 120, modern: 140, chessnut: 170 };
 
 interface Cell {
   el: HTMLDivElement;
@@ -62,6 +76,8 @@ export class BoardView {
   private size = 0;
   private shownPly = -1;
   private skipAnimation = false;
+  /** The king that was checkmated and has tipped over, until the next game. */
+  private fallen: Square | null = null;
 
   constructor(actions: BoardActions) {
     this.actions = actions;
@@ -107,12 +123,59 @@ export class BoardView {
       else this.clearSelection();
     }
     this.paint();
-    if (state.ply === this.shownPly + 1 && state.lastMove && !this.skipAnimation) {
-      this.slide(state.lastMove.from, state.lastMove.to);
+    if (state.ply === this.shownPly + 1 && state.lastMove) {
+      if (!this.skipAnimation) this.slide(state.lastMove.from, state.lastMove.to);
+      if (state.lastMove.captured) this.vanish(state.lastMove);
+      if (state.lastMove.promotion) this.ring(state.lastMove.to);
     }
+    if (state.ply === 0) this.fallen = null;
     if (state.ply !== this.shownPly) this.skipAnimation = false;
     this.shownPly = state.ply;
     if (state.check && (!previous || previous.check !== state.check)) this.nudge(state.check);
+  }
+
+  /** The captured piece shrinks away on its square. En passant takes a pawn from beside the target. */
+  private vanish(move: LastMove): void {
+    if (!move.captured) return;
+    const enPassant = !!move.flags && move.flags.indexOf('e') >= 0;
+    const at = (enPassant ? move.to[0] + move.from[1] : move.to) as Square;
+    const color: Color = move.color === 'w' ? 'b' : 'w';
+    const img = h('img', { src: pieceUrl(color, move.captured), alt: '' });
+    if (this.state && this.state.turned === color) img.style.transform = 'rotate(180deg)';
+    const ghost = h('div', { class: 'vanish' }, img);
+    this.cells[this.indexOf(at)].el.appendChild(ghost);
+    window.setTimeout(() => {
+      if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+    }, 260);
+  }
+
+  /** A promoted pawn gets one ring around its new square. */
+  private ring(square: Square): void {
+    const el = this.cells[this.indexOf(square)].el;
+    el.className = el.className + ' promoted';
+  }
+
+  /** The losing king tips over onto its side after checkmate. */
+  tipOver(color: Color): void {
+    const state = this.state;
+    if (!state) return;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = state.rows[r][c];
+        if (piece && piece.type === 'k' && piece.color === color) {
+          const square = (FILES[c] + (8 - r)) as Square;
+          this.fallen = square;
+          const img = this.cells[this.indexOf(square)].img;
+          if (!motionOn()) {
+            this.paint();
+            return;
+          }
+          img.style.transition = 'transform 600ms ease-in';
+          img.style.transform = (img.style.transform + ' rotate(90deg)').trim();
+          return;
+        }
+      }
+    }
   }
 
   /** The king in check shakes once; it does not keep moving. */
@@ -170,7 +233,8 @@ export class BoardView {
         if (cell.img.getAttribute('src') !== url) cell.img.setAttribute('src', url);
         cell.img.style.display = '';
         cell.img.style.transition = 'none';
-        cell.img.style.transform = state.turned === piece.color ? 'rotate(180deg)' : '';
+        const turn = state.turned === piece.color ? 'rotate(180deg)' : '';
+        cell.img.style.transform = this.fallen === at.square ? (turn + ' rotate(90deg)').trim() : turn;
         cell.img.style.opacity = this.drag && this.drag.moved && this.drag.from === at.square ? '0.35' : '';
       } else {
         cell.img.style.display = 'none';
@@ -190,7 +254,7 @@ export class BoardView {
     img.style.transform = 'translate(' + dx + 'px,' + dy + 'px) ' + rest;
     void img.offsetWidth; // apply the start position before animating
     // A slight overshoot, so the piece settles onto its square.
-    img.style.transition = 'transform 160ms cubic-bezier(0.34, 1.4, 0.64, 1)';
+    img.style.transition = 'transform ' + (SLIDE_MS[settings.pieces] || 160) + 'ms cubic-bezier(0.34, 1.4, 0.64, 1)';
     img.style.transform = rest;
   }
 

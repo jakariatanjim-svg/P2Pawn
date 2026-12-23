@@ -387,6 +387,10 @@ export function gameScreen(ctl: Controller): Screen {
     if (over && !hadResult) {
       playSound('end');
       showResult();
+      // Checkmate: the losing king tips over.
+      if (game.result && game.result.reason === 'checkmate' && game.result.winner) {
+        board.tipOver(other(game.result.winner));
+      }
       // No party for the player who just lost.
       const winner = game.result && game.result.winner;
       if (effectsOn() && winner && (ctl.me === null || ctl.me === winner)) celebrate(currentSeason().id);
