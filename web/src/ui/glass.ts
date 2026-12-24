@@ -209,11 +209,6 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     }, random(4000, 14000));
   }
 
-  let lastY = 0;
-  let lastTime = 0;
-  let pressTimer = 0;
-  let pressAt = { x: 0, y: 0 };
-  let moved = false;
 
   function paint(): void {
     c.clearRect(0, 0, width, height);
@@ -241,13 +236,17 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       c.lineTo(drop.x, drop.y);
       c.stroke();
     }
-    disc(c, drop.x, drop.y, drop.r, 'rgba(200,228,245,0.4)');
+    c.save();
+    c.translate(drop.x, drop.y);
+    c.scale(1, drop.speed ? 1.25 : 0.78); // a stuck drop is a flat dome; a running one stretches
+    disc(c, 0, 0, drop.r, 'rgba(200,228,245,0.4)');
     c.strokeStyle = 'rgba(255,255,255,0.6)';
     c.lineWidth = 0.8;
     c.beginPath();
-    c.arc(drop.x, drop.y, drop.r, 0.2, Math.PI - 0.2);
+    c.arc(0, 0, drop.r, 0.2, Math.PI - 0.2);
     c.stroke();
-    disc(c, drop.x - drop.r * 0.3, drop.y - drop.r * 0.35, drop.r * 0.3, 'rgba(255,255,255,0.95)');
+    disc(c, -drop.r * 0.3, -drop.r * 0.35, drop.r * 0.3, 'rgba(255,255,255,0.95)');
+    c.restore();
   }
 
   function paintLeaf(leaf: Leaf): void {
@@ -570,11 +569,8 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     const x = clientX - box.left;
     const y = clientY - box.top;
     const start = first || !from ? { x, y } : from;
-    // A quick swipe down is a wiper: it clears a wider band.
-    const now = Date.now();
-    const elapsed = Math.max(1, now - lastTime);
-    const fast = !first && (y - lastY) / elapsed > 1.1 && y > lastY;
-    const reach = fast ? 52 : 30;
+    // One fixed wipe size, however fast or slow the finger moves.
+    const reach = 30;
     const steps = Math.ceil(Math.sqrt((x - start.x) * (x - start.x) + (y - start.y) * (y - start.y)) / 8) + 1;
     for (let i = 1; i <= steps; i++) {
       const px = start.x + ((x - start.x) * i) / steps;
@@ -584,8 +580,6 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         if (Math.abs(drops[d].x - px) < reach - 6 && Math.abs(drops[d].y - py) < reach - 6) drops.splice(d, 1);
       }
     }
-    lastY = y;
-    lastTime = now;
     from = { x, y };
     idle = 0;
     hint.className = 'hint gone';
@@ -607,28 +601,6 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     const box = canvas.getBoundingClientRect();
     const x = clientX - box.left;
     const y = clientY - box.top;
-    if (first) {
-      pressAt = { x, y };
-      moved = false;
-      if (season === 'winter') {
-        window.clearTimeout(pressTimer);
-        // Holding still is a breath: it fogs the glass again, and a drop runs down from it.
-        pressTimer = window.setTimeout(() => {
-          if (moved) return;
-          // The wipe under the breath is taken back, and a little more mist is breathed onto the glass.
-          wiped.globalCompositeOperation = 'destination-out';
-          disc(wiped, pressAt.x, pressAt.y, 40, 'rgba(0,0,0,1)');
-          wiped.globalCompositeOperation = 'source-over';
-          breathSpot(mist, pressAt.x, pressAt.y, 26, 'rgba(248,251,255,0.35)');
-          drops.push({ x: pressAt.x, y: pressAt.y, r: 2.8, speed: 0.8 });
-          idle = 0;
-          paint();
-        }, 480);
-      }
-    } else if (Math.abs(x - pressAt.x) + Math.abs(y - pressAt.y) > 10) {
-      moved = true;
-      window.clearTimeout(pressTimer);
-    }
 
     if (!first && !misted) return; // dragging over a picture that is not wiped does nothing
     if (first) {
@@ -667,7 +639,6 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   return () => {
     stopFollowing();
     window.cancelAnimationFrame(frame);
-    window.clearTimeout(pressTimer);
     window.clearTimeout(visitTimer);
     if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     if (hint.parentNode) hint.parentNode.removeChild(hint);
