@@ -322,10 +322,9 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       btn.innerHTML = svg;
       btn.addEventListener('click', () => {
         tool = id;
-        const all = toolsEl ? toolsEl.querySelectorAll('.glass-tool') : [];
-        all.forEach((el) => el.classList.toggle('on', el === btn));
+        box.querySelectorAll('.glass-tool').forEach((el) => el.classList.toggle('on', el === btn));
       });
-      toolsEl.appendChild(btn);
+      box.appendChild(btn);
     });
     const swallow = (e: Event) => e.stopPropagation();
     box.addEventListener('mousedown', swallow);
