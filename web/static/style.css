@@ -968,6 +968,17 @@ summary {
   display: none;
 }
 
+/* A friend code is long: small type, wrapped anywhere. */
+.friend-code {
+  height: auto;
+}
+
+.friend-code span {
+  font-size: 12px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
 input.code-input {
   height: 56px;
   font-family: monospace;
