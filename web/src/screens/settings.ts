@@ -2,7 +2,7 @@
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, header, section, toast, toggle } from '../ui/widgets.ts';
 import { pop, replace, type Screen } from '../app/router.ts';
-import { APP_COMMIT, APP_VERSION, deleteEngine, downloadEngine, installedEngine, isApp, onNative, openUrl } from '../app/platform.ts';
+import { APP_COMMIT, APP_VERSION, deleteEngine, deleteMaia, downloadMaia, installedEngine, installedMaia, isApp, onNative, openUrl } from '../app/platform.ts';
 import {
   PIECE_SETS,
   presetDefaults,
@@ -20,7 +20,8 @@ import { festivalSurprise } from '../ui/festival.ts';
 import { celebrate } from '../ui/celebrate.ts';
 import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
-import { BUILT_IN_ENGINE_VERSION, compareVersions, fetchFullRelease, type FullEngineRelease } from '../play/stockfish.ts';
+import { BUILT_IN_RODENT_VERSION } from '../play/rodent.ts';
+import { compareMaiaVersions, fetchMaiaRelease, type MaiaRelease } from '../play/maia.ts';
 import { applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { nameField } from './peer-form.ts';
@@ -110,59 +111,70 @@ export function settingsScreen(): Screen {
   }
 
   const engineBox = h('div', null);
-  let fullRelease: FullEngineRelease | null = null;
-  let checkingEngine = false;
-  let downloadingEngine = false;
-  let engineMessage = '';
+  let maiaRelease: MaiaRelease | null = null;
+  let checkingMaia = false;
+  let downloadingMaia = false;
+  let maiaMessage = '';
 
-  function engineSize(release: FullEngineRelease): string {
+  function maiaSize(release: MaiaRelease): string {
     return Math.round(release.size / 1048576) + ' MB';
   }
 
   function paintEngine(): void {
-    const installed = installedEngine();
+    const maia = installedMaia();
     const nodes: HTMLElement[] = [
       h(
         'p',
         { class: 'muted' },
-        'Built into the app: Stockfish ' +
-          BUILT_IN_ENGINE_VERSION +
-          ' Lite (about 2 MB). The full engine is much stronger and much larger, so it is downloaded only when you ask — always the latest release, never locked to the app version.',
+        'Built into the app: Rodent IV ' +
+          BUILT_IN_RODENT_VERSION +
+          ' is the computer opponent by default — small, and it plays with human-like personalities at adjustable strength.',
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        'MAIA is optional: it picks the move a human at your chosen rating would most likely play, mistakes included, instead of searching for the best move. It is large (about 36 MB), so install it only if your phone can run it. Without it, Rodent IV is used.',
       ),
     ];
     if (!isApp) {
-      nodes.push(h('p', { class: 'muted' }, 'Downloadable full engines are available in the Android app.'));
+      nodes.push(h('p', { class: 'muted' }, 'Downloading MAIA is available in the Android app.'));
       fill(engineBox, nodes);
       return;
     }
-    if (engineMessage) nodes.push(h('p', { class: 'muted' }, engineMessage));
+    if (maiaMessage) nodes.push(h('p', { class: 'muted' }, maiaMessage));
     nodes.push(
       h(
         'p',
         { class: 'muted' },
-        installed
-          ? 'Full engine ' + installed.version + ' is downloaded and will be used for the next computer game.'
-          : 'No full engine downloaded yet.',
+        maia
+          ? 'MAIA ' + maia.version + ' is installed and will be used for the next computer game.'
+          : 'MAIA is not installed.',
       ),
     );
     const actions: HTMLElement[] = [];
-    if (!downloadingEngine) {
-      if (checkingEngine) {
+    if (!downloadingMaia) {
+      if (checkingMaia) {
         const busy = button('Checking…', () => {});
         busy.disabled = true;
         actions.push(busy);
       } else {
-        actions.push(button(fullRelease ? 'Check again' : 'Check for full engine', checkEngine));
-        if (fullRelease && (!installed || compareVersions(fullRelease.version, installed.version) > 0)) {
-          actions.push(button('Download ' + fullRelease.version + ' (' + engineSize(fullRelease) + ')', startEngineDownload, 'primary'));
-        }
-        if (installed) {
+        actions.push(button(maiaRelease ? 'Check again' : 'Check for MAIA', checkMaia));
+        if (maiaRelease && (!maia || compareMaiaVersions(maiaRelease.version, maia.version) > 0)) {
           actions.push(
             button(
-              'Remove full engine',
+              (maia ? 'Update MAIA to ' : 'Download MAIA ') + maiaRelease.version + ' (' + maiaSize(maiaRelease) + ')',
+              startMaiaDownload,
+              'primary',
+            ),
+          );
+        }
+        if (maia) {
+          actions.push(
+            button(
+              'Remove MAIA',
               () => {
-                deleteEngine();
-                engineMessage = 'Full engine removed. The built-in Lite engine will be used.';
+                deleteMaia();
+                maiaMessage = 'MAIA removed. Rodent IV will be used.';
                 paintEngine();
               },
               'ghost',
@@ -172,39 +184,65 @@ export function settingsScreen(): Screen {
       }
     }
     if (actions.length) nodes.push(h('div', { class: 'row' }, actions));
+    const fullStockfish = installedEngine();
+    if (fullStockfish) {
+      nodes.push(
+        h(
+          'p',
+          { class: 'muted' },
+          'Full Stockfish ' + fullStockfish.version + ' is still downloaded on this phone from before.',
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          button(
+            'Remove full Stockfish',
+            () => {
+              deleteEngine();
+              paintEngine();
+            },
+            'ghost',
+          ),
+        ),
+      );
+    }
     fill(engineBox, nodes);
   }
 
-  function checkEngine(): void {
-    checkingEngine = true;
-    engineMessage = 'Checking GitHub for the latest full engine…';
+  function checkMaia(): void {
+    checkingMaia = true;
+    maiaMessage = 'Checking GitHub for the latest MAIA…';
     paintEngine();
-    fetchFullRelease().then(
+    fetchMaiaRelease().then(
       (release) => {
-        checkingEngine = false;
-        fullRelease = release;
-        const installed = installedEngine();
-        engineMessage = release
-          ? installed && compareVersions(release.version, installed.version) <= 0
-            ? 'You have the latest full engine (' + installed.version + ').'
-            : 'Full engine ' + release.version + ' is available (' + engineSize(release) + ').'
-          : "Couldn't check for a newer engine. Try again later.";
+        checkingMaia = false;
+        maiaRelease = release;
+        const installed = installedMaia();
+        maiaMessage = release
+          ? installed && compareMaiaVersions(release.version, installed.version) <= 0
+            ? 'You have the latest MAIA (' + installed.version + ').'
+            : 'MAIA ' + release.version + ' is available (' + maiaSize(release) + ').'
+          : "Couldn't check for a newer MAIA. Try again later.";
         paintEngine();
       },
       () => {
-        checkingEngine = false;
-        engineMessage = "Couldn't check for a newer engine. Try again later.";
+        checkingMaia = false;
+        maiaMessage = "Couldn't check for a newer MAIA. Try again later.";
         paintEngine();
       },
     );
   }
 
-  function startEngineDownload(): void {
-    if (!fullRelease || downloadingEngine) return;
-    downloadingEngine = true;
-    engineMessage = 'Downloading full engine ' + fullRelease.version + '…';
+  function startMaiaDownload(): void {
+    if (!maiaRelease || downloadingMaia) return;
+    downloadingMaia = true;
+    maiaMessage = (installedMaia() ? 'Updating MAIA to ' : 'Downloading MAIA ') + maiaRelease.version + '…';
     paintEngine();
-    downloadEngine(fullRelease.jsUrl, fullRelease.wasmUrl, fullRelease.jsName, fullRelease.wasmName, fullRelease.version, fullRelease.size);
+    downloadMaia(
+      maiaRelease.files.map((file) => ({ name: file.name, url: file.url })),
+      maiaRelease.version,
+      maiaRelease.size,
+    );
   }
 
   const offEngine = onNative('engine', (event: any) => {
@@ -212,17 +250,18 @@ export function settingsScreen(): Screen {
       offEngine();
       return;
     }
+    if (event.engine !== 'maia') return;
     if (event.type === 'progress') {
-      downloadingEngine = true;
-      engineMessage = 'Downloading full engine… ' + event.percent + '%';
+      downloadingMaia = true;
+      maiaMessage = 'Downloading MAIA… ' + event.percent + '%';
       paintEngine();
     } else if (event.type === 'done') {
-      downloadingEngine = false;
-      engineMessage = 'Full engine ' + (event.version || '') + ' downloaded. It will be used for the next computer game.';
+      downloadingMaia = false;
+      maiaMessage = 'MAIA ' + (event.version || '') + ' installed. It will be used for the next computer game.';
       paintEngine();
     } else if (event.type === 'error') {
-      downloadingEngine = false;
-      engineMessage = 'The download did not finish. Nothing was installed.';
+      downloadingMaia = false;
+      maiaMessage = 'The MAIA download did not finish. Nothing was installed.';
       paintEngine();
     }
   });
@@ -374,7 +413,7 @@ export function settingsScreen(): Screen {
           'Pieces: Tatiana by sadsnake1 and Caliente by avi (CC BY-NC-SA 4.0, Caliente adapted), ' +
             'Modern from RhosGFX (CC0, recoloured), Classic is Chessnut by Alexis Luengas (Apache 2.0). ' +
             'Icons: Lucide (ISC). Font: Instrument Serif (OFL). ' +
-            'Rules: chess.js (BSD). Computer opponent: Stockfish 19 via Stockfish.js (GPL-3.0). Encryption: TweetNaCl. Relay client: Eclipse Paho (EDL).',
+            'Rules: chess.js (BSD). Computer opponent: Rodent IV (GPL-3.0); optional MAIA-3 via maia3-web (AGPL-3.0) when downloaded. Encryption: TweetNaCl. Relay client: Eclipse Paho (EDL).',
         ),
       ),
     ),

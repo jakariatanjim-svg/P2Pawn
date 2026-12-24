@@ -42,7 +42,7 @@ export const LEVEL_PRESETS: LevelPreset[] = [
   { id: 'international', label: 'International Master', elo: 2400, blurb: 'Near-grandmaster calculation.' },
   { id: 'grandmaster', label: 'Grandmaster', elo: 2500, blurb: 'Grandmaster-level chess.' },
   { id: 'super-gm', label: 'Super Grandmaster', elo: 2700, blurb: 'Elite human level.' },
-  { id: 'maximum', label: 'Maximum', elo: null, blurb: 'Full Stockfish strength, with no limiting at all.' },
+  { id: 'maximum', label: 'Maximum', elo: null, blurb: 'Full strength, with no limiting at all.' },
 ];
 
 /** The chess title that belongs to a rating, from Newbie up to Grandmaster. */

@@ -1,9 +1,11 @@
-// Setting up a game against Stockfish: a named level (or a custom Elo),
-// your colour, and the clock. Nothing deeper is offered — Stockfish's own
-// options stay inside the engine.
+// Setting up a game against the computer (Rodent IV by default, or MAIA
+// when it has been downloaded in Settings): a named level (or a custom
+// Elo), your colour, and the clock. Nothing deeper is offered — the
+// engine's own options stay inside the engine.
 import { h, setText } from '../ui/dom.ts';
 import { button, chips, confirmDialog, field, header, section, textInput } from '../ui/widgets.ts';
 import { pop, replace, type Screen } from '../app/router.ts';
+import { installedMaia } from '../app/platform.ts';
 import { readJson, writeJson } from '../app/store.ts';
 import { TIME_CONTROLS, type Color, type TimeControl } from '../chess/game.ts';
 import { ComputerController, savedComputerGame } from '../play/computer.ts';
@@ -21,6 +23,7 @@ interface ComputerPrefs {
 }
 
 export function computerScreen(): Screen {
+  const foe = installedMaia() ? 'MAIA' : 'Rodent IV';
   const last = readJson<ComputerPrefs>(KEY, {
     levelPreset: 'intermediate',
     customElo: 1200,
@@ -75,7 +78,7 @@ export function computerScreen(): Screen {
       'main',
       { class: 'page' },
       section(
-        'Stockfish level',
+        foe + ' level',
         chips<string>(levelOptions, presetId, (value) => {
           presetId = value;
           customField.style.display = value === 'custom' ? '' : 'none';
@@ -98,7 +101,7 @@ export function computerScreen(): Screen {
         ),
       ),
       section('Time', chips(TIME_CONTROLS, tc, (value) => (tc = value))),
-      h('p', { class: 'muted' }, 'Stockfish 19 loads only when the computer has to move.'),
+      h('p', { class: 'muted' }, foe + ' loads only when the computer has to move.'),
       h(
         'div',
         { class: 'submit' },

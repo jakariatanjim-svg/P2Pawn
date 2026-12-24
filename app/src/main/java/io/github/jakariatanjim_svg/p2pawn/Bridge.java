@@ -143,6 +143,26 @@ final class Bridge {
         if (engines != null) engines.deleteInstalled();
     }
 
+    // The downloaded MAIA engine on this phone, if any, as JSON.
+    @JavascriptInterface
+    public String installedMaia() {
+        try {
+            return new JSONObject().put("version", activity.maiaVersion()).toString();
+        } catch (JSONException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    @JavascriptInterface
+    public void downloadMaia(String filesJson, String version, long total) {
+        if (engines != null) engines.downloadMaia(filesJson, version, total);
+    }
+
+    @JavascriptInterface
+    public void deleteMaia() {
+        if (engines != null) engines.deleteMaiaInstalled();
+    }
+
     @JavascriptInterface
     public void httpRequest(int id, String method, String url, String headers, String body, boolean stream) {
         http.start(id, method, url, headers, body, stream);

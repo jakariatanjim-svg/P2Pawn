@@ -1,13 +1,24 @@
-// A game against Stockfish on this phone. The engine runs in a worker and
-// is only loaded when the computer first has to move. If the engine cannot
-// run on this device at all, the computer plays simple capturing-or-random
-// moves instead of leaving the game stuck.
+// A game against the computer on this phone. The default opponent is the
+// built-in Rodent IV; if MAIA has been downloaded in Settings, it plays
+// instead. The engine runs in a worker and is only loaded when the computer
+// first has to move. If the engine cannot run on this device at all, the
+// computer plays simple capturing-or-random moves instead of leaving the
+// game stuck.
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { Emitter, type Controller, type Notice, type Player } from './controller.ts';
 import { Game, other, type Color, type Result, type SavedGame, type TimeControl } from '../chess/game.ts';
 import { readJson, removeKey, writeJson } from '../app/store.ts';
+import { installedMaia } from '../app/platform.ts';
 import { confirmDialog } from '../ui/widgets.ts';
-import { StockfishEngine, randomLegalUci, type ResolvedLevel } from './stockfish.ts';
+import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
+import { RodentEngine } from './rodent.ts';
+import { MaiaEngine } from './maia.ts';
+
+interface ComputerEngine {
+  choose(fen: string, history: string[], level: ResolvedLevel): Promise<EngineResult>;
+  stop(): void;
+  terminate(): void;
+}
 
 export interface ComputerSetup {
   level: ResolvedLevel;
@@ -33,7 +44,7 @@ export function savedComputerGame(): SavedComputerGame | null {
 
 const CAPTURE_VALUES: { [type: string]: number } = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
-/** Simple fallback when Stockfish cannot start: prefer a capture, else random. */
+/** Simple fallback when the engine cannot start: prefer a capture, else random. */
 function fallbackUci(fen: string): string | null {
   const moves = new Chess(fen).moves({ verbose: true });
   if (!moves.length) return null;
@@ -47,13 +58,15 @@ function fallbackUci(fen: string): string | null {
 }
 
 export class ComputerController extends Emitter implements Controller {
-  readonly title = 'Stockfish';
+  title: string;
   me: Color;
   readonly canRematch = true;
   game: Game;
+  private foe: string;
   private setup: ComputerSetup;
   private botColor: Color;
-  private engine = new StockfishEngine();
+  private engine: ComputerEngine;
+  private maiaFailed = false;
   private timer = 0;
   private thinking = false;
   private closed = false;
@@ -64,6 +77,10 @@ export class ComputerController extends Emitter implements Controller {
 
   constructor(setup: ComputerSetup, saved?: SavedGame) {
     super();
+    const maia = installedMaia();
+    this.foe = maia ? 'MAIA' : 'Rodent IV';
+    this.title = this.foe;
+    this.engine = maia ? new MaiaEngine() : new RodentEngine();
     this.setup = { level: setup.level, name: setup.name.trim() || 'You', me: setup.me, tc: setup.tc };
     this.me = setup.me;
     this.botColor = other(setup.me);
@@ -74,7 +91,7 @@ export class ComputerController extends Emitter implements Controller {
   player(color: Color): Player {
     if (color === this.me) return { name: this.setup.name };
     const rating = this.setup.level.rating;
-    return rating === null ? { name: 'Stockfish' } : { name: 'Stockfish', rating };
+    return rating === null ? { name: this.foe } : { name: this.foe, rating };
   }
 
   canMove(color: Color): boolean {
@@ -92,7 +109,7 @@ export class ComputerController extends Emitter implements Controller {
 
   resign(): void {
     if (this.game.result) return;
-    confirmDialog('Resign?', 'Stockfish wins the game.', 'Resign', true).then((ok) => {
+    confirmDialog('Resign?', this.foe + ' wins the game.', 'Resign', true).then((ok) => {
       if (ok && !this.game.result) this.end({ winner: this.botColor, reason: 'resignation' });
     });
   }
@@ -105,7 +122,7 @@ export class ComputerController extends Emitter implements Controller {
       const threshold = elo === null ? -50 : elo >= 2000 ? 0 : elo >= 1400 ? 100 : 200;
       if (this.lastScore !== null && this.lastScore <= threshold) this.end({ winner: null, reason: 'agreement' });
       else {
-        this.drawLine = 'Stockfish declined the draw.';
+        this.drawLine = this.foe + ' declined the draw.';
         this.drawLineAt = Date.now();
         this.emit();
       }
@@ -114,7 +131,7 @@ export class ComputerController extends Emitter implements Controller {
 
   status(): string {
     if (this.game.result) return '';
-    if (this.game.turn() === this.botColor && this.thinking) return 'Stockfish is thinking…';
+    if (this.game.turn() === this.botColor && this.thinking) return this.foe + ' is thinking…';
     if (this.drawLine && Date.now() - this.drawLineAt < 6000) return this.drawLine;
     const turn = this.player(this.game.turn()).name + ' to move';
     return this.game.checkSquare() ? 'Check · ' + turn : turn;
@@ -208,6 +225,15 @@ export class ComputerController extends Emitter implements Controller {
       (error) => {
         if (this.closed) return;
         if (error && error.message === 'engine cancelled') return;
+        if (this.engine instanceof MaiaEngine && !this.maiaFailed) {
+          // MAIA could not run on this phone; Rodent IV takes over for good.
+          this.maiaFailed = true;
+          this.engine = new RodentEngine();
+          this.foe = 'Rodent IV';
+          this.title = this.foe;
+          this.botMove();
+          return;
+        }
         this.engineFailed = true;
         if (!this.game.result && this.game.turn() === this.botColor) this.applyUci(fallbackUci(fen), fen);
       },

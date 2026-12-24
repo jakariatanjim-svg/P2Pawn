@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.AssetManager;
 import android.util.Log;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -45,10 +46,22 @@ final class EngineServer {
 
     private static final String SCRIPT = "stockfish-19-lite-single.js";
     private static final String WASM = "stockfish-19-lite-single.wasm";
+    private static final String RODENT_SCRIPT = "rodent.js";
+    private static final String RODENT_WASM = "rodent.wasm";
+    /** Files the downloaded MAIA worker needs beside it in its folder. */
+    private static final String[] MAIA_REQUIRED = {
+        "maia-worker.mjs",
+        "encoding.mjs",
+        "maia3-5m.onnx",
+        "ort.wasm.min.mjs",
+        "ort-wasm-simd-threaded.mjs",
+        "ort-wasm-simd-threaded.wasm"
+    };
 
     private final Context context;
     private final AssetManager assets;
     private final File root;
+    private final File maiaRoot;
     private final ServerSocket server;
     private final int port;
     private volatile boolean closed;
@@ -59,6 +72,7 @@ final class EngineServer {
         this.assets = assets;
         this.context = context;
         root = new File(context.getFilesDir(), "engine/full");
+        maiaRoot = new File(context.getFilesDir(), "engine/maia");
         server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         port = server.getLocalPort();
         Thread thread = new Thread(this::serve, "p2pawn-engine");
@@ -148,7 +162,126 @@ final class EngineServer {
         }
     }
 
+    // ---------------- the downloaded MAIA engine
+
+    String installedMaiaVersion() {
+        File active = activeMaiaDir();
+        return active == null ? "" : active.getName();
+    }
+
+    void deleteMaiaInstalled() {
+        File active = activeMaiaDir();
+        if (active != null) deleteTree(active);
+    }
+
+    void downloadMaia(String filesJson, String version, long total) {
+        synchronized (this) {
+            if (busy || closed) return;
+            busy = true;
+        }
+        Thread thread = new Thread(() -> downloadMaiaNow(filesJson, version, total), "p2pawn-maia-download");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void downloadMaiaNow(String filesJson, String version, long total) {
+        File incoming = new File(maiaRoot, ".incoming");
+        try {
+            if (!validMaiaVersion(version)) throw new IOException("Bad MAIA version");
+            JSONArray array = new JSONArray(filesJson);
+            java.util.List<String[]> files = new java.util.ArrayList<>();
+            java.util.Set<String> names = new java.util.HashSet<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject entry = array.getJSONObject(i);
+                String name = entry.getString("name");
+                String url = entry.getString("url");
+                if (!name.matches("[A-Za-z0-9._-]+") || name.contains("..") || !isGithub(url)) {
+                    throw new IOException("Bad MAIA file");
+                }
+                files.add(new String[] {name, url});
+                names.add(name);
+            }
+            for (String required : MAIA_REQUIRED) {
+                if (!names.contains(required)) throw new IOException("MAIA file set incomplete");
+            }
+            deleteTree(incoming);
+            if (!incoming.mkdirs() && !incoming.isDirectory()) throw new IOException("Cannot create MAIA folder");
+            long done = 0;
+            for (String[] file : files) {
+                File part = new File(incoming, file[0] + ".part");
+                done = downloadTo(file[1], part, done, total, "maia");
+                if (!part.renameTo(new File(incoming, file[0]))) throw new IOException("Cannot save MAIA file");
+            }
+            File target = new File(maiaRoot, version);
+            if (target.exists()) deleteTree(target);
+            if (!incoming.renameTo(target)) throw new IOException("Cannot install MAIA");
+            File[] folders = maiaRoot.listFiles();
+            if (folders != null) {
+                for (File folder : folders) {
+                    if (folder.isDirectory() && !folder.getName().equals(version)) deleteTree(folder);
+                }
+            }
+            report("done", 100, version, "maia");
+        } catch (Exception e) {
+            Log.w(MainActivity.TAG, "MAIA download failed", e);
+            deleteTree(incoming);
+            report("error", 0, version, "maia");
+        } finally {
+            synchronized (this) {
+                busy = false;
+            }
+        }
+    }
+
+    private File activeMaiaDir() {
+        File[] folders = maiaRoot.listFiles();
+        if (folders == null) return null;
+        File best = null;
+        for (File folder : folders) {
+            if (!folder.isDirectory() || !validMaiaVersion(folder.getName())) continue;
+            if (completeMaia(folder) && (best == null || compareMaia(folder.getName(), best.getName()) > 0)) {
+                best = folder;
+            }
+        }
+        return best;
+    }
+
+    private static boolean completeMaia(File folder) {
+        for (String name : MAIA_REQUIRED) {
+            if (!new File(folder, name).isFile()) return false;
+        }
+        return true;
+    }
+
+    private static boolean validMaiaVersion(String version) {
+        return version != null && version.matches("[A-Za-z0-9][A-Za-z0-9._-]*") && !version.contains("..");
+    }
+
+    private static int compareMaia(String a, String b) {
+        String[] left = a.replaceFirst("^v", "").split("\\.");
+        String[] right = b.replaceFirst("^v", "").split("\\.");
+        int length = Math.max(left.length, right.length);
+        for (int i = 0; i < length; i++) {
+            int x = i < left.length ? parseSegment(left[i]) : 0;
+            int y = i < right.length ? parseSegment(right[i]) : 0;
+            if (x != y) return x - y;
+        }
+        return a.compareTo(b);
+    }
+
+    private static int parseSegment(String segment) {
+        try {
+            return Integer.parseInt(segment);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     private long downloadTo(String url, File part, long doneSoFar, long total) throws IOException {
+        return downloadTo(url, part, doneSoFar, total, "stockfish");
+    }
+
+    private long downloadTo(String url, File part, long doneSoFar, long total, String kind) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         Tls.apply(context, connection);
         connection.setConnectTimeout(15000);
@@ -174,7 +307,7 @@ final class EngineServer {
                     } else percent = doneSoFar > 0 ? 75 : 25;
                     if (percent != shown && percent < 100) {
                         shown = percent;
-                        report("progress", percent, "");
+                        report("progress", percent, "", kind);
                     }
                 }
             }
@@ -185,10 +318,19 @@ final class EngineServer {
     }
 
     private void report(String type, int percent, String version) {
+        report(type, percent, version, "stockfish");
+    }
+
+    private void report(String type, int percent, String version, String kind) {
         Sink current = sink;
         if (current == null) return;
         try {
-            current.onEvent(new JSONObject().put("type", type).put("percent", percent).put("version", version));
+            current.onEvent(
+                    new JSONObject()
+                            .put("type", type)
+                            .put("percent", percent)
+                            .put("version", version)
+                            .put("engine", kind));
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
@@ -284,12 +426,41 @@ final class EngineServer {
             int query = target.indexOf('?');
             if (query >= 0) target = target.substring(0, query);
             String name = target.startsWith("/") ? target.substring(1) : target;
+            OutputStream mOut = client.getOutputStream();
+            if (name.startsWith("maia/")) {
+                String fileName = name.substring("maia/".length());
+                File dir = activeMaiaDir();
+                File file =
+                        dir == null || fileName.contains("/") || fileName.contains("..")
+                                ? null
+                                : new File(dir, fileName);
+                if (file == null || !file.isFile() || !"GET".equals(parts[0])) {
+                    reply(mOut, 404, "Not Found", "text/plain; charset=utf-8", "Not found".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                String mType =
+                        fileName.endsWith(".wasm")
+                                ? "application/wasm"
+                                : fileName.endsWith(".onnx")
+                                        ? "application/octet-stream"
+                                        : "text/javascript; charset=utf-8";
+                byte[] mBody;
+                try (InputStream in = new FileInputStream(file)) {
+                    mBody = readAll(in);
+                }
+                reply(mOut, 200, "OK", mType, mBody);
+                return;
+            }
             String type = name.endsWith(".wasm") ? "application/wasm" : "text/javascript; charset=utf-8";
             File active = activeDir();
             File[] pair = active == null ? null : pair(active);
             File full = active == null ? null : new File(active, name);
             boolean isFull = pair != null && full.isFile() && (name.equals(pair[0].getName()) || name.equals(pair[1].getName()));
-            boolean isLite = SCRIPT.equals(name) || WASM.equals(name);
+            boolean isLite =
+                    SCRIPT.equals(name)
+                            || WASM.equals(name)
+                            || RODENT_SCRIPT.equals(name)
+                            || RODENT_WASM.equals(name);
             OutputStream out = client.getOutputStream();
             if ((!isFull && !isLite) || !"GET".equals(parts[0])) {
                 reply(out, 404, "Not Found", "text/plain; charset=utf-8", "Not found".getBytes(StandardCharsets.UTF_8));

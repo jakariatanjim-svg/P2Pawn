@@ -155,6 +155,10 @@ public class MainActivity extends Activity {
         return engines == null ? "" : engines.installedFile();
     }
 
+    String maiaVersion() {
+        return engines == null ? "" : engines.installedMaiaVersion();
+    }
+
     /** The splash shown while the app starts follows the season of the icon. */
     private int splashTheme() {
         String season = getSharedPreferences("season-icon", MODE_PRIVATE).getString("shown", "spring");
