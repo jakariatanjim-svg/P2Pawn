@@ -294,7 +294,11 @@ img {
   border-radius: 12px;
   background: var(--panel);
   color: var(--text-2);
-  transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
+  transition: transform 120ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
+}
+
+.chip:active {
+  transform: scale(0.97);
 }
 
 .chip.on {
