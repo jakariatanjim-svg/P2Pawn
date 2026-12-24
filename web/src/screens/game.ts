@@ -169,7 +169,10 @@ export function gameScreen(ctl: Controller): Screen {
 
   function renderNotice(): void {
     const current = ctl.notice();
-    const key = current ? current.text + current.actions.map((action) => action.label).join() : '';
+    // Once the game is over, the notice keeps the result line after the sheet is closed.
+    const result = ctl.game.result;
+    const summary = !current && result ? resultLine(resultText(result, ctl.me)) : '';
+    const key = current ? current.text + current.actions.map((action) => action.label).join() : summary;
     if (key === noticeKey) return;
     noticeKey = key;
     fill(
@@ -183,14 +186,20 @@ export function gameScreen(ctl: Controller): Screen {
               current.actions.map((action) => button(action.label, action.run, action.primary ? 'primary' : 'ghost')),
             ),
           ]
-        : null,
+        : summary
+          ? [h('span', null, summary)]
+          : null,
     );
-    notice.className = 'notice' + (current ? ' on' : '');
+    notice.className = 'notice' + (current || summary ? ' on' : '');
     // Don't let the result sheet hide an offer, such as a rematch.
     if (current && resultLayer) {
       resultLayer.close();
       resultLayer = null;
     }
+  }
+
+  function resultLine(text: { title: string; detail: string }): string {
+    return text.detail ? text.title + ' \u00b7 ' + text.detail : text.title;
   }
 
   function showResult(): void {
