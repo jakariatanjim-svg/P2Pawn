@@ -84,7 +84,7 @@ export class ComputerController extends Emitter implements Controller {
     this.foe = setup.opponent === 'maia' ? 'MAIA' : 'Rodent IV';
     this.title = this.foe;
     this.engine = setup.opponent === 'maia' ? new MaiaEngine() : new RodentEngine();
-    this.setup = { level: setup.level, name: setup.name.trim() || 'You', me: setup.me, tc: setup.tc };
+    this.setup = { opponent: setup.opponent, level: setup.level, name: setup.name.trim() || 'You', me: setup.me, tc: setup.tc };
     this.me = setup.me;
     this.botColor = other(setup.me);
     this.game = saved ? Game.restore(saved) : new Game(setup.tc);
