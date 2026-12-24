@@ -45,7 +45,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:host="oauth"
-                    android:scheme="p2pawn" />
+                    android:scheme="io.github.jakariatanjim-svg.p2pawn" />
             </intent-filter>
         </activity>
 

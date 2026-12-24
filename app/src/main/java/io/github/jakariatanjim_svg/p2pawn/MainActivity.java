@@ -28,6 +28,8 @@ import android.window.OnBackInvokedDispatcher;
 public class MainActivity extends Activity {
     static final String TAG = "P2Pawn";
     private static final String PAGE = "file:///android_asset/web/index.html";
+    // The Lichess sign-in comes back to this scheme (reverse-domain notation).
+    private static final String AUTH_SCHEME = "io.github.jakariatanjim-svg.p2pawn";
     private static final int ENABLE_BLUETOOTH = 1000;
 
     private final SparseArray<Runnable[]> permissionRequests = new SparseArray<>();
@@ -110,17 +112,17 @@ public class MainActivity extends Activity {
         }
 
         Uri data = getIntent().getData();
-        if (data != null && "p2pawn".equals(data.getScheme())) launchUrl = data.toString();
+        if (data != null && AUTH_SCHEME.equals(data.getScheme())) launchUrl = data.toString();
         web.loadUrl(PAGE);
     }
 
-    /** The Lichess sign-in comes back here as p2pawn://oauth?... */
+    /** The Lichess sign-in comes back here as io.github.jakariatanjim-svg.p2pawn://oauth?... */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         Uri data = intent.getData();
-        if (data != null && "p2pawn".equals(data.getScheme())) bridge.opened(data.toString());
+        if (data != null && AUTH_SCHEME.equals(data.getScheme())) bridge.opened(data.toString());
     }
 
     synchronized String takeLaunchUrl() {
