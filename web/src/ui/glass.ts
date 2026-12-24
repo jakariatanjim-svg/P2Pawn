@@ -102,6 +102,12 @@ interface Strike {
   power: number; // 0.35 for a tap, up to 1 held to full charge
 }
 
+interface CrackLine {
+  pts: Array<[number, number]>;
+  w: number; // width weight
+  a: number; // strength
+}
+
 function layer(width: number, height: number): CanvasRenderingContext2D {
   const el = document.createElement('canvas');
   el.width = width;
@@ -328,7 +334,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   let brokenAt = 0;
   let reicing = false;
   let reiceT = 0;
-  const MELT_AT = Math.max(10, Math.floor(COLS * ROWS * 0.06));
+  const MELT_AT = Math.max(10, Math.floor(COLS * ROWS * 0.1));
   const rings: Array<{ x: number; y: number; at: number; power: number }> = [];
   let shakeAt = 0;
   let shakePow = 0;
@@ -828,63 +834,90 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     return pts;
   }
 
-  /** Cracks racing out from a blow, as jagged polylines. */
-  function crackLines(x: number, y: number, reach: number): Array<Array<[number, number]>> {
-    const lines: Array<Array<[number, number]>> = [];
-    const count = 6 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < count; i++) {
-      let a = (i / count) * Math.PI * 2 + random(-0.3, 0.3);
-      let px = x;
-      let py = y;
-      const line: Array<[number, number]> = [[px, py]];
-      const segs = 4 + Math.floor(Math.random() * 3);
-      const total = reach * (1.5 + Math.random() * 1.1);
+  /** The crack web of a blow, grown fresh every time so no two hits split
+   *  the same way: radial mains that wander, curve and fork, concentric
+   *  stress rings whole or broken into arcs, hairline micro-cracks through
+   *  the stressed area, a runner racing for the nearest frame edge, and a
+   *  tiny star at every satellite chip. One blow in four leans lightning:
+   *  long, sharply zigzagging mains with no rings at all. */
+  function crackWeb(x: number, y: number, reach: number, power: number, satellites: Array<[number, number]>): CrackLine[] {
+    const lines: CrackLine[] = [];
+    const walk = (sx: number, sy: number, a0: number, len: number, segs: number, jit: number, drift: number): Array<[number, number]> => {
+      const pts: Array<[number, number]> = [[sx, sy]];
+      let a = a0;
+      let px = sx;
+      let py = sy;
       for (let s = 0; s < segs; s++) {
-        a += random(-0.35, 0.35);
-        px += Math.cos(a) * (total / segs);
-        py += Math.sin(a) * (total / segs);
-        line.push([px, py]);
+        a += random(-jit, jit) + drift;
+        px += Math.cos(a) * (len / segs);
+        py += Math.sin(a) * (len / segs);
+        pts.push([px, py]);
       }
-      for (let b = 0; b < 2; b++) {
-        const at = 1 + Math.floor(Math.random() * (line.length - 2));
-        if (at < 1 || at >= line.length) continue;
-        let ba = Math.atan2(line[at][1] - line[at - 1][1], line[at][0] - line[at - 1][0]) + (Math.random() < 0.5 ? -1 : 1) * random(0.5, 0.95);
-        let bx = line[at][0];
-        let by = line[at][1];
-        const branch: Array<[number, number]> = [[bx, by]];
-        const blen = total * random(0.2, 0.4);
-        for (let s2 = 0; s2 < 3; s2++) {
-          ba += random(-0.3, 0.3);
-          bx += Math.cos(ba) * (blen / 3);
-          by += Math.sin(ba) * (blen / 3);
-          branch.push([bx, by]);
-        }
-        lines.push(branch);
+      return pts;
+    };
+    const lightning = Math.random() < 0.25;
+    const mains = Math.max(5, Math.round(5 + Math.random() * 4 + power * 3));
+    const jitter = lightning ? random(0.45, 0.65) : random(0.2, 0.42);
+    const lengthK = lightning ? random(2.0, 2.7) : random(1.5, 2.1);
+    for (let i = 0; i < mains; i++) {
+      const a0 = (i / mains) * Math.PI * 2 + random(-0.3, 0.3);
+      const len = reach * lengthK * random(0.55, 1.15);
+      const segs = 4 + Math.floor(Math.random() * 3);
+      const drift = random(-0.13, 0.13);
+      const pts = walk(x, y, a0, len, segs, jitter, drift);
+      lines.push({ pts, w: random(0.85, 1.25), a: random(0.75, 1) });
+      const forks = Math.floor(Math.random() * 3);
+      for (let f = 0; f < forks; f++) {
+        const at = 1 + Math.floor(Math.random() * (pts.length - 2));
+        if (at < 1 || at >= pts.length) continue;
+        const dir = Math.atan2(pts[at][1] - pts[at - 1][1], pts[at][0] - pts[at - 1][0]) + (Math.random() < 0.5 ? -1 : 1) * random(0.45, 1.0);
+        lines.push({ pts: walk(pts[at][0], pts[at][1], dir, len * random(0.18, 0.42), 3, jitter * 0.8, drift), w: random(0.45, 0.7), a: random(0.45, 0.75) });
       }
-      lines.push(line);
+      if (Math.random() < 0.3 && pts.length > 4) {
+        const at = 2 + Math.floor(Math.random() * 2);
+        const dir = Math.atan2(pts[at][1] - pts[at - 1][1], pts[at][0] - pts[at - 1][0]) + (Math.random() < 0.5 ? -1 : 1) * random(0.5, 0.85);
+        lines.push({ pts: walk(pts[at][0], pts[at][1], dir, len * random(0.4, 0.65), 3, jitter, drift), w: random(0.6, 0.85), a: random(0.6, 0.85) });
+      }
     }
-    return lines;
-  }
-
-  /** Concentric stress rings around a blow, broken where the web gives. */
-  function ringCracks(x: number, y: number, reach: number): Array<Array<[number, number]>> {
-    const out: Array<Array<[number, number]>> = [];
-    [0.55, 1.05].forEach((k) => {
-      const rr = reach * k;
+    const ringCount = lightning ? 0 : Math.floor(random(1, 4));
+    for (let k = 0; k < ringCount; k++) {
+      const rr = reach * (0.5 + k * random(0.4, 0.55));
+      const phase = random(0, Math.PI * 2);
+      const wobble = random(2, 5);
+      const amp = random(0.06, 0.16);
       let seg: Array<[number, number]> = [];
       for (let i = 0; i <= 26; i++) {
         const a = (i / 26) * Math.PI * 2;
-        const rad = rr * (1 + Math.sin(a * 3 + rr) * 0.12 + random(-0.08, 0.08));
-        if (i % 7 === 3) {
-          if (seg.length > 1) out.push(seg);
+        const rad = rr * (1 + Math.sin(a * wobble + phase) * amp + random(-0.05, 0.05));
+        if (Math.random() < 0.16) {
+          if (seg.length > 1) lines.push({ pts: seg, w: random(0.4, 0.6), a: random(0.4, 0.65) });
           seg = [];
           continue;
         }
         seg.push([x + Math.cos(a) * rad, y + Math.sin(a) * rad * 0.92]);
       }
-      if (seg.length > 1) out.push(seg);
+      if (seg.length > 1) lines.push({ pts: seg, w: random(0.4, 0.6), a: random(0.4, 0.65) });
+    }
+    const micros = 6 + Math.floor(Math.random() * 10);
+    for (let i = 0; i < micros; i++) {
+      const a = random(0, Math.PI * 2);
+      const d = reach * random(0.3, 1.9);
+      const pts = walk(x + Math.cos(a) * d, y + Math.sin(a) * d, random(0, Math.PI * 2), reach * random(0.15, 0.4), 2 + Math.floor(Math.random() * 2), 0.5, 0);
+      lines.push({ pts, w: 0.35, a: random(0.25, 0.5) });
+    }
+    if (Math.random() < 0.6) {
+      const edges = [x, width - x, y, height - y];
+      const near = edges.indexOf(Math.min(edges[0], edges[1], edges[2], edges[3]));
+      const toEdge = [Math.PI, 0, -Math.PI / 2, Math.PI / 2][near];
+      lines.push({ pts: walk(x, y, toEdge + random(-0.25, 0.25), Math.max(width, height), 7, 0.22, random(-0.05, 0.05)), w: 0.8, a: random(0.55, 0.8) });
+    }
+    satellites.forEach(([sx, sy]) => {
+      const star = 3 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < star; i++) {
+        lines.push({ pts: walk(sx, sy, (i / star) * Math.PI * 2 + random(-0.4, 0.4), reach * random(0.3, 0.55), 3, 0.45, 0), w: 0.5, a: random(0.5, 0.8) });
+      }
     });
-    return out;
+    return lines;
   }
 
   function tracePath(c: CanvasRenderingContext2D, pts: Array<[number, number]>): void {
@@ -1101,36 +1134,6 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     }
     rings.push({ x, y, at: Date.now(), power });
     if (rings.length > 4) rings.shift();
-    // Cracks are masked to the ice that is actually there, so they never
-    // float in the air over a hole broken open earlier.
-    const lines = crackLines(x, y, r * (0.8 + power * 0.9));
-    ringCracks(x, y, r * (0.8 + power * 0.9)).forEach((l) => lines.push(l));
-    crackInk.clearRect(0, 0, width, height);
-    const blot = crackInk.createRadialGradient(x, y, 0, x, y, r * 0.55);
-    blot.addColorStop(0, 'rgba(20,60,95,0.30)');
-    blot.addColorStop(1, 'rgba(20,60,95,0)');
-    crackInk.fillStyle = blot;
-    crackInk.fillRect(x - r, y - r, r * 2, r * 2);
-    crackInk.lineCap = 'round';
-    crackInk.lineJoin = 'round';
-    const strokeCracks = (style: string, wdt: number) => {
-      crackInk.strokeStyle = style;
-      lines.forEach((line) => {
-        for (let j = 1; j < line.length; j++) {
-          crackInk.lineWidth = Math.max(0.4, wdt * (1 - (j / line.length) * 0.65));
-          crackInk.beginPath();
-          crackInk.moveTo(line[j - 1][0], line[j - 1][1]);
-          crackInk.lineTo(line[j][0], line[j][1]);
-          crackInk.stroke();
-        }
-      });
-    };
-    strokeCracks('rgba(10,45,75,0.35)', 2.4);
-    strokeCracks('rgba(255,255,255,0.85)', 1.3);
-    crackInk.globalCompositeOperation = 'destination-in';
-    crackInk.drawImage(ice.canvas, 0, 0);
-    crackInk.globalCompositeOperation = 'source-over';
-    ice.drawImage(crackInk.canvas, 0, 0);
     const pieces = [blobPoints(x, y, r)];
     for (let i = 0; i < 3; i++) pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.3, 0.5)));
     // The neighbours feel the blow too: smaller pieces give way nearby.
@@ -1140,6 +1143,41 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       const d = r * random(1.3, 1.8);
       pieces.push(blobPoints(x + Math.cos(a) * d, y + Math.sin(a) * d, r * random(0.35, 0.5)));
     }
+    // Cracks are masked to the ice that is actually there, so they never
+    // float in the air over a hole broken open earlier.
+    const centres: Array<[number, number]> = pieces.slice(1).map((pts) => [
+      pts.reduce((s, p) => s + p[0], 0) / pts.length,
+      pts.reduce((s, p) => s + p[1], 0) / pts.length,
+    ]);
+    const web = crackWeb(x, y, r * (0.8 + power * 0.9), power, centres);
+    crackInk.clearRect(0, 0, width, height);
+    const blot = crackInk.createRadialGradient(x, y, 0, x, y, r * 0.55);
+    blot.addColorStop(0, 'rgba(20,60,95,0.30)');
+    blot.addColorStop(1, 'rgba(20,60,95,0)');
+    crackInk.fillStyle = blot;
+    crackInk.fillRect(x - r, y - r, r * 2, r * 2);
+    crackInk.lineCap = 'round';
+    crackInk.lineJoin = 'round';
+    const strokeCracks = (style: string, wdt: number, alphaScale: number) => {
+      crackInk.strokeStyle = style;
+      web.forEach((line) => {
+        crackInk.globalAlpha = line.a * alphaScale;
+        for (let j = 1; j < line.pts.length; j++) {
+          crackInk.lineWidth = Math.max(0.35, line.w * wdt * (1 - (j / line.pts.length) * 0.65));
+          crackInk.beginPath();
+          crackInk.moveTo(line.pts[j - 1][0], line.pts[j - 1][1]);
+          crackInk.lineTo(line.pts[j][0], line.pts[j][1]);
+          crackInk.stroke();
+        }
+      });
+      crackInk.globalAlpha = 1;
+    };
+    strokeCracks('#0a2d4b', 2.2, 0.4);
+    strokeCracks('#ffffff', 1.15, 1);
+    crackInk.globalCompositeOperation = 'destination-in';
+    crackInk.drawImage(ice.canvas, 0, 0);
+    crackInk.globalCompositeOperation = 'source-over';
+    ice.drawImage(crackInk.canvas, 0, 0);
     ice.globalCompositeOperation = 'destination-out';
     pieces.forEach((pts) => {
       tracePath(ice, pts);
