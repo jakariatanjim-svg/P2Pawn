@@ -85,7 +85,7 @@ export class LichessController extends Emitter implements Controller {
       toast('Draw offer already sent');
       return;
     }
-    confirmDialog('Offer a draw?', '', 'Offer draw').then((ok) => {
+    confirmDialog('Offer a draw?', 'Your opponent has to accept it.', 'Offer draw').then((ok) => {
       if (ok) api.answerDraw(this.id, true).then(undefined, this.report);
     });
   }
