@@ -12,14 +12,12 @@ import { playWindow } from '../ui/glass.ts';
 import { motionAllowed, onTilt } from '../ui/weather.ts';
 import { surprisesOn, weatherOn } from '../app/effects.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
-import { BotController, botPersona, savedBotGame } from '../play/bot.ts';
 import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
 import { forgetFriendGame, friendScreen, joinFriendScreen, resumeFriendGame, savedFriendGame } from './friend.ts';
 import { friendsScreen } from './friends.ts';
 import { consumeInvite, friendList, pendingInvites, startFriends } from '../net/friends.ts';
 import { nearbyScreen } from './nearby.ts';
-import { botScreen } from './bot.ts';
 import { lichessScreen } from './lichess.ts';
 import { settingsScreen } from './settings.ts';
 
@@ -138,7 +136,6 @@ export function homeScreen(): Screen {
           mode('phone', 'Same phone', 'Two players, one screen', newGameScreen, 'tile'),
           mode('globe', 'Play a friend', 'Send a code, play online', friendScreen, 'tile featured'),
         ),
-        mode('bot', 'Play bot', 'Levi — or Evil Levi in laser mode', botScreen),
         mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),
         mode('swords', 'Lichess', 'Play with your lichess.org account', lichessScreen),
@@ -160,7 +157,6 @@ export function homeScreen(): Screen {
   function showResume(): void {
     const friend = savedFriendGame();
     const saved = savedSameGame();
-    const bot = savedBotGame();
     fill(
       resume,
       pendingInvites().map((invite) => {
@@ -202,13 +198,6 @@ export function homeScreen(): Screen {
             saved.white + ' v ' + saved.black,
             moveNumber(saved.game.moves),
             button('Resume', () => push(gameScreen(new SamePhoneController(saved, saved.game))), 'primary'),
-          )
-        : null,
-      bot
-        ? card(
-            botPersona(bot.bot).name + ' v ' + bot.name,
-            moveNumber(bot.game.moves),
-            button('Resume', () => push(gameScreen(new BotController(bot, bot.game))), 'primary'),
           )
         : null,
     );

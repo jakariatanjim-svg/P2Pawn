@@ -73,7 +73,6 @@ await Promise.all([
   }),
   buildCss(),
   cp(path.join(source, 'static/pieces'), path.join(out, 'pieces'), { recursive: true }),
-  cp(path.join(source, 'static/bots'), path.join(out, 'bots'), { recursive: true }),
   cp(path.join(source, 'static/fonts'), path.join(out, 'fonts'), { recursive: true }),
 ]);
 // Stamp the bundle with its own hash, so a new build is always a new URL and

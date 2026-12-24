@@ -145,11 +145,6 @@ export function gameScreen(ctl: Controller): Screen {
   function renderPlayer(bar: PlayerBar, color: Color, taken: ReturnType<typeof captured>): void {
     const player = ctl.player(color);
     bar.avatar.className = 'avatar ' + color; // the circle shows which side they play
-    const avatar = player.avatar || '';
-    if (bar.avatar.dataset.src !== avatar) {
-      bar.avatar.dataset.src = avatar;
-      fill(bar.avatar, avatar ? h('img', { src: avatar, alt: '' }) : icon('user', 20));
-    }
     setText(bar.name, player.rating ? player.name + ' (' + player.rating + ')' : player.name);
     const lead = color === 'w' ? taken.lead : -taken.lead;
     const list = taken[color].slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
