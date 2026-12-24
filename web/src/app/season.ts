@@ -4,7 +4,6 @@ import { settings } from './store.ts';
 import { FESTIVALS, festivalOn, type Festival, type FestivalId } from './festivals.ts';
 import { horizonSvg, skyAt, type SkyTime } from '../ui/scene.ts';
 import { showWeather } from '../ui/weather.ts';
-import { textureRules } from './texture.ts';
 
 export type SeasonId = 'summer' | 'monsoon' | 'autumn' | 'late-autumn' | 'winter' | 'spring';
 
@@ -134,7 +133,7 @@ function themeCss(season: Season): string {
     '.sq.dark,.picker-row button:active,.set-preview .dark{background:' + p.dark + '}',
     '.sq.light .coord{color:' + p.coord + '}',
     '.sq.dark .coord{color:' + p.light + '}',
-  ].concat(settings.effects ? textureRules(season.id) : []).join('');
+  ].join('');
 }
 
 let style: HTMLStyleElement | null = null;
