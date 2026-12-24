@@ -46,6 +46,8 @@ export class PeerController extends Emitter implements Controller {
   onStart: () => void = () => {};
   /** A chat message from the other phone. */
   onChat: (text: string) => void = () => {};
+  /** Voice signalling from the other phone. */
+  onVoiceSignal: (data: any) => void = () => {};
   linkState: LinkState = { up: false, text: 'Connecting…' };
   private link: Link;
   private hosting: boolean;
@@ -194,6 +196,19 @@ export class PeerController extends Emitter implements Controller {
     this.post({ t: 'chat', text: clean });
   }
 
+  sendVoiceSignal(data: unknown): void {
+    if (!this.started || this.closed) return;
+    this.post({ t: 'voice', d: data });
+  }
+
+  peerReady(): boolean {
+    return this.started && !this.closed;
+  }
+
+  isHost(): boolean {
+    return this.hosting;
+  }
+
   canUndo(): boolean {
     return false;
   }
@@ -292,7 +307,9 @@ export class PeerController extends Emitter implements Controller {
     this.silent = false;
     this.peerLeft = false;
 
-    if (message.t === 'chat') {
+    if (message.t === 'voice') {
+      this.onVoiceSignal(message.d);
+    } else if (message.t === 'chat') {
       const text = String(message.text || '').trim().slice(0, 500);
       if (text) this.onChat(text);
     } else if (message.t === 'ping') this.onPing(message);

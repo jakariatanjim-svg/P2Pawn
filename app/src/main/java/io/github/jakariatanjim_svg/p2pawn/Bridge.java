@@ -1,5 +1,6 @@
 package io.github.jakariatanjim_svg.p2pawn;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -143,6 +144,20 @@ final class Bridge {
     @JavascriptInterface
     public void localStop() {
         activity.runOnUiThread(local::stop);
+    }
+
+    @JavascriptInterface
+    public void requestMicrophone() {
+        activity.runOnUiThread(() -> activity.withPermission(Manifest.permission.RECORD_AUDIO,
+                () -> emitMic(true), () -> emitMic(false)));
+    }
+
+    private void emitMic(boolean granted) {
+        try {
+            emit("mic", new JSONObject().put("granted", granted));
+        } catch (JSONException impossible) {
+            throw new AssertionError(impossible);
+        }
     }
 
     @JavascriptInterface

@@ -21,6 +21,7 @@ interface NativeBridge {
   localSend(line: string): void;
   localStop(): void;
   installUpdate(url: string): void;
+  requestMicrophone(): void;
   setSeasonIcon(season: string): void;
 }
 
@@ -172,6 +173,23 @@ export function openUrl(url: string): void {
 
 export function takeLaunchUrl(): string {
   return native ? native.takeLaunchUrl() : '';
+}
+
+let micAnswer: ((granted: boolean) => void) | null = null;
+
+onNative('mic', (event) => {
+  const answer = micAnswer;
+  micAnswer = null;
+  if (answer) answer(!!event.granted);
+});
+
+/** Asks for the microphone. In a browser, getUserMedia asks itself. */
+export function requestMicPermission(): Promise<boolean> {
+  if (!native) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    micAnswer = resolve;
+    native.requestMicrophone();
+  });
 }
 
 /** The launcher icon of a season. Only the app can change it. */

@@ -10,6 +10,8 @@
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Voice chat during a friend game. Asked for only when voice starts. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Installing the app's own updates. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -18,6 +20,9 @@
         android:required="false" />
     <uses-feature
         android:name="android.hardware.wifi"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
         android:required="false" />
 
     <!-- No backups: they would copy the Lichess sign-in off the phone. -->
