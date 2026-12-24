@@ -1,6 +1,6 @@
 // Play a friend over the internet: one creates a code, the other types it in.
 import { fill, h, setText } from '../ui/dom.ts';
-import { button, chips, field, header, textInput, toast } from '../ui/widgets.ts';
+import { button, chips, field, header, textInput, toast, waitingMark } from '../ui/widgets.ts';
 import { pop, replace, type Screen } from '../app/router.ts';
 import { copyText, shareText } from '../app/platform.ts';
 import { newRoomCode, normalizeCode, RelayLink } from '../net/relay.ts';
@@ -81,6 +81,7 @@ function waitingGame(controller: PeerController, heading: string): Screen {
         'main',
         { class: 'page' },
         h('h2', { class: 'center' }, heading),
+        waitingMark(),
         line,
         h('div', { class: 'submit' }, button('Cancel', cancel, 'ghost')),
       ),
@@ -138,7 +139,7 @@ export function friendScreen(pending?: FriendSession): Screen {
   function waiting(current: PeerController, heading: string, ...content: HTMLElement[]): void {
     const line = h('p', { class: 'muted center', 'aria-live': 'polite' }, current.linkState.text);
     current.subscribe(() => setText(line, current.linkState.up ? 'Connected. Waiting for your friend' : current.linkState.text));
-    fill(body, h('h2', { class: 'center' }, heading), content, line, h('div', { class: 'submit' }, button('Cancel', cancel, 'ghost')));
+    fill(body, h('h2', { class: 'center' }, heading), content, waitingMark(), line, h('div', { class: 'submit' }, button('Cancel', cancel, 'ghost')));
   }
 
   function showCode(current: PeerController, code: string): void {

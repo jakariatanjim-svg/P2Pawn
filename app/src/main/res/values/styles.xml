@@ -10,7 +10,22 @@
     <color name="icon_winter">#7a96ab</color>
     <color name="icon_spring">#86a461</color>
 
+    <!-- Splash backgrounds: the middle colour of each season's icon. -->
+    <color name="splash_spring">#6d4a5e</color>
+    <color name="splash_summer">#c96a3f</color>
+    <color name="splash_monsoon">#155e63</color>
+    <color name="splash_autumn">#5b84b8</color>
+    <color name="splash_late_autumn">#9a742f</color>
+    <color name="splash_winter">#54748c</color>
+
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:navigationBarColor">@color/background</item>
+    </style>
+
+    <!-- The plain theme the splash hands over to, on Android 12 and newer. -->
+    <style name="AppTheme.Plain" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:statusBarColor">@color/background</item>
         <item name="android:navigationBarColor">@color/background</item>

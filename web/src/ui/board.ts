@@ -141,6 +141,23 @@ export class BoardView {
     this.el.style.fontSize = Math.max(9, Math.floor(this.size / 36)) + 'px';
   }
 
+  /** When a game starts, the pieces settle in one by one, nearest row first. */
+  enter(): void {
+    if (!motionOn()) return;
+    this.el.classList.add('enter');
+    for (let i = 0; i < 64; i++) {
+      const cell = this.cells[i];
+      if (cell.img.style.display === 'none') continue;
+      const row = Math.floor(i / 8);
+      const col = i % 8;
+      cell.img.style.animationDelay = Math.min(320, (7 - row) * 24 + col * 10) + 'ms';
+    }
+    window.setTimeout(() => {
+      this.el.classList.remove('enter');
+      for (let i = 0; i < 64; i++) this.cells[i].img.style.animationDelay = '';
+    }, 950);
+  }
+
   render(state: BoardState): void {
     const previous = this.state;
     this.state = state;
