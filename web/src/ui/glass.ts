@@ -95,7 +95,7 @@ interface Shard {
   steam?: boolean; // vapour off the smelter, not a piece of ice
 }
 
-type ToolId = 'axe' | 'hammer' | 'torch';
+type ToolId = 'hammer' | 'torch';
 
 interface Strike {
   x: number;
@@ -307,15 +307,14 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   if (!hintText[season]) hint.className = 'hint gone';
   host.insertBefore(canvas, before);
   host.appendChild(hint);
-  let tool: ToolId = 'axe';
+  let tool: ToolId = 'torch';
   let toolsEl: HTMLElement | null = null;
   if (season === 'winter') {
     const box = h('div', { class: 'glass-tools' });
     toolsEl = box;
     const tools: Array<[ToolId, string, string]> = [
-      ['axe', 'Axe', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3.5c3 .8 5.2 3 6 6l-4.8 1.6-1.6-4.7z" fill="currentColor" stroke="none"/><path d="M13.8 6.8L5 20"/><path d="M8.5 12.5l2.2 2.2"/></svg>'],
-      ['hammer', 'Hammer', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h9v5H9z" fill="currentColor" stroke="none"/><path d="M13.5 7.5L6 20"/><path d="M6 20l-2 1.5"/></svg>'],
       ['torch', 'Smelter', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5c.8 3-2.2 4.6-2.2 7.3a4.4 4.4 0 0 0 8.8 0c0-1.8-.7-3-1.4-4.4-.4 1.2-1.1 2-2.2 2.4.4-2.2-.7-4.6-3-5.3z" fill="currentColor" stroke="none"/></svg>'],
+      ['hammer', 'Mjolnir', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h9v5H9z" fill="currentColor" stroke="none"/><path d="M13.5 7.5L6 20"/><path d="M6 20l-2 1.5"/></svg>'],
     ];
     tools.forEach(([id, label, svg]) => {
       const btn = h('button', { class: 'glass-tool' + (id === tool ? ' on' : ''), 'aria-label': label, title: label }) as HTMLButtonElement;
@@ -361,13 +360,14 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   const freeze = new Float32Array(COLS * ROWS).fill(1);
   let charging: { x: number; y: number; at: number; fired: boolean } | null = null;
   const chargeTime = () => (tool === 'hammer' ? 1200 : 900);
-  const swingSpan = (s: Strike) => (s.tool === 'hammer' ? 820 : 640) - 180 * s.power;
-  const radiusFor = (t: ToolId, p: number) => (34 + 26 * p) * (t === 'hammer' ? 1.45 : 1);
+  const swingSpan = (s: Strike) => 820 - 180 * s.power;
+  const radiusFor = (t: ToolId, p: number) => (34 + 26 * p) * (t === 'hammer' ? 1.9 : 1);
   let brokenAt = 0;
   let reicing = false;
   let reiceT = 0;
   const MELT_AT = Math.max(10, Math.floor(COLS * ROWS * 0.35));
   const rings: Array<{ x: number; y: number; at: number; power: number }> = [];
+  const bolts: Array<{ x: number; y: number; at: number }> = [];
   let shakeAt = 0;
   let shakePow = 0;
 
@@ -437,7 +437,8 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       shards.forEach(paintShard);
       rings.forEach(paintRing);
       paintFrame();
-      strikes.forEach(paintAxe);
+      bolts.forEach(paintBolt);
+      strikes.forEach(paintSwing);
       paintCharge();
     } else if (misted) {
       c.drawImage(mist.canvas, 0, 0);
@@ -733,6 +734,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         if (counted <= MELT_AT) meltStep(dt);
       }
       for (let i = rings.length - 1; i >= 0; i--) if (now - rings[i].at > 340) rings.splice(i, 1);
+      for (let i = bolts.length - 1; i >= 0; i--) if (now - bolts[i].at > 300) bolts.splice(i, 1);
       for (let i = shards.length - 1; i >= 0; i--) {
         const s = shards[i];
         if (s.delay > 0) {
@@ -754,6 +756,8 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         if (t >= 0.5 && !s.hit) {
           s.hit = true;
           breakIce(s.x, s.y, radiusFor(s.tool, s.power), s.power);
+          bolts.push({ x: s.x, y: s.y, at: now });
+          if (bolts.length > 3) bolts.shift();
         }
         if (t > 1) strikes.splice(i, 1);
       }
@@ -1223,6 +1227,45 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.restore();
   }
 
+  /** Mjolnir does not land quietly: a bolt runs out of the dark above the
+   *  pane into the blow, branches flickering, with a white flash as it goes. */
+  function paintBolt(bolt: { x: number; y: number; at: number }): void {
+    const t = (Date.now() - bolt.at) / 300;
+    if (t < 0 || t > 1) return;
+    const fade = 1 - t;
+    c.save();
+    c.fillStyle = 'rgba(215,238,255,' + (0.32 * fade).toFixed(3) + ')';
+    c.fillRect(0, 0, width, height);
+    const trace = (x0: number, y0: number, x1: number, y1: number): Array<[number, number]> => {
+      const pts: Array<[number, number]> = [[x0, y0]];
+      const steps = 6;
+      for (let i = 1; i <= steps; i++) {
+        const u = i / steps;
+        const jx = i === steps ? 0 : random(-14, 14) * (1 - u * 0.6);
+        pts.push([x0 + (x1 - x0) * u + jx, y0 + (y1 - y0) * u]);
+      }
+      return pts;
+    };
+    const strokePts = (pts: Array<[number, number]>, wdt: number, style: string) => {
+      c.strokeStyle = style;
+      c.lineWidth = wdt;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.beginPath();
+      pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
+      c.stroke();
+    };
+    const path = trace(bolt.x + random(-30, 30), -8, bolt.x, bolt.y);
+    strokePts(path, 7, 'rgba(140,200,255,' + (0.35 * fade).toFixed(3) + ')');
+    strokePts(path, 2.6, 'rgba(255,255,255,' + (0.95 * fade).toFixed(3) + ')');
+    if (Math.random() < 0.8) {
+      const bx = bolt.x + random(-10, 10);
+      const by = bolt.y * random(0.3, 0.5);
+      strokePts(trace(bx, by, bx + random(-46, 46), by + random(18, 44)), 1.4, 'rgba(200,232,255,' + (0.7 * fade).toFixed(3) + ')');
+    }
+    c.restore();
+  }
+
   /** One axe blow, as hard as the charge behind it: cracks web out, pieces
    *  break away nearby, ice dust bursts, and anything the frame no longer
    *  holds lets go. */
@@ -1398,87 +1441,13 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.restore();
   }
 
-  function drawAxeShape(gx: number, gy: number, base: number, off: number, alpha: number): void {
-    c.save();
-    c.globalAlpha = alpha;
-    c.translate(gx, gy);
-    c.rotate(base + off);
-    // Haft: a tapered wooden shaft with grain and a leather wrap at the grip.
-    const wg = c.createLinearGradient(0, -6, 0, 6);
-    wg.addColorStop(0, '#b07c3c');
-    wg.addColorStop(0.5, '#96622f');
-    wg.addColorStop(1, '#74491d');
-    c.fillStyle = wg;
-    c.beginPath();
-    c.moveTo(-9, -5.5);
-    c.lineTo(54, -4);
-    c.lineTo(54, 4);
-    c.lineTo(-9, 5.5);
-    c.quadraticCurveTo(-12, 0, -9, -5.5);
-    c.closePath();
-    c.fill();
-    c.strokeStyle = 'rgba(56,32,8,0.45)';
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(-6, -1.8);
-    c.quadraticCurveTo(20, -0.6, 50, -1.4);
-    c.moveTo(-6, 1.8);
-    c.quadraticCurveTo(22, 2.6, 50, 1.2);
-    c.stroke();
-    c.fillStyle = '#5d3a1a';
-    c.beginPath();
-    c.arc(-9, 0, 5.5, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#4a2d12';
-    [38, 44, 50].forEach((wx) => c.fillRect(wx, -4.6, 3, 9.2));
-    // Head: poll at the back, blade fanning out to a curved cutting edge.
-    const hg = c.createLinearGradient(42, 0, 86, 0);
-    hg.addColorStop(0, '#8ea9bf');
-    hg.addColorStop(0.45, '#c3d6e4');
-    hg.addColorStop(0.8, '#e6f2fa');
-    hg.addColorStop(1, '#f7fcff');
-    c.fillStyle = hg;
-    c.beginPath();
-    c.moveTo(44, -13);
-    c.lineTo(60, -15);
-    c.quadraticCurveTo(80, -12, 85, 0);
-    c.quadraticCurveTo(81, 10, 66, 15);
-    c.lineTo(50, 11);
-    c.lineTo(42, 2);
-    c.quadraticCurveTo(40, -6, 44, -13);
-    c.closePath();
-    c.fill();
-    c.strokeStyle = 'rgba(35,55,75,0.65)';
-    c.lineWidth = 1.2;
-    c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.9)';
-    c.lineWidth = 2.4;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.moveTo(68, -9);
-    c.quadraticCurveTo(80, -6, 82.5, 0);
-    c.quadraticCurveTo(79, 7, 69, 11);
-    c.stroke();
-    c.fillStyle = 'rgba(40,60,85,0.18)';
-    c.beginPath();
-    c.moveTo(50, -9);
-    c.lineTo(60, -6);
-    c.lineTo(60, 7);
-    c.lineTo(50, 9);
-    c.closePath();
-    c.fill();
-    c.fillStyle = '#46301c';
-    c.fillRect(49, -5, 10, 10);
-    c.restore();
-  }
-
-  /** The axe that falls on a strike: drawn back, swung down onto the blow,
+  /** Mjolnir falling: drawn back, swung down onto the blow with its bolt,
    *  then rebounded and faded. Halfway through its swing the ice answers. */
-  function paintAxe(s: Strike): void {
+  function paintSwing(s: Strike): void {
     const t = (Date.now() - s.at) / swingSpan(s);
     if (t < 0 || t > 1) return;
-    const gx = s.x + (s.tool === 'hammer' ? 52 : 58);
-    const gy = s.y - (s.tool === 'hammer' ? 54 : 60);
+    const gx = s.x + 52;
+    const gy = s.y - 54;
     const base = Math.atan2(s.y - gy, s.x - gx);
     const lift = 1.4 + s.power * 0.7;
     let off = -0.42;
@@ -1499,8 +1468,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       c.stroke();
       c.restore();
     }
-    if (s.tool === 'hammer') drawHammerShape(gx, gy, base, off, t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22));
-    else drawAxeShape(gx, gy, base, off, t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22));
+    drawHammerShape(gx, gy, base, off, t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22));
   }
 
   /** A sledgehammer: long haft, a great square head with a bright face. */
@@ -1613,13 +1581,12 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       c.restore();
       return;
     }
-    const gx = charging.x + (tool === 'hammer' ? 52 : 58);
-    const gy = charging.y - (tool === 'hammer' ? 54 : 60);
+    const gx = charging.x + 52;
+    const gy = charging.y - 54;
     const base = Math.atan2(charging.y - gy, charging.x - gx);
     const tremble = held >= 1 ? Math.sin(Date.now() / 26) * 0.03 : Math.sin(Date.now() / 55) * 0.015 * held;
-    const off = -1.4 - held * (tool === 'hammer' ? 0.95 : 0.75) + tremble;
-    if (tool === 'hammer') drawHammerShape(gx, gy, base, off, 1);
-    else drawAxeShape(gx, gy, base, off, 1);
+    const off = -1.4 - held * 0.95 + tremble;
+    drawHammerShape(gx, gy, base, off, 1);
     c.save();
     c.strokeStyle = 'rgba(255,255,255,0.30)';
     c.lineWidth = 2.5;
