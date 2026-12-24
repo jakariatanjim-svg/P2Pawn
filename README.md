@@ -22,6 +22,7 @@ Made to run on older Android phones too.
 | 📶 | **Nearby** over Wi-Fi, a hotspot or Bluetooth, with no internet at all. |
 | 📱 | **Same phone**: two players share one screen, face to face. |
 | ⚔️ | **Lichess**: play with your free [lichess.org](https://lichess.org) account. |
+| 🤖 | **Computer**: play Stockfish 19 from extra-easy Newbie to full-strength Maximum, or set your own Elo. |
 
 Only Lichess needs an account.
 
@@ -95,4 +96,4 @@ The Lichess website needs a fairly new browser. In P2Pawn, choose **Use token** 
 ## Credits
 
 Pieces: Tatiana by sadsnake1 and Caliente by avi (CC BY-NC-SA 4.0), Modern adapted from RhosGFX (CC0) and Classic by Alexis Luengas (Apache 2.0), with details in the [pieces notice](web/static/pieces/NOTICE.txt).
-Icons: Lucide (ISC). Font: Instrument Serif (OFL). Rules: chess.js (BSD).
+Icons: Lucide (ISC). Font: Instrument Serif (OFL). Rules: chess.js (BSD). Computer opponent: Stockfish 19 via Stockfish.js (GPL-3.0), with its license and source links in the [engine notice](web/static/engine/NOTICE.txt).

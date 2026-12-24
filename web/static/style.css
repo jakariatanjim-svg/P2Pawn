@@ -957,6 +957,13 @@ summary {
   flex-wrap: nowrap;
 }
 
+.computer-detail {
+  margin: 10px 4px 4px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
 .card.waiting {
   border-style: solid;
 }

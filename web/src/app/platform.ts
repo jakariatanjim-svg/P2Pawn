@@ -21,6 +21,7 @@ interface NativeBridge {
   localSend(line: string): void;
   localStop(): void;
   installUpdate(url: string): void;
+  engineUrl(): string;
   requestMicrophone(): void;
   setSeasonIcon(season: string): void;
 }
@@ -200,6 +201,22 @@ export function setSeasonIcon(season: string): void {
 export function installUpdate(url: string): void {
   if (native) native.installUpdate(url);
   else window.open(url, '_blank');
+}
+
+/**
+ * Where the Stockfish worker files live. In a browser they sit beside the
+ * page; in the Android app the app itself serves them from loopback,
+ * because a worker cannot load from the file origin the page uses.
+ */
+export function engineBaseUrl(): string {
+  if (native && typeof native.engineUrl === 'function') {
+    try {
+      return native.engineUrl() || '';
+    } catch (error) {
+      return '';
+    }
+  }
+  return '';
 }
 
 export const localLink = {
