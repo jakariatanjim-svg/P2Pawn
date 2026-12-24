@@ -83,6 +83,14 @@ interface Shard {
   rot: number;
   vr: number;
   age: number;
+  life: number;
+}
+
+interface Strike {
+  x: number;
+  y: number;
+  at: number;
+  hit: boolean; // whether the axe has landed yet
 }
 
 function layer(width: number, height: number): CanvasRenderingContext2D {
@@ -169,6 +177,65 @@ function frostSheet(c: CanvasRenderingContext2D, width: number, height: number):
     c.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
     c.stroke();
   }
+  // Deep water under the surface: soft darker blooms the light falls into.
+  for (let i = 0; i < 12; i++) {
+    const bx = random(0, width);
+    const by = random(0, height);
+    const br = random(40, 110);
+    const bg = c.createRadialGradient(bx, by, 0, bx, by, br);
+    bg.addColorStop(0, 'rgba(64,140,200,0.13)');
+    bg.addColorStop(1, 'rgba(64,140,200,0)');
+    c.fillStyle = bg;
+    c.fillRect(bx - br, by - br, br * 2, br * 2);
+  }
+  // Frozen drip trails running down.
+  c.strokeStyle = 'rgba(255,255,255,0.16)';
+  c.lineWidth = 2;
+  for (let i = 0; i < 9; i++) {
+    const dx0 = random(0, width);
+    const dy0 = random(0, height * 0.5);
+    c.beginPath();
+    c.moveTo(dx0, dy0);
+    c.lineTo(dx0 + random(-3, 3), dy0 + random(30, 90));
+    c.stroke();
+  }
+  // Hairline cracks already in the sheet, waiting for a blow.
+  c.strokeStyle = 'rgba(255,255,255,0.20)';
+  c.lineWidth = 0.8;
+  for (let i = 0; i < 7; i++) {
+    let px = random(0, width);
+    let py = random(0, height);
+    let a = random(0, Math.PI * 2);
+    c.beginPath();
+    c.moveTo(px, py);
+    for (let k = 0; k < 5; k++) {
+      a += random(-0.4, 0.4);
+      px += Math.cos(a) * random(8, 20);
+      py += Math.sin(a) * random(8, 20);
+      c.lineTo(px, py);
+    }
+    c.stroke();
+  }
+  // Glints where the light catches the surface.
+  c.strokeStyle = 'rgba(255,255,255,0.65)';
+  c.lineWidth = 1;
+  for (let i = 0; i < 16; i++) {
+    const gx2 = random(0, width);
+    const gy2 = random(0, height);
+    const gr = random(1.6, 3.6);
+    c.beginPath();
+    c.moveTo(gx2 - gr, gy2);
+    c.lineTo(gx2 + gr, gy2);
+    c.moveTo(gx2, gy2 - gr);
+    c.lineTo(gx2, gy2 + gr);
+    c.stroke();
+  }
+  // A cold vignette darkening toward the frame.
+  const vg = c.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.75);
+  vg.addColorStop(0, 'rgba(25,80,135,0)');
+  vg.addColorStop(1, 'rgba(25,80,135,0.20)');
+  c.fillStyle = vg;
+  c.fillRect(0, 0, width, height);
 }
 
 /** Today's date as a key, so a visitor comes once a day. */
@@ -238,7 +305,9 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     mist.fillRect(0, 0, width, height);
   }
   const wiped = layer(width, height); // where the finger has been
+  const crackInk = layer(width, height); // cracks, masked onto the ice that remains
   const shards: Shard[] = [];
+  const strikes: Strike[] = [];
 
   const drops: Drop[] = [];
   const newDrop = (): Drop => ({ x: random(0, width), y: random(0, height), r: random(1.5, 4.2), speed: 0 });
@@ -296,6 +365,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     if (season === 'winter') {
       c.drawImage(ice.canvas, 0, 0);
       shards.forEach(paintShard);
+      strikes.forEach(paintAxe);
     } else if (misted) {
       c.drawImage(mist.canvas, 0, 0);
       c.globalCompositeOperation = 'destination-out';
@@ -564,7 +634,16 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         s.y += s.vy * dt;
         s.rot += s.vr * dt;
         s.age += dt;
-        if (s.age > 1.8 || s.y > height + 50) shards.splice(i, 1);
+        if (s.age > s.life || s.y > height + 50) shards.splice(i, 1);
+      }
+      for (let i = strikes.length - 1; i >= 0; i--) {
+        const s = strikes[i];
+        const t = (now - s.at) / 640;
+        if (t >= 0.5 && !s.hit) {
+          s.hit = true;
+          breakIce(s.x, s.y, random(27, 36), true);
+        }
+        if (t > 1) strikes.splice(i, 1);
       }
     } else if (misted && idle < 500) {
       idle++;
@@ -712,27 +791,47 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.closePath();
   }
 
-  /** One blow on the ice: cracks web out across the sheet, a piece breaks
-   *  away and tumbles down past the window. */
-  function breakIce(x: number, y: number, r: number): void {
+  /** A blow on the ice (blaze) or a scrape along it. A blow webs cracks out
+   *  across the sheet, shakes pieces loose nearby and bursts ice dust; a
+   *  scrape only chips the surface where the finger passes. Either way the
+   *  pieces break away and tumble down past the window. */
+  function breakIce(x: number, y: number, r: number, blaze: boolean): void {
     if (x < -r || x > width + r || y < -r || y > height + r) return;
-    const lines = crackLines(x, y, r);
-    ice.lineCap = 'round';
-    ice.lineJoin = 'round';
-    const strokeCracks = (style: string, wdt: number) => {
-      ice.strokeStyle = style;
-      ice.lineWidth = wdt;
-      lines.forEach((line) => {
-        ice.beginPath();
-        line.forEach((p, i) => (i ? ice.lineTo(p[0], p[1]) : ice.moveTo(p[0], p[1])));
-        ice.stroke();
-      });
-    };
-    strokeCracks('rgba(10,45,75,0.35)', 2.4);
-    strokeCracks('rgba(255,255,255,0.85)', 1.3);
-    // The piece gives way: cut it out of the sheet, keep it as a falling shard.
+    if (blaze) {
+      // Cracks are masked to the ice that is actually there, so they never
+      // float in the air over a hole broken open earlier.
+      const lines = crackLines(x, y, r);
+      crackInk.clearRect(0, 0, width, height);
+      crackInk.lineCap = 'round';
+      crackInk.lineJoin = 'round';
+      const strokeCracks = (style: string, wdt: number) => {
+        crackInk.strokeStyle = style;
+        crackInk.lineWidth = wdt;
+        lines.forEach((line) => {
+          crackInk.beginPath();
+          line.forEach((p, i) => (i ? crackInk.lineTo(p[0], p[1]) : crackInk.moveTo(p[0], p[1])));
+          crackInk.stroke();
+        });
+      };
+      strokeCracks('rgba(10,45,75,0.35)', 2.4);
+      strokeCracks('rgba(255,255,255,0.85)', 1.3);
+      crackInk.globalCompositeOperation = 'destination-in';
+      crackInk.drawImage(ice.canvas, 0, 0);
+      crackInk.globalCompositeOperation = 'source-over';
+      ice.drawImage(crackInk.canvas, 0, 0);
+    }
     const pieces = [blobPoints(x, y, r)];
-    for (let i = 0; i < 3; i++) pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.3, 0.5)));
+    if (blaze) {
+      for (let i = 0; i < 3; i++) pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.3, 0.5)));
+      // The neighbours feel the blow too: smaller pieces give way nearby.
+      for (let i = 0; i < 2; i++) {
+        const a = random(0, Math.PI * 2);
+        const d = r * random(1.3, 1.8);
+        pieces.push(blobPoints(x + Math.cos(a) * d, y + Math.sin(a) * d, r * random(0.35, 0.5)));
+      }
+    } else {
+      pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.25, 0.4)));
+    }
     ice.globalCompositeOperation = 'destination-out';
     pieces.forEach((pts) => {
       tracePath(ice, pts);
@@ -752,21 +851,115 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         rot: random(0, Math.PI * 2),
         vr: random(-2.6, 2.6),
         age: 0,
+        life: 1.8,
       });
     });
-    if (shards.length > 90) shards.splice(0, shards.length - 90);
+    // Ice dust bursting out of the blow.
+    const dust = blaze ? 10 : 2;
+    for (let i = 0; i < dust; i++) {
+      const pts = blobPoints(x + random(-6, 6), y + random(-6, 6), random(1.6, 3.6));
+      const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+      const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      shards.push({
+        pts: pts.map((p): [number, number] => [p[0] - cx, p[1] - cy]),
+        x: cx,
+        y: cy,
+        vx: random(-120, 120),
+        vy: random(-110, 0),
+        rot: random(0, Math.PI * 2),
+        vr: random(-8, 8),
+        age: 0,
+        life: random(0.6, 1.1),
+      });
+    }
+    if (shards.length > 120) shards.splice(0, shards.length - 120);
     idle = 0;
     hint.className = 'hint gone';
     paint();
+  }
+
+  /** The axe that falls on a tap: drawn back, swung down onto the blow, then
+   *  rebounded and faded. Halfway through its swing the ice answers. */
+  function paintAxe(s: Strike): void {
+    const t = (Date.now() - s.at) / 640;
+    if (t < 0 || t > 1) return;
+    const gx = s.x + 58;
+    const gy = s.y - 60;
+    const base = Math.atan2(s.y - gy, s.x - gx);
+    let off = -0.42;
+    if (t < 0.32) off = -1.5 - Math.sin((t / 0.32) * Math.PI) * 0.12;
+    else if (t < 0.5) {
+      const u = (t - 0.32) / 0.18;
+      off = -1.5 + 1.5 * u * u;
+    } else if (t < 0.78) {
+      const u = (t - 0.5) / 0.28;
+      off = -0.42 * (1 - (1 - u) * (1 - u));
+    }
+    c.save();
+    c.globalAlpha = t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22);
+    if (t > 0.32 && t <= 0.52) {
+      c.strokeStyle = 'rgba(255,255,255,0.20)';
+      c.lineWidth = 12;
+      c.beginPath();
+      c.arc(gx, gy, 74, base + off - 0.55, base + off);
+      c.stroke();
+    }
+    c.translate(gx, gy);
+    c.rotate(base + off);
+    c.fillStyle = '#96622f';
+    c.fillRect(-6, -4.5, 68, 9);
+    c.fillStyle = 'rgba(0,0,0,0.20)';
+    c.fillRect(-6, 2, 68, 2.5);
+    c.fillStyle = '#6e4520';
+    c.beginPath();
+    c.arc(-6, 0, 5.5, 0, Math.PI * 2);
+    c.fill();
+    const hg = c.createLinearGradient(48, -18, 82, 14);
+    hg.addColorStop(0, '#e8f2f9');
+    hg.addColorStop(0.55, '#a9c0d4');
+    hg.addColorStop(1, '#7e99ae');
+    c.fillStyle = hg;
+    c.beginPath();
+    c.moveTo(48, -17);
+    c.lineTo(76, -11);
+    c.lineTo(82, 1);
+    c.lineTo(75, 15);
+    c.lineTo(50, 10);
+    c.lineTo(46, -4);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(70,95,120,0.8)';
+    c.lineWidth = 1.2;
+    c.stroke();
+    c.strokeStyle = '#f4fbff';
+    c.lineWidth = 2.6;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(82, 1);
+    c.lineTo(75, 15);
+    c.stroke();
+    c.fillStyle = 'rgba(40,60,80,0.55)';
+    c.fillRect(52, -6, 11, 12);
+    c.restore();
   }
 
   function paintShard(s: Shard): void {
     c.save();
     c.translate(s.x, s.y);
     c.rotate(s.rot);
-    c.globalAlpha = Math.max(0, Math.min(0.95, 1 - Math.max(0, s.age - 1.1) / 0.7));
+    c.globalAlpha = Math.max(0, Math.min(0.95, 1 - Math.max(0, s.age - (s.life - 0.6)) / 0.6));
+    let top = Infinity;
+    let bot = -Infinity;
+    s.pts.forEach((p) => {
+      top = Math.min(top, p[1]);
+      bot = Math.max(bot, p[1]);
+    });
+    const sg = c.createLinearGradient(0, top, 0, bot);
+    sg.addColorStop(0, 'rgba(230,248,255,0.92)');
+    sg.addColorStop(0.5, 'rgba(178,230,252,0.85)');
+    sg.addColorStop(1, 'rgba(120,195,235,0.88)');
     tracePath(c, s.pts);
-    c.fillStyle = 'rgba(178,230,252,0.85)';
+    c.fillStyle = sg;
     c.fill();
     c.strokeStyle = 'rgba(255,255,255,0.9)';
     c.lineWidth = 1.1;
@@ -846,12 +1039,14 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     if (season === 'winter') {
       // A press lands a blow; dragging scrapes a path through the sheet.
       if (first || !iceFrom) {
-        breakIce(x, y, random(26, 35));
+        // The axe falls first; the sheet answers when it lands.
+        if (animate && strikes.length < 4) strikes.push({ x, y, at: Date.now(), hit: false });
+        else breakIce(x, y, random(26, 35), true);
       } else {
         const dist = Math.sqrt((x - iceFrom.x) * (x - iceFrom.x) + (y - iceFrom.y) * (y - iceFrom.y));
         const steps = Math.min(10, Math.max(1, Math.ceil(dist / 12)));
         for (let i = 1; i <= steps; i++) {
-          breakIce(iceFrom.x + ((x - iceFrom.x) * i) / steps, iceFrom.y + ((y - iceFrom.y) * i) / steps, random(10, 16));
+          breakIce(iceFrom.x + ((x - iceFrom.x) * i) / steps, iceFrom.y + ((y - iceFrom.y) * i) / steps, random(10, 16), false);
         }
       }
       iceFrom = { x, y };
