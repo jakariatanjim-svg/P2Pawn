@@ -5,7 +5,8 @@ import { pop, replace, type Screen } from '../app/router.ts';
 import { copyText, shareText } from '../app/platform.ts';
 import { newRoomCode, normalizeCode, RelayLink } from '../net/relay.ts';
 import { PeerController, type PeerOptions, type PeerSession } from '../play/peer.ts';
-import { readJson, removeKey, writeJson } from '../app/store.ts';
+import { readJson, removeKey, settings, writeJson } from '../app/store.ts';
+import { TIME_CONTROLS, type Color, type TimeControl } from '../chess/game.ts';
 import { gameScreen } from './game.ts';
 import { hostFields, nameField } from './peer-form.ts';
 
@@ -41,6 +42,67 @@ function open(code: string, options: Pick<PeerOptions, 'name' | 'host' | 'resume
   });
   link.start();
   return controller;
+}
+
+/** The host choices from the last "Play a friend" game, for a friend invite. */
+function lastHost(): { tc: TimeControl | null; color: Color } {
+  const last = readJson<{ tc: TimeControl | null; side: Color | 'r' }>('p2pawn.host-setup', {
+    tc: TIME_CONTROLS[3].value,
+    side: 'r',
+  });
+  return {
+    tc: last.tc,
+    color: last.side === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : last.side,
+  };
+}
+
+function waitingGame(controller: PeerController, heading: string): Screen {
+  let started = false;
+  const go = controller.onStart;
+  controller.onStart = () => {
+    started = true;
+    go();
+    replace(gameScreen(controller));
+  };
+  const line = h('p', { class: 'muted center', 'aria-live': 'polite' }, controller.linkState.text);
+  controller.subscribe(() =>
+    setText(line, controller.linkState.up ? 'Connected. Waiting for your friend' : controller.linkState.text),
+  );
+  function cancel(): void {
+    controller.close();
+    pop();
+  }
+  return {
+    el: h(
+      'div',
+      { class: 'screen' },
+      header('Play a friend', cancel),
+      h(
+        'main',
+        { class: 'page' },
+        h('h2', { class: 'center' }, heading),
+        line,
+        h('div', { class: 'submit' }, button('Cancel', cancel, 'ghost')),
+      ),
+    ),
+    onBack() {
+      cancel();
+      return true;
+    },
+    destroy() {
+      if (!started) controller.close();
+    },
+  };
+}
+
+/** Hosts a game with a code a friend was invited with. */
+export function hostFriendScreen(code: string): Screen {
+  return waitingGame(open(code, { name: settings.name || 'Player', host: lastHost() }), 'Waiting for your friend');
+}
+
+/** Joins a game from a friend's invite. */
+export function joinFriendScreen(code: string): Screen {
+  return waitingGame(open(code, { name: settings.name || 'Player' }), 'Looking for the game');
 }
 
 export function resumeFriendGame(saved: FriendSession): Screen {

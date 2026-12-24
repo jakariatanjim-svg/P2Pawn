@@ -14,7 +14,9 @@ import { effectsOn } from '../app/effects.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
 import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
-import { forgetFriendGame, friendScreen, resumeFriendGame, savedFriendGame } from './friend.ts';
+import { forgetFriendGame, friendScreen, joinFriendScreen, resumeFriendGame, savedFriendGame } from './friend.ts';
+import { friendsScreen } from './friends.ts';
+import { consumeInvite, friendList, pendingInvites, startFriends } from '../net/friends.ts';
 import { nearbyScreen } from './nearby.ts';
 import { lichessScreen } from './lichess.ts';
 import { settingsScreen } from './settings.ts';
@@ -124,6 +126,7 @@ export function homeScreen(): Screen {
           mode('phone', 'Same phone', 'Two players, one screen', newGameScreen, 'tile'),
           mode('globe', 'Play a friend', 'Send a code, play online', friendScreen, 'tile featured'),
         ),
+        mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),
         mode('swords', 'Lichess', 'Play with your lichess.org account', lichessScreen),
       ),
@@ -146,6 +149,29 @@ export function homeScreen(): Screen {
     const saved = savedSameGame();
     fill(
       resume,
+      pendingInvites().map((invite) => {
+        const from = friendList().find((item) => item.id === invite.friendId);
+        return card(
+          'Game invite from ' + (from ? from.name : 'a friend'),
+          'Code ' + invite.code,
+          button(
+            'Decline',
+            () => {
+              consumeInvite(invite.id);
+              showResume();
+            },
+            'ghost',
+          ),
+          button(
+            'Play',
+            () => {
+              consumeInvite(invite.id);
+              push(joinFriendScreen(invite.code));
+            },
+            'primary',
+          ),
+        );
+      }),
       friend
         ? card(
             friend.peer.started ? 'Game with ' + friend.peer.peerName : 'Your friend game',
@@ -179,6 +205,7 @@ export function homeScreen(): Screen {
         setTimeout(() => card.remove(), 2200);
       }
       unsubscribe = onSeasonChange(showSeason);
+      startFriends();
       showResume();
       findUpdate().then(
         (release) => {

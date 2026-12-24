@@ -43,10 +43,13 @@ export function normalizeCode(input: string): string | null {
   return grouped(code);
 }
 
+let listPromise: Promise<string[][]> | null = null;
+
 function relayList(): Promise<string[][]> {
+  if (listPromise) return listPromise;
   const call = http(LIST_URL);
   const timer = setTimeout(() => call.cancel(), 5000);
-  return call.done.then(
+  listPromise = call.done.then(
     (response) => {
       clearTimeout(timer);
       try {
@@ -63,6 +66,7 @@ function relayList(): Promise<string[][]> {
       return BUILT_IN;
     },
   );
+  return listPromise;
 }
 
 export class RelayLink implements Link {
@@ -75,19 +79,32 @@ export class RelayLink implements Link {
   private seen: string[] = [];
   private clients: Array<any> = [];
   private closed = false;
+  private readonly relays: string[][] | null;
 
-  constructor(code: string) {
-    const digest = nacl.hash(utf8Encode('p2pawn/v1/' + code));
-    this.key = digest.subarray(0, 32);
-    this.topic = 'p2pawn/v1/' + hex(digest.subarray(32, 48));
+  constructor(code: string, options?: { key: Uint8Array; topic: string; relays?: string[][] }) {
+    if (options) {
+      this.key = options.key;
+      this.topic = options.topic;
+      this.relays = options.relays || null;
+    } else {
+      const digest = nacl.hash(utf8Encode('p2pawn/v1/' + code));
+      this.key = digest.subarray(0, 32);
+      this.topic = 'p2pawn/v1/' + hex(digest.subarray(32, 48));
+      this.relays = null;
+    }
   }
 
   start(): void {
     this.report();
-    relayList().then((list) => list.forEach((urls, index) => this.connect(index, urls, 0)));
+    const list = this.relays ? Promise.resolve(this.relays) : relayList();
+    list.then((urls) => urls.forEach((item, index) => this.connect(index, item, 0)));
   }
 
-  send(message: object): void {
+  connected(): boolean {
+    return this.clients.filter(Boolean).length > 0;
+  }
+
+  send(message: object, retained = false): void {
     const envelope = Object.assign({}, message, { s: this.sender, n: ++this.sequence });
     const nonce = randomBytes(24);
     const box = nacl.secretbox(utf8Encode(JSON.stringify(envelope)), nonce, this.key);
@@ -100,6 +117,7 @@ export class RelayLink implements Link {
         const packet = new MQTT.Message(payload);
         packet.destinationName = this.topic;
         packet.qos = 1;
+        packet.retained = retained;
         client.send(packet);
       } catch (error) {
         // This relay just dropped; the others still carry the message.
