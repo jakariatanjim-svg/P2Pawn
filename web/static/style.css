@@ -219,6 +219,15 @@ img {
   animation: none;
 }
 
+/* Screen transitions switched off by hand, whatever the device. */
+.no-screen-anim .screen,
+.no-screen-anim .dialog,
+.no-screen-anim .sheet,
+.no-screen-anim .backdrop {
+  -webkit-animation: none !important;
+  animation: none !important;
+}
+
 .bar {
   flex: none;
   display: flex;

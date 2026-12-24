@@ -1,7 +1,6 @@
 // When the season shows off: a surprise now and then, and what a tap on the
 // open background does.
 import { settings } from './store.ts';
-import { devicePreset } from './device.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange } from './season.ts';
 import { setSeasonIcon } from './platform.ts';
 import { gust, motionAllowed } from '../ui/weather.ts';
@@ -15,9 +14,22 @@ export function syncAppIcon(): void {
   setSeasonIcon(settings.seasonIcon ? currentSeason().id : 'spring');
 }
 
-export function effectsOn(): boolean {
-  // The full show runs on modern devices only; the presets keep the quiet UI.
-  return settings.effects && motionAllowed() && devicePreset() === 'normal';
+/** Each kind of show has its own switch; the device preset only set the starting point. */
+export function weatherOn(): boolean {
+  return settings.weather && motionAllowed();
+}
+
+export function surprisesOn(): boolean {
+  return settings.surprises && motionAllowed();
+}
+
+export function boardFxOn(): boolean {
+  return settings.boardFx && motionAllowed();
+}
+
+/** Screen transitions follow their own switch, whatever the device. */
+export function applyScreenFx(): void {
+  if (document.body) document.body.classList.toggle('no-screen-anim', !settings.screenFx);
 }
 
 let timer = 0;
@@ -31,7 +43,7 @@ let turn = 0;
 
 /** A festival day takes every other turn from the season, starting with the first. */
 export function playSurprise(): void {
-  if (!effectsOn() || document.hidden || document.querySelector('.game, .backdrop')) return;
+  if (!surprisesOn() || document.hidden || document.querySelector('.game, .backdrop')) return;
   const festival = currentFestival();
   if (festival && turn++ % 2 === 0) festivalSurprise(festival.id, currentSky());
   else surprise(currentSeason().id);
@@ -49,6 +61,7 @@ function schedule(wait: number): void {
 const BUSY = /(^| )(game|backdrop|card|hero|chips|toggle)( |$)/;
 
 export function initEffects(): void {
+  applyScreenFx();
   syncAmbience();
   syncAppIcon();
   document.addEventListener('visibilitychange', syncAmbience);
@@ -81,7 +94,7 @@ export function initEffects(): void {
     true,
   );
   document.addEventListener('click', (event) => {
-    if (!effectsOn()) return;
+    if (!surprisesOn()) return;
     for (let el = event.target as Element | null; el && el !== document.body; el = el.parentElement) {
       if (/^(BUTTON|INPUT|A|LABEL)$/.test(el.tagName) || BUSY.test(el.className)) return;
     }

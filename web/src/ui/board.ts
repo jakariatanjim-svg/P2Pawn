@@ -143,7 +143,7 @@ export class BoardView {
 
   /** When a game starts, the pieces settle in one by one, nearest row first. */
   enter(): void {
-    if (!motionOn()) return;
+    if (!motionOn() || !settings.moveAnim) return;
     this.el.classList.add('enter');
     for (let i = 0; i < 64; i++) {
       const cell = this.cells[i];
@@ -168,7 +168,7 @@ export class BoardView {
     }
     this.paint();
     if (state.ply === this.shownPly + 1 && state.lastMove) {
-      if (!this.skipAnimation) this.slide(state.lastMove.from, state.lastMove.to);
+      if (!this.skipAnimation && settings.moveAnim) this.slide(state.lastMove.from, state.lastMove.to);
       if (state.lastMove.captured) this.vanish(state.lastMove);
       if (state.lastMove.promotion) this.ring(state.lastMove.to);
     }

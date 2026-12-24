@@ -1,5 +1,6 @@
 // Settings and saved data, kept on this device only.
 import type { SeasonId } from './season.ts';
+import { devicePreset } from './device.ts';
 
 export function readJson<T>(key: string, fallback: T): T {
   try {
@@ -40,9 +41,21 @@ export interface Settings {
   table: TableMode;
   name: string;
   season: SeasonId | 'auto';
-  effects: boolean;
   seasonIcon: boolean;
   ambience: boolean; // the sound of the season
+  // Each kind of show has its own switch. The device preset only chooses
+  // how they start; the player can turn any of them back on.
+  weather: boolean; // the sky behind everything
+  surprises: boolean; // season shows that find the player unasked
+  boardFx: boolean; // puffs, bursts and celebrations on the board
+  screenFx: boolean; // transitions between screens
+  moveAnim: boolean; // pieces glide when they move
+}
+
+/** What this device is recommended to start with, by its preset. */
+export function presetDefaults() {
+  const full = devicePreset() === 'normal';
+  return { weather: full, surprises: full, boardFx: full, screenFx: true, moveAnim: true };
 }
 
 const DEFAULTS: Settings = {
@@ -52,12 +65,22 @@ const DEFAULTS: Settings = {
   table: 'face',
   name: '',
   season: 'auto',
-  effects: true,
   seasonIcon: true,
   ambience: false,
+  ...presetDefaults(),
 };
 
-export const settings: Settings = Object.assign({}, DEFAULTS, readJson<Partial<Settings>>('p2pawn.settings', {}));
+const savedFx = readJson<Partial<Settings> & { effects?: boolean }>('p2pawn.settings', {});
+
+export const settings: Settings = Object.assign({}, DEFAULTS, savedFx);
+
+// The old single switch, switched off, still counts as a choice.
+if (savedFx.effects === false) {
+  if (savedFx.weather === undefined) settings.weather = false;
+  if (savedFx.surprises === undefined) settings.surprises = false;
+  if (savedFx.boardFx === undefined) settings.boardFx = false;
+}
+delete (settings as { effects?: boolean }).effects;
 
 export function saveSettings(patch: Partial<Settings>): void {
   Object.assign(settings, patch);
