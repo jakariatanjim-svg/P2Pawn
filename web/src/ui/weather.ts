@@ -1,6 +1,7 @@
 // The season's weather, drawn on one canvas behind the whole app: fog and dew in
 // winter, rain in the monsoon, falling flowers in summer and spring.
 import type { SeasonId } from '../app/season.ts';
+import type { SkyTime } from './scene.ts';
 
 export type Kind =
   | 'fog' | 'dew' | 'palash' | 'marigold' | 'butterfly' | 'krishnachura' | 'dust'
@@ -11,7 +12,7 @@ const RECIPES: { [id in SeasonId]: Array<[number, Kind]> } = {
   monsoon: [[80, 'rain'], [9, 'ripple']],
   autumn: [[16, 'fluff'], [7, 'shiuli']],
   'late-autumn': [[3, 'fog'], [28, 'chaff'], [7, 'leaf']],
-  winter: [[6, 'fog'], [64, 'dew']],
+  winter: [[6, 'fog'], [28, 'dew']],
   spring: [[10, 'palash'], [8, 'marigold'], [2, 'butterfly']],
 };
 
@@ -303,7 +304,7 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       p.vx = 0;
       p.size = random(1.4, 3);
       p.spin = random(0.12, 0.34); // how fast it grows on the glass
-      p.angle = Math.min(6.5, p.size * p.z * random(2, 2.8)); // its pinning limit: heavier than this, it slips
+      p.angle = Math.min(5.5, p.size * p.z * random(2, 2.8)); // its pinning limit: heavier than this, it slips
       p.path = [];
       break;
     case 'snow':
@@ -516,8 +517,9 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
         }
       }
       const stretch = p.vy > 0 ? Math.min(1.4, 1 + p.vy * 0.003) : 0.9 + 0.03 * Math.sin(t * 2.2 + p.phase);
-      const dewW = (p.size * 2.5) / Math.sqrt(stretch);
-      const dewH = p.size * 2.5 * stretch;
+      const shown = Math.min(p.size, 5.5);
+      const dewW = (shown * 2.5) / Math.sqrt(stretch);
+      const dewH = shown * 2.5 * stretch;
       c.drawImage(sprite('dew'), p.x - dewW / 2, p.y - dewH / 2, dewW, dewH);
       c.restore();
       return;
@@ -634,7 +636,8 @@ function resize(): void {
 }
 
 /** Starts the weather of a season, or stops it with `null`. */
-export function showWeather(next: SeasonId | null, night = false): void {
+export function showWeather(next: SeasonId | null, sky: SkyTime = 'day'): void {
+  const night = sky === 'night';
   if (!canvas) {
     canvas = document.createElement('canvas');
     canvas.className = 'weather';
@@ -657,6 +660,8 @@ export function showWeather(next: SeasonId | null, night = false): void {
   if (next) {
     if (night) add(46, 'star', 1);
     RECIPES[next].forEach(([count, kind]) => {
+      // Winter dew is a daytime thing: beads on sunlit glass, and fewer of them.
+      if (next === 'winter' && kind === 'dew' && sky !== 'day') return;
       add(count, kind, 1);
       if (kind === 'fog' || kind === 'ripple' || kind === 'butterfly') return;
       add(Math.ceil(count * 0.45), kind, 0.55);

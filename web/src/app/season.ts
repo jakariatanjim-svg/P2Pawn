@@ -174,7 +174,6 @@ const watchers: Array<() => void> = [];
 /** Puts the current season on screen. Cheap to call again. */
 export function applySeason(): void {
   const season = currentSeason();
-  const night = currentSky() === 'night';
   const festival = currentFestival();
   const key = season.id + ' ' + settings.weather + ' ' + currentSky() + ' ' + (festival && festival.id);
   if (key === shown) return;
@@ -184,7 +183,7 @@ export function applySeason(): void {
     document.head.appendChild(style);
   }
   style.textContent = themeCss(season);
-  showWeather(settings.weather ? season.id : null, night);
+  showWeather(settings.weather ? season.id : null, currentSky());
   watchers.slice().forEach((watch) => watch());
 }
 

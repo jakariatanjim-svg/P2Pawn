@@ -1,6 +1,7 @@
 // The painted card on the home screen is a window, and each season does its own
-// thing with it. Winter fog takes a breath that drips. Monsoon rain runs, merges,
-// and a quick swipe down acts as a wiper. Autumn leaves stick to the glass until
+// thing with it. Winter ice sheets the whole window until the finger cracks
+// it open and the pieces fall. Monsoon rain runs, merges, and a swipe clears it.
+// Autumn leaves stick to the glass until
 // a tap shakes them loose. Summer glass shimmers in the heat and flashes when
 // touched. A bird sits on the spring sill. Now and then a visitor crosses any window,
 // once a day, and a tap catches it.
@@ -73,6 +74,17 @@ interface Visitor {
   left: number; // seconds it will stay
 }
 
+interface Shard {
+  pts: Array<[number, number]>; // around its own centre
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  age: number;
+}
+
 function layer(width: number, height: number): CanvasRenderingContext2D {
   const el = document.createElement('canvas');
   el.width = width;
@@ -90,6 +102,73 @@ function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill
 /** A soft spot made of flat rings, so it reads as breath rather than a gradient. */
 function breathSpot(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
   for (let i = 0; i < 4; i++) disc(c, x, y, r * (1 - i * 0.2), color);
+}
+
+/** A fern of frost: a stem reaching inward with barbs sweeping back from it. */
+function dendrite(c: CanvasRenderingContext2D, x: number, y: number, a: number, len: number): void {
+  const ex = x + Math.cos(a) * len;
+  const ey = y + Math.sin(a) * len;
+  c.beginPath();
+  c.moveTo(x, y);
+  c.lineTo(ex, ey);
+  [0.3, 0.5, 0.7, 0.88].forEach((t) => {
+    const px = x + (ex - x) * t;
+    const py = y + (ey - y) * t;
+    const barb = len * 0.3 * (1 - t * 0.45);
+    c.moveTo(px, py);
+    c.lineTo(px + Math.cos(a + 0.75) * barb, py + Math.sin(a + 0.75) * barb);
+    c.moveTo(px, py);
+    c.lineTo(px + Math.cos(a - 0.75) * barb, py + Math.sin(a - 0.75) * barb);
+  });
+  c.stroke();
+}
+
+/** A complete sheet of window ice: milky blooms, fern frost creeping in from
+ *  the edges, trapped bubbles and a few scratches. */
+function frostSheet(c: CanvasRenderingContext2D, width: number, height: number): void {
+  const g = c.createLinearGradient(0, 0, width, height);
+  g.addColorStop(0, 'rgba(205,240,252,0.62)');
+  g.addColorStop(0.5, 'rgba(148,214,245,0.58)');
+  g.addColorStop(1, 'rgba(196,236,251,0.64)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, width, height);
+  for (let i = 0; i < 26; i++) breathSpot(c, random(0, width), random(0, height), random(20, 64), 'rgba(255,255,255,0.10)');
+  // Frost gathers thickest in the corners, where the cold gets in first.
+  [[0, 0], [width, 0], [0, height], [width, height]].forEach(([cx, cy]) => {
+    const rg = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * 0.55);
+    rg.addColorStop(0, 'rgba(255,255,255,0.40)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = rg;
+    c.fillRect(0, 0, width, height);
+  });
+  c.strokeStyle = 'rgba(255,255,255,0.55)';
+  c.lineWidth = 1;
+  for (let i = 0; i < 40; i++) {
+    const edge = Math.floor(random(0, 4));
+    const along = random(0, 1);
+    const depth = random(24, 90);
+    if (edge === 0) dendrite(c, along * width, 0, Math.PI / 2 + random(-0.5, 0.5), depth);
+    else if (edge === 1) dendrite(c, along * width, height, -Math.PI / 2 + random(-0.5, 0.5), depth);
+    else if (edge === 2) dendrite(c, 0, along * height, random(-0.5, 0.5), depth);
+    else dendrite(c, width, along * height, Math.PI + random(-0.5, 0.5), depth);
+  }
+  c.strokeStyle = 'rgba(255,255,255,0.35)';
+  for (let i = 0; i < 70; i++) {
+    c.beginPath();
+    c.arc(random(0, width), random(0, height), random(0.7, 2.6), 0, Math.PI * 2);
+    c.stroke();
+  }
+  c.strokeStyle = 'rgba(255,255,255,0.28)';
+  for (let i = 0; i < 6; i++) {
+    const x = random(0, width);
+    const y = random(0, height);
+    const a = random(0, Math.PI * 2);
+    const len = random(30, 90);
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+    c.stroke();
+  }
 }
 
 /** Today's date as a key, so a visitor comes once a day. */
@@ -133,7 +212,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   canvas.width = width;
   canvas.height = height;
   const hintText: { [id in SeasonId]?: string } = {
-    winter: 'Wipe the fog with your finger',
+    winter: 'Tap the ice to crack it open',
     monsoon: 'Wipe the rain off with your finger',
     autumn: 'Tap a leaf to shake it loose',
     spring: 'Tap the bird',
@@ -146,18 +225,20 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   const animate = motionAllowed();
   const misted = season === 'winter' || season === 'monsoon';
 
-  // Winter fog and monsoon rain: a film that the finger wipes away.
+  // Monsoon rain is a film the finger wipes away; winter is a sheet of ice
+  // the finger cracks open (kept whole in iceFull so it can freeze back).
   const mist = layer(width, height);
+  const ice = layer(width, height);
+  const iceFull = layer(width, height);
   if (season === 'winter') {
-    mist.fillStyle = 'rgba(206,220,232,0.8)';
-    mist.fillRect(0, 0, width, height);
-    for (let i = 0; i < 70; i++) breathSpot(mist, random(0, width), random(0, height), random(18, 56), 'rgba(240,246,250,0.12)');
-    for (let i = 0; i < 110; i++) disc(mist, random(0, width), random(0, height), random(0.6, 1.7), 'rgba(255,255,255,0.6)');
+    frostSheet(ice, width, height);
+    iceFull.drawImage(ice.canvas, 0, 0);
   } else if (season === 'monsoon') {
     mist.fillStyle = 'rgba(150,178,198,0.3)';
     mist.fillRect(0, 0, width, height);
   }
   const wiped = layer(width, height); // where the finger has been
+  const shards: Shard[] = [];
 
   const drops: Drop[] = [];
   const newDrop = (): Drop => ({ x: random(0, width), y: random(0, height), r: random(1.5, 4.2), speed: 0 });
@@ -212,7 +293,10 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
 
   function paint(): void {
     c.clearRect(0, 0, width, height);
-    if (misted) {
+    if (season === 'winter') {
+      c.drawImage(ice.canvas, 0, 0);
+      shards.forEach(paintShard);
+    } else if (misted) {
       c.drawImage(mist.canvas, 0, 0);
       c.globalCompositeOperation = 'destination-out';
       c.drawImage(wiped.canvas, 0, 0);
@@ -460,7 +544,29 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     const now = Date.now();
     let changed = true;
 
-    if (misted && idle < 500) {
+    if (season === 'winter') {
+      if (idle < 500) {
+        idle++;
+        // A hole in the sheet skin-freezes: new ice creeps in behind the old,
+        // so a broken patch slowly seals itself shut again.
+        if (idle > 30) {
+          ice.globalCompositeOperation = 'destination-over';
+          ice.globalAlpha = 0.007;
+          ice.drawImage(iceFull.canvas, 0, 0);
+          ice.globalAlpha = 1;
+          ice.globalCompositeOperation = 'source-over';
+        }
+      }
+      for (let i = shards.length - 1; i >= 0; i--) {
+        const s = shards[i];
+        s.vy += 520 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.rot += s.vr * dt;
+        s.age += dt;
+        if (s.age > 1.8 || s.y > height + 50) shards.splice(i, 1);
+      }
+    } else if (misted && idle < 500) {
       idle++;
       // The mist creeps back: each step keeps a little less of the wipe.
       wiped.globalCompositeOperation = 'destination-out';
@@ -469,7 +575,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       wiped.globalCompositeOperation = 'source-over';
     }
 
-    // Drops run down under gravity: winter drips from a breath, monsoon rain runs.
+    // Drops run down under gravity: monsoon rain runs and merges.
     if (misted) {
       if (season === 'monsoon') {
         if (drops.length < 90 && Math.random() < 0.5) drops.push(newDrop());
@@ -564,6 +670,117 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   }
 
   let from: { x: number; y: number } | null = null;
+  let iceFrom: { x: number; y: number } | null = null;
+
+  /** A jagged ring of points around (x, y): the outline of a piece breaking out. */
+  function blobPoints(x: number, y: number, r: number): Array<[number, number]> {
+    const pts: Array<[number, number]> = [];
+    const n = 7 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = r * random(0.55, 1.15);
+      pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]);
+    }
+    return pts;
+  }
+
+  /** Cracks racing out from a blow, as jagged polylines. */
+  function crackLines(x: number, y: number, reach: number): Array<Array<[number, number]>> {
+    const lines: Array<Array<[number, number]>> = [];
+    const count = 6 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < count; i++) {
+      let a = (i / count) * Math.PI * 2 + random(-0.3, 0.3);
+      let px = x;
+      let py = y;
+      const line: Array<[number, number]> = [[px, py]];
+      const segs = 4 + Math.floor(Math.random() * 3);
+      const total = reach * (1.5 + Math.random() * 1.1);
+      for (let s = 0; s < segs; s++) {
+        a += random(-0.35, 0.35);
+        px += Math.cos(a) * (total / segs);
+        py += Math.sin(a) * (total / segs);
+        line.push([px, py]);
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  function tracePath(c: CanvasRenderingContext2D, pts: Array<[number, number]>): void {
+    c.beginPath();
+    pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
+    c.closePath();
+  }
+
+  /** One blow on the ice: cracks web out across the sheet, a piece breaks
+   *  away and tumbles down past the window. */
+  function breakIce(x: number, y: number, r: number): void {
+    if (x < -r || x > width + r || y < -r || y > height + r) return;
+    const lines = crackLines(x, y, r);
+    ice.lineCap = 'round';
+    ice.lineJoin = 'round';
+    const strokeCracks = (style: string, wdt: number) => {
+      ice.strokeStyle = style;
+      ice.lineWidth = wdt;
+      lines.forEach((line) => {
+        ice.beginPath();
+        line.forEach((p, i) => (i ? ice.lineTo(p[0], p[1]) : ice.moveTo(p[0], p[1])));
+        ice.stroke();
+      });
+    };
+    strokeCracks('rgba(10,45,75,0.35)', 2.4);
+    strokeCracks('rgba(255,255,255,0.85)', 1.3);
+    // The piece gives way: cut it out of the sheet, keep it as a falling shard.
+    const pieces = [blobPoints(x, y, r)];
+    for (let i = 0; i < 3; i++) pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.3, 0.5)));
+    ice.globalCompositeOperation = 'destination-out';
+    pieces.forEach((pts) => {
+      tracePath(ice, pts);
+      ice.fillStyle = 'rgba(0,0,0,1)';
+      ice.fill();
+    });
+    ice.globalCompositeOperation = 'source-over';
+    pieces.forEach((pts, i) => {
+      const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+      const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      shards.push({
+        pts: pts.map((p): [number, number] => [p[0] - cx, p[1] - cy]),
+        x: cx,
+        y: cy,
+        vx: random(-30, 30),
+        vy: i === 0 ? random(-25, 10) : random(0, 50),
+        rot: random(0, Math.PI * 2),
+        vr: random(-2.6, 2.6),
+        age: 0,
+      });
+    });
+    if (shards.length > 90) shards.splice(0, shards.length - 90);
+    idle = 0;
+    hint.className = 'hint gone';
+    paint();
+  }
+
+  function paintShard(s: Shard): void {
+    c.save();
+    c.translate(s.x, s.y);
+    c.rotate(s.rot);
+    c.globalAlpha = Math.max(0, Math.min(0.95, 1 - Math.max(0, s.age - 1.1) / 0.7));
+    tracePath(c, s.pts);
+    c.fillStyle = 'rgba(178,230,252,0.85)';
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.9)';
+    c.lineWidth = 1.1;
+    c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.45)';
+    c.lineWidth = 0.8;
+    c.beginPath();
+    c.moveTo(0, 0);
+    const far = s.pts[0];
+    c.lineTo(far[0] * 0.7, far[1] * 0.7);
+    c.stroke();
+    c.restore();
+  }
+
   function wipe(clientX: number, clientY: number, first: boolean): void {
     const box = canvas.getBoundingClientRect();
     const x = clientX - box.left;
@@ -625,6 +842,20 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         hint.className = 'hint gone';
         return;
       }
+    }
+    if (season === 'winter') {
+      // A press lands a blow; dragging scrapes a path through the sheet.
+      if (first || !iceFrom) {
+        breakIce(x, y, random(26, 35));
+      } else {
+        const dist = Math.sqrt((x - iceFrom.x) * (x - iceFrom.x) + (y - iceFrom.y) * (y - iceFrom.y));
+        const steps = Math.min(10, Math.max(1, Math.ceil(dist / 12)));
+        for (let i = 1; i <= steps; i++) {
+          breakIce(iceFrom.x + ((x - iceFrom.x) * i) / steps, iceFrom.y + ((y - iceFrom.y) * i) / steps, random(10, 16));
+        }
+      }
+      iceFrom = { x, y };
+      return;
     }
     if (misted) {
       wipe(clientX, clientY, first);
