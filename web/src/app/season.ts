@@ -121,6 +121,9 @@ function themeCss(season: Season): string {
   return [
     'body{background-image:linear-gradient(180deg,' + BASE + ' 0%,' + p.sky + ' 45%,' + BASE + ' 100%)}',
     '.screen:not(.home):not(.game){background:' + horizon + ' no-repeat center bottom;background-size:100% auto}',
+    // The game screen: a spotlight of the season's colour behind the board, and dark edges like a film frame.
+    '.screen.game .game-main{background:radial-gradient(ellipse 60% 45% at 50% 48%,' + glow + ',rgba(0,0,0,0) 100%)}',
+    '.screen.game:before{content:"";position:absolute;z-index:-1;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(0,0,0,0.5) 100%);pointer-events:none}',
     // The home screen is lit from the top by the season's colour.
     '.screen.home:before{content:"";position:absolute;z-index:-1;top:0;left:0;right:0;height:360px;background:radial-gradient(ellipse 80% 100% at 50% 0%,' + glow + ',rgba(0,0,0,0) 100%);pointer-events:none}',
     '.btn-primary,.clock.running{background:' + p.accent + ';color:' + p.ink + '}',
