@@ -75,11 +75,11 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
         try {
-            engines = new EngineServer(getAssets());
+            engines = new EngineServer(getAssets(), getApplicationContext());
         } catch (IOException e) {
             Log.w(TAG, "Engine server unavailable", e);
         }
-        bridge = new Bridge(this, web);
+        bridge = new Bridge(this, web, engines);
         web.addJavascriptInterface(bridge, "P2PawnNative");
         web.setWebViewClient(new WebViewClient() {
             // Only the bundled app may use the bridge; anything else opens in a browser.
@@ -145,6 +145,14 @@ public class MainActivity extends Activity {
 
     String engineUrl() {
         return engines == null ? "" : engines.url();
+    }
+
+    String engineVersion() {
+        return engines == null ? "" : engines.installedVersion();
+    }
+
+    String engineFile() {
+        return engines == null ? "" : engines.installedFile();
     }
 
     /** The splash shown while the app starts follows the season of the icon. */

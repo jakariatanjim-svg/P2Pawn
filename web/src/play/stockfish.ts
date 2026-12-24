@@ -9,9 +9,11 @@
 // in this file — that is what keeps Newbie genuinely easy instead of merely
 // shallow.
 import { Chess } from 'chess.js';
-import { engineBaseUrl } from '../app/platform.ts';
+import { APP_VERSION, engineBaseUrl, http, installedEngine } from '../app/platform.ts';
 
-const ENGINE_FILE = 'stockfish-19-lite-single.js';
+export const ENGINE_FILE = 'stockfish-19-lite-single.js';
+/** The version built into the app; downloaded full engines can be newer. */
+export const BUILT_IN_ENGINE_VERSION = '19.0.2';
 export const ENGINE_ELO_MIN = 200;
 export const ENGINE_ELO_MAX = 2850;
 const UCI_ELO_MIN = 1350;
@@ -131,7 +133,71 @@ export interface EngineResult {
 
 function engineWorkerUrl(): string {
   const base = engineBaseUrl();
-  return base ? base + ENGINE_FILE : 'engine/' + ENGINE_FILE;
+  if (base) {
+    const installed = installedEngine();
+    return base + (installed ? installed.file : ENGINE_FILE);
+  }
+  return 'engine/' + ENGINE_FILE;
+}
+
+export interface FullEngineRelease {
+  version: string;
+  jsUrl: string;
+  wasmUrl: string;
+  jsName: string;
+  wasmName: string;
+  size: number;
+}
+
+/** Compares dotted versions as numbers, segment by segment. */
+export function compareVersions(a: string, b: string): number {
+  const left = a.split('.').map(Number);
+  const right = b.split('.').map(Number);
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+/** Finds the full single-threaded js+wasm pair in a GitHub release payload. */
+export function parseFullRelease(body: string): FullEngineRelease | null {
+  let data: any;
+  try {
+    data = JSON.parse(body);
+  } catch (error) {
+    return null;
+  }
+  const version = String(data.tag_name || '').replace(/^v/, '');
+  if (!version) return null;
+  let js: any = null;
+  let wasm: any = null;
+  const assets = data.assets || [];
+  for (let i = 0; i < assets.length; i++) {
+    const name = String(assets[i].name || '');
+    if (/^stockfish-[0-9.]+-single\.js$/.test(name)) js = assets[i];
+    if (/^stockfish-[0-9.]+-single\.wasm$/.test(name)) wasm = assets[i];
+  }
+  if (!js || !wasm) return null;
+  return {
+    version,
+    jsUrl: String(js.browser_download_url || ''),
+    wasmUrl: String(wasm.browser_download_url || ''),
+    jsName: String(js.name),
+    wasmName: String(wasm.name),
+    size: (Number(js.size) || 0) + (Number(wasm.size) || 0),
+  };
+}
+
+/** Asks GitHub for the newest Stockfish.js release. Called only on demand. */
+export function fetchFullRelease(): Promise<FullEngineRelease | null> {
+  return http('https://api.github.com/repos/nmrugg/stockfish.js/releases/latest', {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'P2Pawn/' + APP_VERSION + ' (+https://github.com/jakariatanjim-svg/P2Pawn)',
+    },
+  }).done.then((response) => (response.status === 200 ? parseFullRelease(response.body) : null));
 }
 
 /** A random legal move from a position, optionally avoiding immediate mate. */

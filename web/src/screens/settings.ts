@@ -2,7 +2,7 @@
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, header, section, toast, toggle } from '../ui/widgets.ts';
 import { pop, replace, type Screen } from '../app/router.ts';
-import { APP_COMMIT, APP_VERSION, isApp, openUrl } from '../app/platform.ts';
+import { APP_COMMIT, APP_VERSION, deleteEngine, downloadEngine, installedEngine, isApp, onNative, openUrl } from '../app/platform.ts';
 import {
   PIECE_SETS,
   presetDefaults,
@@ -20,6 +20,7 @@ import { festivalSurprise } from '../ui/festival.ts';
 import { celebrate } from '../ui/celebrate.ts';
 import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
+import { BUILT_IN_ENGINE_VERSION, compareVersions, fetchFullRelease, type FullEngineRelease } from '../play/stockfish.ts';
 import { applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { nameField } from './peer-form.ts';
@@ -107,6 +108,125 @@ export function settingsScreen(): Screen {
       },
     );
   }
+
+  const engineBox = h('div', null);
+  let fullRelease: FullEngineRelease | null = null;
+  let checkingEngine = false;
+  let downloadingEngine = false;
+  let engineMessage = '';
+
+  function engineSize(release: FullEngineRelease): string {
+    return Math.round(release.size / 1048576) + ' MB';
+  }
+
+  function paintEngine(): void {
+    const installed = installedEngine();
+    const nodes: HTMLElement[] = [
+      h(
+        'p',
+        { class: 'muted' },
+        'Built into the app: Stockfish ' +
+          BUILT_IN_ENGINE_VERSION +
+          ' Lite (about 2 MB). The full engine is much stronger and much larger, so it is downloaded only when you ask — always the latest release, never locked to the app version.',
+      ),
+    ];
+    if (!isApp) {
+      nodes.push(h('p', { class: 'muted' }, 'Downloadable full engines are available in the Android app.'));
+      fill(engineBox, nodes);
+      return;
+    }
+    if (engineMessage) nodes.push(h('p', { class: 'muted' }, engineMessage));
+    nodes.push(
+      h(
+        'p',
+        { class: 'muted' },
+        installed
+          ? 'Full engine ' + installed.version + ' is downloaded and will be used for the next computer game.'
+          : 'No full engine downloaded yet.',
+      ),
+    );
+    const actions: HTMLElement[] = [];
+    if (!downloadingEngine) {
+      if (checkingEngine) {
+        const busy = button('Checking…', () => {});
+        busy.disabled = true;
+        actions.push(busy);
+      } else {
+        actions.push(button(fullRelease ? 'Check again' : 'Check for full engine', checkEngine));
+        if (fullRelease && (!installed || compareVersions(fullRelease.version, installed.version) > 0)) {
+          actions.push(button('Download ' + fullRelease.version + ' (' + engineSize(fullRelease) + ')', startEngineDownload, 'primary'));
+        }
+        if (installed) {
+          actions.push(
+            button(
+              'Remove full engine',
+              () => {
+                deleteEngine();
+                engineMessage = 'Full engine removed. The built-in Lite engine will be used.';
+                paintEngine();
+              },
+              'ghost',
+            ),
+          );
+        }
+      }
+    }
+    if (actions.length) nodes.push(h('div', { class: 'row' }, actions));
+    fill(engineBox, nodes);
+  }
+
+  function checkEngine(): void {
+    checkingEngine = true;
+    engineMessage = 'Checking GitHub for the latest full engine…';
+    paintEngine();
+    fetchFullRelease().then(
+      (release) => {
+        checkingEngine = false;
+        fullRelease = release;
+        const installed = installedEngine();
+        engineMessage = release
+          ? installed && compareVersions(release.version, installed.version) <= 0
+            ? 'You have the latest full engine (' + installed.version + ').'
+            : 'Full engine ' + release.version + ' is available (' + engineSize(release) + ').'
+          : "Couldn't check for a newer engine. Try again later.";
+        paintEngine();
+      },
+      () => {
+        checkingEngine = false;
+        engineMessage = "Couldn't check for a newer engine. Try again later.";
+        paintEngine();
+      },
+    );
+  }
+
+  function startEngineDownload(): void {
+    if (!fullRelease || downloadingEngine) return;
+    downloadingEngine = true;
+    engineMessage = 'Downloading full engine ' + fullRelease.version + '…';
+    paintEngine();
+    downloadEngine(fullRelease.jsUrl, fullRelease.wasmUrl, fullRelease.jsName, fullRelease.wasmName, fullRelease.version, fullRelease.size);
+  }
+
+  const offEngine = onNative('engine', (event: any) => {
+    if (!document.body.contains(engineBox)) {
+      offEngine();
+      return;
+    }
+    if (event.type === 'progress') {
+      downloadingEngine = true;
+      engineMessage = 'Downloading full engine… ' + event.percent + '%';
+      paintEngine();
+    } else if (event.type === 'done') {
+      downloadingEngine = false;
+      engineMessage = 'Full engine ' + (event.version || '') + ' downloaded. It will be used for the next computer game.';
+      paintEngine();
+    } else if (event.type === 'error') {
+      downloadingEngine = false;
+      engineMessage = 'The download did not finish. Nothing was installed.';
+      paintEngine();
+    }
+  });
+  paintEngine();
 
   const el = h(
     'div',
@@ -238,6 +358,7 @@ export function settingsScreen(): Screen {
         ),
         h('p', { class: 'muted' }, 'Only for a look: these are forgotten when the app restarts.'),
       ),
+      section('Computer engine', engineBox),
       section(
         'About',
         h('p', { class: 'muted' }, 'P2Pawn ' + APP_VERSION + (APP_COMMIT ? ' (' + APP_COMMIT + ')' : '')),
@@ -253,7 +374,7 @@ export function settingsScreen(): Screen {
           'Pieces: Tatiana by sadsnake1 and Caliente by avi (CC BY-NC-SA 4.0, Caliente adapted), ' +
             'Modern from RhosGFX (CC0, recoloured), Classic is Chessnut by Alexis Luengas (Apache 2.0). ' +
             'Icons: Lucide (ISC). Font: Instrument Serif (OFL). ' +
-            'Rules: chess.js (BSD). Encryption: TweetNaCl. Relay client: Eclipse Paho (EDL).',
+            'Rules: chess.js (BSD). Computer opponent: Stockfish 19 via Stockfish.js (GPL-3.0). Encryption: TweetNaCl. Relay client: Eclipse Paho (EDL).',
         ),
       ),
     ),
@@ -262,6 +383,7 @@ export function settingsScreen(): Screen {
   return {
     el,
     destroy() {
+      offEngine();
       name.value(); // save what was typed
     },
   };
