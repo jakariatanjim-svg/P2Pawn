@@ -91,6 +91,7 @@ interface Shard {
   vr: number;
   age: number;
   life: number;
+  delay: number; // neighbours let go a beat after the blow that shook them
 }
 
 interface Strike {
@@ -324,6 +325,13 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   const solid = new Uint8Array(COLS * ROWS).fill(1);
   const freeze = new Float32Array(COLS * ROWS).fill(1);
   let charging: { x: number; y: number; at: number; fired: boolean } | null = null;
+  let brokenAt = 0;
+  let reicing = false;
+  let reiceT = 0;
+  const MELT_AT = Math.max(10, Math.floor(COLS * ROWS * 0.06));
+  const rings: Array<{ x: number; y: number; at: number; power: number }> = [];
+  let shakeAt = 0;
+  let shakePow = 0;
 
   const drops: Drop[] = [];
   const newDrop = (): Drop => ({ x: random(0, width), y: random(0, height), r: random(1.5, 4.2), speed: 0 });
@@ -377,10 +385,19 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
 
 
   function paint(): void {
+    c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, width, height);
+    if (season === 'winter' && shakePow > 0) {
+      const age = Date.now() - shakeAt;
+      if (age < 170) {
+        const k = (1 - age / 170) * 2.4 * shakePow;
+        c.translate((Math.random() - 0.5) * 2 * k, (Math.random() - 0.5) * 2 * k);
+      } else shakePow = 0;
+    }
     if (season === 'winter') {
       c.drawImage(ice.canvas, 0, 0);
       shards.forEach(paintShard);
+      rings.forEach(paintRing);
       paintFrame();
       strikes.forEach(paintAxe);
       paintCharge();
@@ -633,37 +650,55 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     let changed = true;
 
     if (season === 'winter') {
-      if (idle < 500) {
-        idle++;
-        // A hole in the sheet skin-freezes: new ice creeps in behind the old,
-        // so a broken patch slowly seals itself shut again.
-        if (idle > 30) {
-          ice.globalCompositeOperation = 'destination-over';
-          ice.globalAlpha = 0.007;
-          ice.drawImage(iceFull.canvas, 0, 0);
-          ice.globalAlpha = 1;
-          ice.globalCompositeOperation = 'source-over';
-        }
-        // Frozen back from the held edges first, like a real sheet of ice.
+      // The sheet is never allowed to heal while any of it still stands.
+      // Broken scraps melt away on their own (broken ice melts fast), the
+      // bare window shows for a few seconds, then the cold takes it back
+      // all at once, freezing in from the frame.
+      let counted = 0;
+      for (let i = 0; i < solid.length; i++) counted += solid[i];
+      if (reicing) {
+        reiceT = Math.min(1, reiceT + dt / 0.9);
+        ice.clearRect(0, 0, width, height);
+        ice.globalAlpha = reiceT;
+        ice.drawImage(iceFull.canvas, 0, 0);
+        ice.globalAlpha = 1;
+        const maxD = Math.max(1, Math.min(COLS, ROWS) / 2);
         for (let i = 0; i < solid.length; i++) {
-          if (solid[i]) continue;
           const cx = i % COLS;
           const cy = (i / COLS) | 0;
-          const held = (cx > 0 && solid[i - 1]) || (cx < COLS - 1 && solid[i + 1]) || (cy > 0 && solid[i - COLS]) || (cy < ROWS - 1 && solid[i + COLS]);
-          freeze[i] += held ? 0.05 : 0.006;
-          if (freeze[i] >= 1) {
-            freeze[i] = 1;
-            solid[i] = 1;
-          }
+          const edgeDist = Math.min(cx, cy, COLS - 1 - cx, ROWS - 1 - cy);
+          const on = reiceT * (maxD + 1) > edgeDist;
+          solid[i] = on ? 1 : 0;
+          freeze[i] = on ? 1 : 0;
         }
+        if (reiceT >= 1) {
+          reicing = false;
+          brokenAt = 0;
+        }
+      } else if (counted === 0) {
+        if (!brokenAt) brokenAt = now;
+        else if (now - brokenAt >= 5500) {
+          reicing = true;
+          reiceT = 0;
+          brokenAt = 0;
+          ice.clearRect(0, 0, width, height);
+        }
+      } else {
+        brokenAt = 0;
+        if (counted <= MELT_AT) meltStep(dt);
       }
+      for (let i = rings.length - 1; i >= 0; i--) if (now - rings[i].at > 340) rings.splice(i, 1);
       for (let i = shards.length - 1; i >= 0; i--) {
         const s = shards[i];
-        s.vy += 520 * dt;
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.rot += s.vr * dt;
-        s.age += dt;
+        if (s.delay > 0) {
+          s.delay -= dt;
+        } else {
+          s.vy += 520 * dt;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.rot += s.vr * dt;
+          s.age += dt;
+        }
         if (s.age > s.life || s.y > height + 50) shards.splice(i, 1);
       }
       if (charging && !charging.fired && now - charging.at >= 900) fireStrike(1);
@@ -810,9 +845,46 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         py += Math.sin(a) * (total / segs);
         line.push([px, py]);
       }
+      for (let b = 0; b < 2; b++) {
+        const at = 1 + Math.floor(Math.random() * (line.length - 2));
+        if (at < 1 || at >= line.length) continue;
+        let ba = Math.atan2(line[at][1] - line[at - 1][1], line[at][0] - line[at - 1][0]) + (Math.random() < 0.5 ? -1 : 1) * random(0.5, 0.95);
+        let bx = line[at][0];
+        let by = line[at][1];
+        const branch: Array<[number, number]> = [[bx, by]];
+        const blen = total * random(0.2, 0.4);
+        for (let s2 = 0; s2 < 3; s2++) {
+          ba += random(-0.3, 0.3);
+          bx += Math.cos(ba) * (blen / 3);
+          by += Math.sin(ba) * (blen / 3);
+          branch.push([bx, by]);
+        }
+        lines.push(branch);
+      }
       lines.push(line);
     }
     return lines;
+  }
+
+  /** Concentric stress rings around a blow, broken where the web gives. */
+  function ringCracks(x: number, y: number, reach: number): Array<Array<[number, number]>> {
+    const out: Array<Array<[number, number]>> = [];
+    [0.55, 1.05].forEach((k) => {
+      const rr = reach * k;
+      let seg: Array<[number, number]> = [];
+      for (let i = 0; i <= 26; i++) {
+        const a = (i / 26) * Math.PI * 2;
+        const rad = rr * (1 + Math.sin(a * 3 + rr) * 0.12 + random(-0.08, 0.08));
+        if (i % 7 === 3) {
+          if (seg.length > 1) out.push(seg);
+          seg = [];
+          continue;
+        }
+        seg.push([x + Math.cos(a) * rad, y + Math.sin(a) * rad * 0.92]);
+      }
+      if (seg.length > 1) out.push(seg);
+    });
+    return out;
   }
 
   function tracePath(c: CanvasRenderingContext2D, pts: Array<[number, number]>): void {
@@ -909,9 +981,75 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
           vr: random(-2, 2),
           age: 0,
           life: 1.8,
+          delay: 0,
         });
       }
     }
+  }
+
+  /** Scraps of a broken sheet melt away cell by cell, edge first: ice that
+   *  is kept broken does not last, it thins and drips away on its own. */
+  function meltStep(dt: number): void {
+    let touched = 0;
+    for (let i = 0; i < solid.length && touched < 2; i++) {
+      if (!solid[i]) continue;
+      const cx = i % COLS;
+      const cy = (i / COLS) | 0;
+      const edge = cx === 0 || cy === 0 || cx === COLS - 1 || cy === ROWS - 1 || !solid[i - 1] || !solid[i + 1] || !solid[i - COLS] || !solid[i + COLS];
+      if (!edge) continue;
+      touched++;
+      if (freeze[i] >= 1) freeze[i] = 0;
+      freeze[i] += dt * 4;
+      ice.save();
+      ice.globalCompositeOperation = 'destination-out';
+      ice.fillStyle = 'rgba(0,0,0,0.5)';
+      ice.fillRect(cx * CELL - 1, cy * CELL - 1, CELL + 2, CELL + 2);
+      ice.restore();
+      if (freeze[i] >= 1) {
+        solid[i] = 0;
+        freeze[i] = 0;
+        if (Math.random() < 0.4) {
+          const pts = blobPoints(cx * CELL + CELL / 2, cy * CELL + CELL / 2, random(1.6, 2.6));
+          const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+          const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+          shards.push({
+            pts: pts.map((p): [number, number] => [p[0] - mx, p[1] - my]),
+            x: mx,
+            y: my,
+            vx: random(-15, 15),
+            vy: random(5, 25),
+            rot: random(0, Math.PI * 2),
+            vr: random(-3, 3),
+            age: 0,
+            life: 1.2,
+            delay: 0,
+          });
+        }
+      }
+    }
+  }
+
+  /** The cold takes the pane back all at once. */
+  function finishReice(): void {
+    reicing = false;
+    reiceT = 0;
+    brokenAt = 0;
+    ice.clearRect(0, 0, width, height);
+    ice.drawImage(iceFull.canvas, 0, 0);
+    solid.fill(1);
+    freeze.fill(1);
+  }
+
+  function paintRing(ring: { x: number; y: number; at: number; power: number }): void {
+    const t = (Date.now() - ring.at) / 340;
+    if (t < 0 || t > 1) return;
+    c.save();
+    c.strokeStyle = 'rgba(255,255,255,' + (0.45 * (1 - t)).toFixed(3) + ')';
+    c.lineWidth = 1 + 2 * ring.power * (1 - t);
+    c.beginPath();
+    c.arc(ring.x, ring.y, 6 + t * (40 + 44 * ring.power), 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
   }
 
   /** One axe blow, as hard as the charge behind it: cracks web out, pieces
@@ -919,19 +1057,72 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
    *  holds lets go. */
   function breakIce(x: number, y: number, r: number, power: number): void {
     if (x < -r || x > width + r || y < -r || y > height + r) return;
+    if (reicing) finishReice();
+    const ccx = Math.max(0, Math.min(COLS - 1, Math.floor(x / CELL)));
+    const ccy = Math.max(0, Math.min(ROWS - 1, Math.floor(y / CELL)));
+    let nearIce = 0;
+    let nearCells = 0;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = ccx + dx;
+        const ny = ccy + dy;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        nearCells++;
+        if (solid[ny * COLS + nx]) nearIce++;
+      }
+    }
+    const solidity = nearCells ? nearIce / nearCells : 0;
+    if (solidity < 0.12) {
+      // Bare air: there is no ice to take a piece out of, only dust motes.
+      for (let i = 0; i < 3; i++) {
+        const pts = blobPoints(x + random(-8, 8), y + random(-8, 8), random(1.2, 2.4));
+        const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+        const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+        shards.push({
+          pts: pts.map((p): [number, number] => [p[0] - cx, p[1] - cy]),
+          x: cx,
+          y: cy,
+          vx: random(-40, 40),
+          vy: random(-30, 10),
+          rot: random(0, Math.PI * 2),
+          vr: random(-6, 6),
+          age: 0,
+          life: random(0.5, 0.9),
+          delay: 0,
+        });
+      }
+      paint();
+      return;
+    }
+    r *= 0.45 + 0.55 * solidity;
+    if (power > 0.5) {
+      shakeAt = Date.now();
+      shakePow = power;
+    }
+    rings.push({ x, y, at: Date.now(), power });
+    if (rings.length > 4) rings.shift();
     // Cracks are masked to the ice that is actually there, so they never
     // float in the air over a hole broken open earlier.
     const lines = crackLines(x, y, r * (0.8 + power * 0.9));
+    ringCracks(x, y, r * (0.8 + power * 0.9)).forEach((l) => lines.push(l));
     crackInk.clearRect(0, 0, width, height);
+    const blot = crackInk.createRadialGradient(x, y, 0, x, y, r * 0.55);
+    blot.addColorStop(0, 'rgba(20,60,95,0.30)');
+    blot.addColorStop(1, 'rgba(20,60,95,0)');
+    crackInk.fillStyle = blot;
+    crackInk.fillRect(x - r, y - r, r * 2, r * 2);
     crackInk.lineCap = 'round';
     crackInk.lineJoin = 'round';
     const strokeCracks = (style: string, wdt: number) => {
       crackInk.strokeStyle = style;
-      crackInk.lineWidth = wdt;
       lines.forEach((line) => {
-        crackInk.beginPath();
-        line.forEach((p, i) => (i ? crackInk.lineTo(p[0], p[1]) : crackInk.moveTo(p[0], p[1])));
-        crackInk.stroke();
+        for (let j = 1; j < line.length; j++) {
+          crackInk.lineWidth = Math.max(0.4, wdt * (1 - (j / line.length) * 0.65));
+          crackInk.beginPath();
+          crackInk.moveTo(line[j - 1][0], line[j - 1][1]);
+          crackInk.lineTo(line[j][0], line[j][1]);
+          crackInk.stroke();
+        }
       });
     };
     strokeCracks('rgba(10,45,75,0.35)', 2.4);
@@ -963,12 +1154,13 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         pts: pts.map((p): [number, number] => [p[0] - cx, p[1] - cy]),
         x: cx,
         y: cy,
-        vx: random(-30, 30),
+        vx: random(-30, 30) - power * random(10, 42),
         vy: i === 0 ? random(-25, 10) : random(0, 50),
         rot: random(0, Math.PI * 2),
         vr: random(-2.6, 2.6),
         age: 0,
         life: 1.8,
+        delay: i === 0 ? 0 : i < 4 ? random(0, 0.05) : random(0.06, 0.2),
       });
     });
     const dust = Math.round(6 + power * 14);
@@ -980,12 +1172,13 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         pts: pts.map((p): [number, number] => [p[0] - cx, p[1] - cy]),
         x: cx,
         y: cy,
-        vx: random(-120, 120),
+        vx: random(-120, 120) - power * random(10, 50),
         vy: random(-110, 0),
         rot: random(0, Math.PI * 2),
         vr: random(-8, 8),
         age: 0,
         life: random(0.6, 1.1),
+        delay: 0,
       });
     }
     pieces.forEach((pts) => {
@@ -1034,40 +1227,72 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.globalAlpha = alpha;
     c.translate(gx, gy);
     c.rotate(base + off);
-    c.fillStyle = '#96622f';
-    c.fillRect(-6, -4.5, 68, 9);
-    c.fillStyle = 'rgba(0,0,0,0.20)';
-    c.fillRect(-6, 2, 68, 2.5);
-    c.fillStyle = '#6e4520';
+    // Haft: a tapered wooden shaft with grain and a leather wrap at the grip.
+    const wg = c.createLinearGradient(0, -6, 0, 6);
+    wg.addColorStop(0, '#b07c3c');
+    wg.addColorStop(0.5, '#96622f');
+    wg.addColorStop(1, '#74491d');
+    c.fillStyle = wg;
     c.beginPath();
-    c.arc(-6, 0, 5.5, 0, Math.PI * 2);
-    c.fill();
-    const hg = c.createLinearGradient(48, -18, 82, 14);
-    hg.addColorStop(0, '#e8f2f9');
-    hg.addColorStop(0.55, '#a9c0d4');
-    hg.addColorStop(1, '#7e99ae');
-    c.fillStyle = hg;
-    c.beginPath();
-    c.moveTo(48, -17);
-    c.lineTo(76, -11);
-    c.lineTo(82, 1);
-    c.lineTo(75, 15);
-    c.lineTo(50, 10);
-    c.lineTo(46, -4);
+    c.moveTo(-9, -5.5);
+    c.lineTo(54, -4);
+    c.lineTo(54, 4);
+    c.lineTo(-9, 5.5);
+    c.quadraticCurveTo(-12, 0, -9, -5.5);
     c.closePath();
     c.fill();
-    c.strokeStyle = 'rgba(70,95,120,0.8)';
+    c.strokeStyle = 'rgba(56,32,8,0.45)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(-6, -1.8);
+    c.quadraticCurveTo(20, -0.6, 50, -1.4);
+    c.moveTo(-6, 1.8);
+    c.quadraticCurveTo(22, 2.6, 50, 1.2);
+    c.stroke();
+    c.fillStyle = '#5d3a1a';
+    c.beginPath();
+    c.arc(-9, 0, 5.5, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#4a2d12';
+    [38, 44, 50].forEach((wx) => c.fillRect(wx, -4.6, 3, 9.2));
+    // Head: poll at the back, blade fanning out to a curved cutting edge.
+    const hg = c.createLinearGradient(42, 0, 86, 0);
+    hg.addColorStop(0, '#8ea9bf');
+    hg.addColorStop(0.45, '#c3d6e4');
+    hg.addColorStop(0.8, '#e6f2fa');
+    hg.addColorStop(1, '#f7fcff');
+    c.fillStyle = hg;
+    c.beginPath();
+    c.moveTo(44, -13);
+    c.lineTo(60, -15);
+    c.quadraticCurveTo(80, -12, 85, 0);
+    c.quadraticCurveTo(81, 10, 66, 15);
+    c.lineTo(50, 11);
+    c.lineTo(42, 2);
+    c.quadraticCurveTo(40, -6, 44, -13);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(35,55,75,0.65)';
     c.lineWidth = 1.2;
     c.stroke();
-    c.strokeStyle = '#f4fbff';
-    c.lineWidth = 2.6;
+    c.strokeStyle = 'rgba(255,255,255,0.9)';
+    c.lineWidth = 2.4;
     c.lineCap = 'round';
     c.beginPath();
-    c.moveTo(82, 1);
-    c.lineTo(75, 15);
+    c.moveTo(68, -9);
+    c.quadraticCurveTo(80, -6, 82.5, 0);
+    c.quadraticCurveTo(79, 7, 69, 11);
     c.stroke();
-    c.fillStyle = 'rgba(40,60,80,0.55)';
-    c.fillRect(52, -6, 11, 12);
+    c.fillStyle = 'rgba(40,60,85,0.18)';
+    c.beginPath();
+    c.moveTo(50, -9);
+    c.lineTo(60, -6);
+    c.lineTo(60, 7);
+    c.lineTo(50, 9);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#46301c';
+    c.fillRect(49, -5, 10, 10);
     c.restore();
   }
 
