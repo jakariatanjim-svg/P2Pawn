@@ -391,8 +391,15 @@ function summer(): string {
 
 function monsoon(): string {
   const next = seeded(41);
+  // Rain in four identical bands, so the fall loops without a visible jump.
   let rain = '';
-  for (let i = 0; i < 60; i++) rain += `M${n(next() * 390)} ${n(next() * 190)} l-4 12 `;
+  const streaks: Array<[number, number]> = [];
+  for (let i = 0; i < 26; i++) streaks.push([next() * 390, next() * 120]);
+  [-120, 0, 120, 240].forEach((off) => {
+    streaks.forEach(([x, y]) => {
+      rain += `M${n(x)} ${n(y + off)} l-4 12 `;
+    });
+  });
   const leaves = [[344, 26, 28], [318, 34, -34], [300, 58, 24], [352, 50, 66]]
     .map(([x, y, turn]) => `<ellipse cx="${x}" cy="${y}" rx="19" ry="9" fill="#2f6d46" transform="rotate(${turn} ${x} ${y})"/>`)
     .join('');
@@ -414,8 +421,10 @@ function monsoon(): string {
     band('m-river', 132, 68, [[0, '#4a7282'], [1, '#1b3440']]) +
     `<g>${line('M20 148 h30 M90 142 h18 M238 150 h36 M300 164 h26 M44 176 h40 M262 184 h30 M120 190 h22 M330 142 h16', '#cfe8ee', 1.4, 'opacity="0.4"')}<animate attributeName="opacity" values="0.3;0.6;0.3" dur="4.5s" repeatCount="indefinite"/></g>` +
     glow('m-mist2', 220, 140, 200, 9, '#d8ecf4', 0.3, drift(18, 31)) +
+    `<ellipse cx="160" cy="172" rx="10" ry="3" fill="none" stroke="#cfe8ee" stroke-width="1.3" opacity="0.5"><animate attributeName="rx" values="10;52" dur="2.8s" repeatCount="indefinite"/><animate attributeName="ry" values="3;14" dur="2.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0" dur="2.8s" repeatCount="indefinite"/></ellipse>` +
+    `<ellipse cx="160" cy="172" rx="10" ry="3" fill="none" stroke="#cfe8ee" stroke-width="1.3" opacity="0.5"><animate attributeName="rx" values="10;52" dur="2.8s" begin="-1.4s" repeatCount="indefinite"/><animate attributeName="ry" values="3;14" dur="2.8s" begin="-1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0" dur="2.8s" begin="-1.4s" repeatCount="indefinite"/></ellipse>` +
     `<g>${nouka(160, 163)}<animateTransform attributeName="transform" type="translate" values="0 0;5 2;0 0" dur="5s" repeatCount="indefinite"/></g>` +
-    line(rain, '#d8ecf4', 0.9, 'opacity="0.35"') +
+    `<g>${line(rain, '#d8ecf4', 0.9, 'opacity="0.35"')}<animateTransform attributeName="transform" type="translate" values="4 -120;0 0" dur="0.55s" repeatCount="indefinite"/></g>` +
     shape('M0 188 Q110 178 220 188 T360 184 V200 H0 Z', '#12261f') +
     reeds +
     line('M366 6 C340 22 320 30 294 54 M330 30 C326 40 328 46 330 50 M312 40 C306 34 298 34 290 36', '#3c2a1a', 3) +

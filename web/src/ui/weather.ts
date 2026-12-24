@@ -11,7 +11,7 @@ const RECIPES: { [id in SeasonId]: Array<[number, Kind]> } = {
   monsoon: [[80, 'rain'], [9, 'ripple']],
   autumn: [[16, 'fluff'], [7, 'shiuli']],
   'late-autumn': [[3, 'fog'], [28, 'chaff'], [7, 'leaf']],
-  winter: [[6, 'fog'], [30, 'dew']],
+  winter: [[6, 'fog'], [64, 'dew']],
   spring: [[10, 'palash'], [8, 'marigold'], [2, 'butterfly']],
 };
 
@@ -28,6 +28,7 @@ interface Particle {
   z: number; // depth: below 1 is far away, above 1 close to the glass
   gx: number; // a push from a tap, which fades back into the wind
   gy: number;
+  path: Array<[number, number]>; // where a sliding droplet has been, for its trail
 }
 
 let canvas: HTMLCanvasElement | null = null;
@@ -188,18 +189,24 @@ export function sprite(kind: Kind): HTMLCanvasElement {
     c.fillStyle = '#3b2618';
     c.fillRect(-1, -8, 2, 17);
   } else if (kind === 'dew') {
-    // One bead of water on glass: bright core, soft edge, a pin of light.
+    // One bead of water on glass: bright core, a defined rim, a pin of light.
     const g = c.createRadialGradient(-3, -4, 1, 0, 0, 15);
-    g.addColorStop(0, 'rgba(255,255,255,0.85)');
-    g.addColorStop(0.35, 'rgba(210,235,250,0.35)');
-    g.addColorStop(1, 'rgba(200,230,250,0)');
+    g.addColorStop(0, 'rgba(255,255,255,0.8)');
+    g.addColorStop(0.35, 'rgba(205,232,250,0.22)');
+    g.addColorStop(0.8, 'rgba(190,225,248,0.3)');
+    g.addColorStop(1, 'rgba(190,225,248,0)');
     c.fillStyle = g;
     c.beginPath();
     c.arc(0, 0, 15, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = 'rgba(255,255,255,0.9)';
+    c.strokeStyle = 'rgba(175,218,246,0.45)';
+    c.lineWidth = 1.6;
     c.beginPath();
-    c.arc(-4, -5, 2.2, 0, Math.PI * 2);
+    c.arc(0, 0, 12.5, Math.PI * 0.15, Math.PI * 0.85);
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.95)';
+    c.beginPath();
+    c.arc(-4, -5, 2.4, 0, Math.PI * 2);
     c.fill();
   } else {
     // A petal, or a dry leaf with its rib.
@@ -254,9 +261,10 @@ function spawn(p: Particle, anywhere: boolean): Particle {
     case 'dew':
       p.vy = 0;
       p.vx = 0;
-      p.size = random(1.2, 2.6);
-      p.spin = random(0.1, 0.3); // how fast it grows on the glass
-      p.angle = p.size * random(1.8, 2.6) * p.z; // heavy enough at this size to slip
+      p.size = random(1.4, 3);
+      p.spin = random(0.12, 0.34); // how fast it grows on the glass
+      p.angle = p.size * random(2, 3) * p.z; // its pinning limit: heavier than this, it slips
+      p.path = [];
       break;
     case 'dust':
     case 'chaff':
@@ -324,14 +332,27 @@ function step(p: Particle, dt: number, t: number): void {
       return;
     case 'dew':
       if (p.vy > 0) {
-        // Slipping: it gathers speed and meanders a little, like the real thing.
-        p.vy = Math.min(p.vy + 260 * dt, 150);
+        // Slipping: heavier drops fall faster; it swallows the beads in its path.
+        p.vy = Math.min(p.vy + 200 * dt, 50 + p.size * 16);
         p.y += p.vy * dt;
         p.x += Math.sin(p.y * 0.02 + p.phase) * 6 * dt;
+        p.path.unshift([p.x, p.y]);
+        if (p.path.length > 14) p.path.pop();
+        for (let i = 0; i < particles.length; i++) {
+          const o = particles[i];
+          if (o === p || o.kind !== 'dew' || o.vy > 0) continue;
+          const dx = o.x - p.x;
+          const dy = o.y - p.y;
+          const reach = p.size + o.size * 0.7;
+          if (dx * dx + dy * dy < reach * reach) {
+            p.size += o.size * 0.22;
+            o.size = 0.5; // swallowed; a new bead starts growing there
+          }
+        }
         if (p.y > height + 6) spawn(p, true);
       } else {
         p.size += p.spin * dt;
-        if (p.size >= p.angle && Math.random() < dt * 0.25) p.vy = 12;
+        if (p.size >= p.angle && Math.random() < dt * 0.35) p.vy = 10;
       }
       return;
     case 'dust':
@@ -402,17 +423,21 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
       return;
     case 'dew':
       c.save();
-      c.globalAlpha = 0.55 + 0.35 * Math.sin(t * 1.7 + p.phase);
-      if (p.vy > 0) {
-        c.strokeStyle = 'rgba(215,240,255,0.18)';
-        c.lineWidth = Math.max(1, p.size * 0.35);
+      c.globalAlpha = 0.72 + 0.28 * Math.sin(t * 1.7 + p.phase);
+      if (p.vy > 0 && p.path.length > 1) {
         c.lineCap = 'round';
-        c.beginPath();
-        c.moveTo(p.x, p.y - p.vy * 0.22);
-        c.lineTo(p.x, p.y);
-        c.stroke();
+        for (let i = 1; i < p.path.length; i++) {
+          const a = p.path[i - 1];
+          const b = p.path[i];
+          c.strokeStyle = 'rgba(215,240,255,' + (0.16 * (1 - i / p.path.length)).toFixed(3) + ')';
+          c.lineWidth = Math.max(1, p.size * 0.4 * (1 - i / p.path.length) + 0.4);
+          c.beginPath();
+          c.moveTo(a[0], a[1]);
+          c.lineTo(b[0], b[1]);
+          c.stroke();
+        }
       }
-      c.drawImage(sprite('dew'), p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+      c.drawImage(sprite('dew'), p.x - p.size, p.y - p.size * 0.85, p.size * 2, p.size * 1.7);
       c.restore();
       return;
     case 'dust':
@@ -533,7 +558,7 @@ export function showWeather(next: SeasonId | null, night = false): void {
   splashes.length = 0;
   const add = (count: number, kind: Kind, z: number) => {
     for (let n = 0; n < count; n++) {
-      particles.push(spawn({ kind, x: 0, y: 0, vx: 0, vy: 0, size: 0, angle: 0, spin: 0, phase: 0, z, gx: 0, gy: 0 }, true));
+      particles.push(spawn({ kind, x: 0, y: 0, vx: 0, vy: 0, size: 0, angle: 0, spin: 0, phase: 0, z, gx: 0, gy: 0, path: [] }, true));
     }
   };
   if (next) {
@@ -552,11 +577,15 @@ export function showWeather(next: SeasonId | null, night = false): void {
 export function gust(x: number, y: number, power = 1): void {
   const reach = 140 * power;
   particles.forEach((p) => {
-    if (p.kind === 'star' || p.kind === 'dew') return;
+    if (p.kind === 'star') return;
     const dx = p.x - x;
     const dy = p.y - y;
     const d = Math.sqrt(dx * dx + dy * dy);
     if (d > reach) return;
+    if (p.kind === 'dew') {
+      p.size = Math.max(0.5, p.size * (1 - 0.55 * (1 - d / reach)));
+      return;
+    }
     const falloff = 1 - d / reach;
     // Light things and near things move further.
     const force = (300 * power * falloff * falloff) / Math.max(0.6, p.z);
