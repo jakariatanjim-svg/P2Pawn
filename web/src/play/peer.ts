@@ -127,7 +127,7 @@ export class PeerController extends Emitter implements Controller {
       toast('Draw offer already sent');
       return;
     }
-    confirmDialog('Offer a draw?', '', 'Offer draw').then((ok) => {
+    confirmDialog('Offer a draw?', 'Your opponent has to accept it.', 'Offer draw').then((ok) => {
       if (!ok || this.game.result) return;
       this.drawOut = true;
       this.post({ t: 'draw', a: 'offer' });
