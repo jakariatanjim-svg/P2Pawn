@@ -12,6 +12,8 @@ import { playWindow } from '../ui/glass.ts';
 import { motionAllowed, onTilt } from '../ui/weather.ts';
 import { surprisesOn, weatherOn } from '../app/effects.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
+import { ComputerController, savedComputerGame } from '../play/computer.ts';
+import { resolveLevel } from '../play/stockfish.ts';
 import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
 import { forgetFriendGame, friendScreen, joinFriendScreen, resumeFriendGame, savedFriendGame } from './friend.ts';
@@ -19,6 +21,7 @@ import { friendsScreen } from './friends.ts';
 import { consumeInvite, friendList, pendingInvites, startFriends } from '../net/friends.ts';
 import { nearbyScreen } from './nearby.ts';
 import { lichessScreen } from './lichess.ts';
+import { computerScreen } from './computer.ts';
 import { settingsScreen } from './settings.ts';
 
 /** A way to play: a row with an arrow, or a tile when `kind` says so. */
@@ -136,6 +139,7 @@ export function homeScreen(): Screen {
           mode('phone', 'Same phone', 'Two players, one screen', newGameScreen, 'tile'),
           mode('globe', 'Play a friend', 'Send a code, play online', friendScreen, 'tile featured'),
         ),
+        mode('bot', 'Play computer', 'Stockfish 19 — Newbie to Grandmaster', computerScreen),
         mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),
         mode('swords', 'Lichess', 'Play with your lichess.org account', lichessScreen),
@@ -157,6 +161,8 @@ export function homeScreen(): Screen {
   function showResume(): void {
     const friend = savedFriendGame();
     const saved = savedSameGame();
+    const computer = savedComputerGame();
+    const computerLevel = computer ? resolveLevel(computer.levelPreset, computer.customElo) : null;
     fill(
       resume,
       pendingInvites().map((invite) => {
@@ -198,6 +204,25 @@ export function homeScreen(): Screen {
             saved.white + ' v ' + saved.black,
             moveNumber(saved.game.moves),
             button('Resume', () => push(gameScreen(new SamePhoneController(saved, saved.game))), 'primary'),
+          )
+        : null,
+      computer && computerLevel
+        ? card(
+            'Stockfish ' + computerLevel.title + ' v ' + computer.name,
+            moveNumber(computer.game.moves),
+            button(
+              'Resume',
+              () =>
+                push(
+                  gameScreen(
+                    new ComputerController(
+                      { level: computerLevel, name: computer.name, me: computer.me, tc: computer.tc },
+                      computer.game,
+                    ),
+                  ),
+                ),
+              'primary',
+            ),
           )
         : null,
     );

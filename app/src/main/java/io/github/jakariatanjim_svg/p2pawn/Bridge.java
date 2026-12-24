@@ -111,6 +111,12 @@ final class Bridge {
         return activity.takeLaunchUrl();
     }
 
+    // Where the Stockfish worker files are served from on this phone.
+    @JavascriptInterface
+    public String engineUrl() {
+        return activity.engineUrl();
+    }
+
     @JavascriptInterface
     public void httpRequest(int id, String method, String url, String headers, String body, boolean stream) {
         http.start(id, method, url, headers, body, stream);

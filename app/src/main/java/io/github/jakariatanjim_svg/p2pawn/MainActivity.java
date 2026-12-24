@@ -24,6 +24,8 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
+import java.io.IOException;
+
 /** The app is one WebView showing assets/web, built from the web/ folder. */
 public class MainActivity extends Activity {
     static final String TAG = "P2Pawn";
@@ -38,6 +40,7 @@ public class MainActivity extends Activity {
     private String launchUrl = "";
     private WebView web;
     private Bridge bridge;
+    private EngineServer engines;
 
     @Override
     @SuppressWarnings("deprecation")
@@ -67,7 +70,15 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false); // assets stay readable
         settings.setAllowContentAccess(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        // The Stockfish worker is served from this phone's loopback address
+        // (EngineServer); the page itself stays on the file origin.
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
+        try {
+            engines = new EngineServer(getAssets());
+        } catch (IOException e) {
+            Log.w(TAG, "Engine server unavailable", e);
+        }
         bridge = new Bridge(this, web);
         web.addJavascriptInterface(bridge, "P2PawnNative");
         web.setWebViewClient(new WebViewClient() {
@@ -132,6 +143,10 @@ public class MainActivity extends Activity {
         return url;
     }
 
+    String engineUrl() {
+        return engines == null ? "" : engines.url();
+    }
+
     /** The splash shown while the app starts follows the season of the icon. */
     private int splashTheme() {
         String season = getSharedPreferences("season-icon", MODE_PRIVATE).getString("shown", "spring");
@@ -159,6 +174,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (engines != null) engines.close();
         bridge.destroy();
         ((FrameLayout) web.getParent()).removeView(web);
         web.destroy();
