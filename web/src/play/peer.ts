@@ -44,6 +44,8 @@ export class PeerController extends Emitter implements Controller {
   me: Color;
   /** Runs once, when both phones have the game. */
   onStart: () => void = () => {};
+  /** A chat message from the other phone. */
+  onChat: (text: string) => void = () => {};
   linkState: LinkState = { up: false, text: 'Connecting…' };
   private link: Link;
   private hosting: boolean;
@@ -186,6 +188,12 @@ export class PeerController extends Emitter implements Controller {
     else this.emit();
   }
 
+  sendChat(text: string): void {
+    const clean = text.trim().slice(0, 500);
+    if (!clean || !this.started || this.closed) return;
+    this.post({ t: 'chat', text: clean });
+  }
+
   canUndo(): boolean {
     return false;
   }
@@ -284,7 +292,10 @@ export class PeerController extends Emitter implements Controller {
     this.silent = false;
     this.peerLeft = false;
 
-    if (message.t === 'ping') this.onPing(message);
+    if (message.t === 'chat') {
+      const text = String(message.text || '').trim().slice(0, 500);
+      if (text) this.onChat(text);
+    } else if (message.t === 'ping') this.onPing(message);
     else if (message.t === 'sync') this.sendState();
     else if (message.t === 'state') this.adopt(message);
     else if (message.t === 'bye') this.peerLeft = true;

@@ -1,11 +1,22 @@
 // The board screen, shared by every way of playing.
 import type { PieceSymbol } from 'chess.js';
 import type { Controller } from '../play/controller.ts';
+import { PeerController } from '../play/peer.ts';
 import { formatClock, other, resultText, type Color } from '../chess/game.ts';
 import { BoardView, pieceUrl } from '../ui/board.ts';
 import { fill, h, setText } from '../ui/dom.ts';
 import { icon, type IconName } from '../ui/icons.ts';
-import { button, chips, confirmDialog, header, openLayer, toast, toggle, type Layer } from '../ui/widgets.ts';
+import {
+  button,
+  chips,
+  confirmDialog,
+  header,
+  openLayer,
+  textInput,
+  toast,
+  toggle,
+  type Layer,
+} from '../ui/widgets.ts';
 import { playSound } from '../ui/sound.ts';
 import { calmWeather } from '../ui/weather.ts';
 import { burst, clearFx, puff } from '../ui/fx.ts';
@@ -49,6 +60,19 @@ export function gameScreen(ctl: Controller): Screen {
   let movesList: HTMLElement | null = null;
   let timer = 0;
   let unsubscribe: () => void = () => {};
+  const peer = ctl instanceof PeerController ? ctl : null;
+  const chatLines: Array<{ mine: boolean; text: string }> = [];
+  let unreadChat = 0;
+  let chatList: HTMLElement | null = null;
+  if (peer) {
+    peer.onChat = (text) => {
+      chatLines.push({ mine: false, text });
+      if (chatLines.length > 200) chatLines.shift();
+      if (chatList) paintChat();
+      else unreadChat++;
+      renderActions();
+    };
+  }
 
   const board = new BoardView({
     canPick: (square) => {
@@ -148,7 +172,7 @@ export function gameScreen(ctl: Controller): Screen {
   function renderActions(): void {
     const over = !!ctl.game.result;
     // Rebuild only on change, so a tap is never lost to a redraw.
-    const key = over + ctl.resignLabel();
+    const key = over + ctl.resignLabel() + unreadChat;
     if (key === actionsKey) return;
     actionsKey = key;
     fill(
@@ -162,6 +186,7 @@ export function gameScreen(ctl: Controller): Screen {
             actionButton(ctl.resignLabel(), 'flag', () => ctl.resign()),
             actionButton('Draw', 'handshake', () => ctl.draw()),
           ],
+      peer ? actionButton(unreadChat ? 'Chat (' + unreadChat + ')' : 'Chat', 'message', showChat) : null,
       actionButton('Moves', 'list', showMoves),
       actionButton('Settings', 'settings', showSettings),
     );
@@ -245,6 +270,54 @@ export function gameScreen(ctl: Controller): Screen {
       row.appendChild(h('td', null, move.san));
     });
     return h('table', { class: 'scoresheet' }, h('tbody', null, rows));
+  }
+
+  function paintChat(): void {
+    if (!chatList) return;
+    fill(
+      chatList,
+      chatLines.length
+        ? chatLines.map((line) => h('div', { class: 'chat-line' + (line.mine ? ' mine' : '') }, line.text))
+        : [h('p', { class: 'muted' }, 'No messages yet')],
+    );
+    chatList.scrollTop = chatList.scrollHeight;
+  }
+
+  function showChat(): void {
+    if (!peer) return;
+    unreadChat = 0;
+    renderActions();
+    const input = textInput('', 'Message', 500);
+    const list = h('div', { class: 'chat-list' });
+    chatList = list;
+    paintChat();
+    const send = () => {
+      const text = input.value.trim().slice(0, 500);
+      if (!text) return;
+      input.value = '';
+      chatLines.push({ mine: true, text });
+      peer.sendChat(text);
+      paintChat();
+      input.focus();
+    };
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        send();
+      }
+    });
+    openLayer(
+      'sheet',
+      [
+        h('h2', null, 'Chat'),
+        list,
+        h('div', { class: 'chat-row' }, input, button('Send', send, 'primary', 'send')),
+      ],
+      () => {
+        chatList = null;
+      },
+    );
+    input.focus();
   }
 
   function showMoves(): void {

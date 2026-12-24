@@ -1568,6 +1568,44 @@ input.code-input {
   animation: rise 220ms var(--ease);
 }
 
+/* Chat with the other player, in the same sheet as the moves. */
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 44vh;
+  overflow-y: auto;
+  margin: 12px 0;
+}
+
+.chat-line {
+  align-self: flex-start;
+  max-width: 82%;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.chat-line.mine {
+  align-self: flex-end;
+  background: var(--raised);
+}
+
+.chat-row {
+  display: flex;
+  align-items: center;
+}
+
+.chat-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-row .btn {
+  margin-left: 8px;
+}
+
 /* The move list reads like a paper scoresheet. */
 .moves {
   max-height: 45vh;
