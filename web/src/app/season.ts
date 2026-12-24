@@ -126,13 +126,22 @@ function themeCss(season: Season): string {
     '.screen.game:before{content:"";position:absolute;z-index:-1;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(0,0,0,0.5) 100%);pointer-events:none}',
     // The home screen is lit from the top by the season's colour.
     '.screen.home:before{content:"";position:absolute;z-index:-1;top:0;left:0;right:0;height:360px;background:radial-gradient(ellipse 80% 100% at 50% 0%,' + glow + ',rgba(0,0,0,0) 100%);pointer-events:none}',
-    '.btn-primary,.clock.running{background:' + p.accent + ';color:' + p.ink + '}',
+    // background-color, not background, so the sheen on .btn-primary shows through.
+    // The glow under it carries the season's colour.
+    '.btn-primary{box-shadow:inset 0 1px 0 rgba(255,255,255,0.35),inset 0 -2px 0 rgba(0,0,0,0.16),0 8px 26px ' + tint(p.accent, 0.4) + '}',
+    '.btn-primary,.clock.running{background-color:' + p.accent + ';color:' + p.ink + '}',
     '.chip.on,.mode.featured{background:' + soft + ';border-color:' + edge + '}',
+    '.chip.on{box-shadow:inset 0 1px 0 rgba(255,255,255,0.14),0 4px 14px ' + tint(p.accent, 0.28) + '}',
     // The mode cards pick up the season's colour from the top-left corner.
     '.tiles .mode{background:linear-gradient(160deg,' + soft + ',rgba(255,255,255,0.03) 70%)}',
-    '.toggle input:checked+i,.dots i.on{background:' + p.accent + '}',
+    '.tiles .mode.featured{box-shadow:inset 0 1px 0 rgba(255,255,255,0.1),0 10px 28px ' + tint(p.accent, 0.24) + '}',
+    '.toggle input:checked+i{background:' + p.accent + ';box-shadow:inset 0 1px 2px rgba(0,0,0,0.28),0 0 14px ' + tint(p.accent, 0.4) + '}',
+    '.dots i.on{background:' + p.accent + '}',
     '.mode-icon,.section h2{color:' + p.accent + '}',
-    '.card.waiting,.code{border-color:' + edge + '}',
+    // The game's action keys answer a press in the season's colour.
+    '.action:active{background:' + soft + '}',
+    '.card.waiting{border-color:' + edge + ';background:' + soft + '}',
+    '.code{border-color:' + edge + '}',
     'input[type=text]:focus{outline-color:' + p.accent + '}',
     // Kept apart: a WebView that does not know :focus-visible drops the whole rule.
     'button:focus-visible{outline-color:' + p.accent + '}',
