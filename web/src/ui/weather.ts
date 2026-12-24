@@ -11,7 +11,7 @@ const RECIPES: { [id in SeasonId]: Array<[number, Kind]> } = {
   monsoon: [[80, 'rain'], [9, 'ripple']],
   autumn: [[16, 'fluff'], [7, 'shiuli']],
   'late-autumn': [[3, 'fog'], [28, 'chaff'], [7, 'leaf']],
-  winter: [[6, 'fog'], [64, 'dew'], [26, 'snow']],
+  winter: [[6, 'fog'], [64, 'dew']],
   spring: [[10, 'palash'], [8, 'marigold'], [2, 'butterfly']],
 };
 
@@ -606,7 +606,9 @@ export function showWeather(next: SeasonId | null, night = false): void {
 
 /** A tap pushes the weather near it away; the things pushed drift back into the wind. */
 export function gust(x: number, y: number, power = 1): void {
-  // One fixed wipe size, the same up, down and sideways.
+  // One fixed wipe size, the same up, down and sideways. Every change below is
+  // SET to a target, never compounded, so a slow stroke and a fast flick wipe
+  // exactly the same lane: no thin start, no beaded patches further along.
   const reach = 128;
   particles.forEach((p) => {
     if (p.kind === 'star') return;
@@ -617,25 +619,27 @@ export function gust(x: number, y: number, power = 1): void {
     const falloff = 1 - d / reach;
     if (p.kind === 'dew') {
       if (d < 96) {
-        // Inside the wipe: smeared away to one fixed smallness, then it regrows.
-        p.size = Math.max(0.5, p.size * 0.35);
+        // Inside the wipe: smeared to one fixed smallness, then it regrows.
+        p.size = Math.min(p.size, Math.max(0.5, p.angle * 0.18));
       } else {
-        // Just ahead of the finger the water beads up bigger (two strokes meeting
-        // at a corner bead up twice), like water gathering at a smear's edge.
-        p.size = Math.min(p.angle * 1.2, p.size * 1.18);
+        // Just ahead of the finger, water beads up to one fixed plumpness.
+        p.size = Math.min(p.angle * 1.15, Math.max(p.size, p.angle * 0.9));
       }
       return;
     }
     if (p.kind === 'fog') {
       // A lane wiped through mist stays clear a while, then re-forms slowly.
-      p.angle = Math.max(0.12, p.angle - 0.55 * falloff);
+      p.angle = Math.min(p.angle, 0.14 + 0.5 * (d / reach));
       p.gx = Math.max(-120, Math.min(120, p.gx + (dx / (d || 1)) * 60 * power));
       return;
     }
     // Light things and near things move further, equally in every direction.
+    // The push is approached, not added to, so fast and slow strokes match.
     const force = (300 * power * falloff * falloff) / Math.max(0.6, p.z);
-    p.gx = Math.max(-280, Math.min(280, p.gx + (dx / (d || 1)) * force));
-    p.gy = Math.max(-220, Math.min(220, p.gy + (dy / (d || 1)) * force));
+    const pushX = Math.max(-260, Math.min(260, (dx / (d || 1)) * force));
+    const pushY = Math.max(-260, Math.min(260, (dy / (d || 1)) * force));
+    p.gx += (pushX - p.gx) * 0.65;
+    p.gy += (pushY - p.gy) * 0.65;
   });
 }
 

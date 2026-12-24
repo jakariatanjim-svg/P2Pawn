@@ -72,8 +72,20 @@ await Promise.all([
     logLevel: 'warning',
   }),
   buildCss(),
-  cp(path.join(source, 'static/index.html'), path.join(out, 'index.html')),
   cp(path.join(source, 'static/pieces'), path.join(out, 'pieces'), { recursive: true }),
   cp(path.join(source, 'static/fonts'), path.join(out, 'fonts'), { recursive: true }),
 ]);
+// Stamp the bundle with its own hash, so a new build is always a new URL and
+// no cached copy from an earlier build can be served in its place.
+const stampSrc = (await readFile(path.join(out, 'app.js'), 'utf8')) + (await readFile(path.join(out, 'app.css'), 'utf8'));
+let stamp = 0x811c9dc5;
+for (let i = 0; i < stampSrc.length; i++) {
+  stamp ^= stampSrc.charCodeAt(i);
+  stamp = Math.imul(stamp, 0x01000193) >>> 0;
+}
+const v = stamp.toString(16).padStart(8, '0');
+const html = (await readFile(path.join(source, 'static/index.html'), 'utf8'))
+  .replace('src="app.js"', 'src="app.js?v=' + v + '"')
+  .replace('href="app.css"', 'href="app.css?v=' + v + '"');
+await writeFile(path.join(out, 'index.html'), html);
 console.log(`Built web ${version} into ${path.relative(root, out)}`);

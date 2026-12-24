@@ -110,15 +110,15 @@ function sky(id: string, day: Array<[number, string]>): string {
 
 function moon(x: number, y: number, r: number): string {
   const art =
-    glow('moon-halo', x, y, r * 2.1, r * 2.1, '#cfe0ff', 0.2) +
-    `<defs><mask id="moon-cut"><circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="#ffffff"/><circle cx="${n(x + r * 0.55)}" cy="${n(y - r * 0.3)}" r="${n(r * 0.92)}" fill="#000000"/></mask></defs>` +
+    glow('moon-halo', x, y, r * 1.9, r * 1.9, '#cfe0ff', 0.16) +
+    `<defs><mask id="moon-cut"><circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="#ffffff"/><circle cx="${n(x + r * 0.62)}" cy="${n(y - r * 0.32)}" r="${n(r * 0.88)}" fill="#000000"/></mask></defs>` +
     disc(x, y, r, '#fbf6dc', 'mask="url(#moon-cut)"');
   return `<g class="sky-body" data-x="${n(x)}" data-y="${n(y)}">${art}</g>`;
 }
 
 /** The sun by day, low and orange at either end of it, the moon by night. */
 function sun(id: string, x: number, y: number, halo: number, haloColor: string, r: number, color: string): string {
-  if (time === 'night') return moon(x, y - 8, r * 0.95);
+  if (time === 'night') return moon(x, y - 8, r * 1.15);
   const cy = time === 'day' ? y : y + 30;
   const art =
     time === 'day'
@@ -295,11 +295,24 @@ function hills(y: number, amp: number, color: string, seed: number, extra = ''):
 }
 
 function winter(): string {
+  // Snow falling in the scene itself, disappearing behind the hills.
+  const next = seeded(91);
+  let snow = '';
+  for (let i = 0; i < 30; i++) {
+    const x = next() * 360;
+    const y = next() * 60;
+    const r = 1.2 + next() * 1.7;
+    const dur = 9 + next() * 6;
+    const begin = (-(next() * dur)).toFixed(1);
+    const sway = next() * 10 - 5;
+    snow += `<g><animateTransform attributeName="transform" type="translate" values="0 0;${n(sway)} 215" dur="${n(dur)}s" begin="${begin}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0.85;0.85;0" keyTimes="0;0.12;0.88;1" dur="${n(dur)}s" begin="${begin}s" repeatCount="indefinite"/>${disc(x, y - 16, r, '#ffffff')}</g>`;
+  }
   return (
     sky('w-sky', [[0, '#3b5676'], [0.62, '#a8bfd1'], [1, '#e0e8ee']]) +
     sun('w-halo', 266, 62, 54, '#fff0c8', 15, '#fff5d8') +
     cloud(40, 42, 1.5, '#e8eef4', 0.85, drift(14, 31)) +
     cloud(238, 26, 1.1, '#dfe8f0', 0.8, drift(-11, 37)) +
+    snow +
     hills(110, 20, '#b9cbd9', 31, 'opacity="0.85"') +
     treeline(124, '#92a8bb', 3, 'opacity="0.75"') +
     glow('w-mist1', 100, 134, 190, 12, '#ffffff', 0.8, drift(26, 19)) +

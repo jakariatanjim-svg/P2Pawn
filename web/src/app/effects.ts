@@ -119,7 +119,7 @@ export function initEffects(): void {
     if (!dragging || !surprisesOn()) return;
     const dx = x - lastX;
     const dy = y - lastY;
-    const steps = Math.min(6, Math.max(1, Math.floor(Math.sqrt(dx * dx + dy * dy) / 24)));
+    const steps = Math.min(20, Math.max(1, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 18)));
     for (let i = 1; i <= steps; i++) {
       gust(lastX + (dx * i) / steps, lastY + (dy * i) / steps, 0.42);
     }
