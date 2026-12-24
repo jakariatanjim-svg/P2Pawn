@@ -571,6 +571,24 @@ summary {
   transform: scale(0.98);
 }
 
+/* On the home screen the mode cards rise one after another, in about 180 ms.
+   "backwards" fill, so the press scale above still works once they have landed. */
+.modes > .tiles,
+.modes > .mode {
+  -webkit-animation: rise 320ms var(--ease) backwards;
+  animation: rise 320ms var(--ease) backwards;
+}
+
+.modes > .mode:nth-child(2) {
+  -webkit-animation-delay: 60ms;
+  animation-delay: 60ms;
+}
+
+.modes > .mode:nth-child(3) {
+  -webkit-animation-delay: 120ms;
+  animation-delay: 120ms;
+}
+
 .mode > .icon:last-child {
   margin-left: 8px;
   color: var(--text-3);
