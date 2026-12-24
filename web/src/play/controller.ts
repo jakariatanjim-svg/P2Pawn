@@ -5,6 +5,8 @@ import type { Color, Game } from '../chess/game.ts';
 export interface Player {
   name: string;
   rating?: number;
+  /** Portrait shown in place of the colour circle, for computer opponents. */
+  avatar?: string;
 }
 
 export interface Notice {
