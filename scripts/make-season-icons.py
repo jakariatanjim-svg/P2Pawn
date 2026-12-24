@@ -6,9 +6,15 @@ what is behind it: a straw hat under the summer sun, an umbrella in the
 monsoon, kash flowers in autumn, paddy sheaves in late autumn, a bobble hat
 in the snow, and a flower crown in spring. The base icon has no prop.
 
-Needs Pillow. The knight comes from the Tatiana piece (CC BY-NC-SA 4.0 by
-sadsnake1; the credit also stays in the adaptive icon files). Run from the
-repo root:
+Design rules (from app-icon-design skill research): the mark fills most of
+the canvas and reads at 29px, props share the knight's dark outline and one
+light direction (from above), every part is a bold filled shape, and small
+detail that dies at launcher size is left out.
+
+Geometry is computed from landmarks on the knight (fractions of its box),
+so a refinement is a number change. Needs Pillow. The knight comes from the
+Tatiana piece (CC BY-NC-SA 4.0 by sadsnake1; the credit also stays in the
+adaptive icon files). Run from the repo root:
 
     python3 scripts/make-season-icons.py
 """
@@ -21,9 +27,10 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MASTER = 1024
 DENSITIES = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
-KNIGHT_H = 600
-# Props that belong behind the knight (plants, umbrella held behind the neck).
-BEHIND_KNIGHT = {'monsoon', 'autumn', 'late_autumn'}
+KNIGHT_H = 630
+INK = (34, 32, 30, 255)
+# Props that belong behind the knight (plants; the umbrella shaft separately).
+BEHIND_KNIGHT = {'autumn', 'late_autumn'}
 
 
 def over(base, layer, blur=0):
@@ -57,8 +64,22 @@ def knight_box():
     return (MASTER - w) // 2, (MASTER - KNIGHT_H) // 2, w, KNIGHT_H
 
 
+BOX = knight_box()
+
+
+def pt(fx, fy):
+    """Point on the knight: fraction across/down its bounding box."""
+    x, y, w, h = BOX
+    return (x + fx * w, y + fy * h)
+
+
+# Crest landmarks as fractions of the knight box (measured from the piece):
+# front of crest, ear notch, ear tip, back of crest, neck slope.
+CREST = [(0.258, 0.143), (0.340, 0.120), (0.440, 0.027), (0.579, 0.120), (0.711, 0.198)]
+
+
 def draw_knight(canvas):
-    x, y, w, h = knight_box()
+    x, y, w, h = BOX
     knight = KNIGHT.resize((w, h), Image.LANCZOS)
     shadow = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
     alpha = knight.split()[3].point(lambda a: int(a * 0.42))
@@ -70,23 +91,46 @@ def draw_knight(canvas):
     return x, y, w, h
 
 
+def ground_shadow(canvas):
+    layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    d.ellipse([232, 800, 792, 878], fill=(10, 16, 10, 105))
+    over(canvas, layer, blur=12)
+
+
 def rotate(layer, angle, center):
     return layer.rotate(angle, resample=Image.BICUBIC, center=center)
+
+
+def bezier(p0, p1, p2, n=16):
+    pts = []
+    for i in range(n + 1):
+        t = i / n
+        pts.append(((1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
+                    (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]))
+    return pts
 
 
 def winter_hat():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     red = (196, 48, 52, 255)
+    dark_red = (158, 36, 40, 170)
     cream = (246, 240, 223, 255)
-    # Snug dome sitting over the ears, with the pompom on its upper edge.
-    d.pieslice([322, 210, 654, 410], 180, 360, fill=red)
-    for point in [(385, 335), (488, 345), (592, 330)]:
-        d.line([(488, 232), point], fill=(150, 34, 38, 130), width=6)
-    d.line([(365, 325), (495, 310), (635, 355)], fill=cream, width=56, joint='curve')
-    d.ellipse([337, 297, 393, 353], fill=cream)
-    d.ellipse([607, 327, 663, 383], fill=cream)
-    d.ellipse([572, 210, 652, 290], fill=cream)
+    # Dome over the ears, ribbed knit, cream brim, pompom on the upper edge.
+    d.pieslice([328, 206, 678, 406], 180, 360, fill=red, outline=INK, width=12)
+    for fx in (0.33, 0.43, 0.53, 0.63):
+        x = pt(fx, 0)[0]
+        top = 306 - 100 * math.sqrt(max(0.0, 1 - ((x - 503) / 175) ** 2))
+        d.line([(x, top + 16), (x, 332)], fill=dark_red, width=7)
+    band = [pt(0.22, 0.17), pt(0.47, 0.15), pt(0.74, 0.23)]
+    d.line(band, fill=INK, width=62, joint='curve')
+    d.line(band, fill=cream, width=46, joint='curve')
+    for cx, cy in (band[0], band[-1]):
+        d.ellipse([cx - 31, cy - 31, cx + 31, cy + 31], fill=INK)
+        d.ellipse([cx - 23, cy - 23, cx + 23, cy + 23], fill=cream)
+    px, py = pt(0.70, 0.09)
+    d.ellipse([px - 40, py - 40, px + 40, py + 40], fill=cream, outline=INK, width=12)
     return layer
 
 
@@ -94,13 +138,17 @@ def straw_hat():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     straw = (232, 196, 110, 255)
-    darker = (214, 172, 79, 255)
-    # Wide brim centred on the head, low crown, rusty ribbon at its base.
-    d.ellipse([252, 282, 728, 380], fill=straw)
-    d.ellipse([362, 195, 618, 338], fill=darker)
-    d.line([(388, 304), (442, 328), (490, 336), (538, 328), (592, 304)],
-           fill=(172, 82, 47, 255), width=30, joint='curve')
-    return rotate(layer, -6, (490, 331))
+    darker = (216, 174, 81, 255)
+    # Thick lens-shaped brim with a slight lift at the tips, domed crown, ribbon.
+    left, right = pt(-0.01, 0.17), pt(0.90, 0.21)
+    upper = bezier(left, pt(0.45, 0.13), right)
+    lower = bezier(right, pt(0.45, 0.30), left)
+    d.polygon(upper + lower, fill=straw, outline=INK, width=11)
+    d.pieslice([362, 188, 638, 352], 180, 360, fill=darker, outline=INK, width=12)
+    ribbon = [pt(0.30, 0.17), pt(0.45, 0.21), pt(0.63, 0.19)]
+    d.line(ribbon, fill=INK, width=42, joint='curve')
+    d.line(ribbon, fill=(172, 82, 47, 255), width=31, joint='curve')
+    return rotate(layer, -4, pt(0.45, 0.21))
 
 
 def umbrella():
@@ -108,13 +156,21 @@ def umbrella():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     red = (202, 54, 51, 255)
-    dark = (38, 36, 36, 255)
-    d.pieslice([232, 180, 792, 480], 180, 360, fill=red)
-    for cx in range(272, 760, 76):
-        d.ellipse([cx - 38, 302, cx + 38, 356], fill=red)
-    for point in [(282, 332), (402, 344), (512, 348), (622, 344), (742, 332)]:
-        d.line([(512, 208), point], fill=(150, 34, 34, 150), width=6)
-    d.line([(512, 162), (512, 218)], fill=dark, width=9)
+    shade = (178, 40, 43, 255)
+    # Panelled canopy: alternate panels in a deeper red, one dark outline.
+    d.pieslice([232, 190, 792, 470], 180, 360, fill=red)
+    for i in range(6):
+        if i % 2:
+            d.pieslice([232, 190, 792, 470], 180 + i * 30, 180 + (i + 1) * 30, fill=shade)
+    d.pieslice([232, 190, 792, 470], 180, 360, outline=INK, width=12)
+    for cx in range(272, 760, 80):
+        d.ellipse([cx - 40, 302, cx + 40, 358], fill=red)
+    for point in [(282, 338), (402, 350), (512, 354), (622, 350), (742, 338)]:
+        d.line([(512, 218), point], fill=(140, 30, 32, 160), width=7)
+    for cx in range(272, 760, 80):
+        d.arc([cx - 40, 302, cx + 40, 358], 0, 180, fill=INK, width=10)
+    d.arc([300, 215, 560, 365], 180, 270, fill=(255, 255, 255, 110), width=16)
+    d.line([(512, 182), (512, 232)], fill=INK, width=10)
     return layer
 
 
@@ -123,13 +179,12 @@ def umbrella_shaft():
     # only the hooked handle shows beside it.
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    dark = (38, 36, 36, 255)
-    d.line([(512, 300), (782, 468)], fill=dark, width=11)
-    d.arc([738, 426, 840, 528], 180, 410, fill=dark, width=11)
+    d.line([(512, 315), (808, 490)], fill=INK, width=14)
+    d.arc([738, 420, 876, 558], 180, 410, fill=INK, width=14)
     return layer
 
 
-def flower(x, y, r, petal, center=(247, 183, 49, 255)):
+def flower(x, y, r, petal, center=(225, 140, 35, 255)):
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     for k in range(5):
@@ -142,13 +197,19 @@ def flower(x, y, r, petal, center=(247, 183, 49, 255)):
 
 def flower_crown():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
-    p0, p1, p2 = (350, 340), (430, 210), (615, 325)
+    curve = bezier(pt(0.21, 0.21), pt(0.35, -0.02), pt(0.70, 0.19), n=24)
+    # Leaves tucked under the flowers.
+    for t in (0.14, 0.38, 0.62, 0.86):
+        leaf = Image.new('RGBA', layer.size, (0, 0, 0, 0))
+        ld = ImageDraw.Draw(leaf)
+        x, y = curve[round(t * 24)]
+        ld.ellipse([x - 20, y + 6, x + 20, y + 28], fill=(96, 140, 84, 255), outline=INK, width=6)
+        over(layer, rotate(leaf, -24 if t < 0.5 else 24, (x, y + 16)))
     petals = [(242, 139, 180, 255), (255, 209, 102, 255), (250, 246, 238, 255)]
-    for i in range(7):
-        t = i / 6
-        x = (1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0]
-        y = (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]
-        over(layer, flower(x, y, 27, petals[i % 3]))
+    radii = [26, 29, 31, 31, 31, 29, 26]
+    for i, r in enumerate(radii):
+        x, y = curve[round(i / 6 * 24)]
+        over(layer, flower(x, y, r, petals[i % 3]))
     return layer
 
 
@@ -157,16 +218,22 @@ def plume(layer, x, y, height, lean):
     tip = (x + lean, y - height)
     base_head = (x + lean * 0.52, y - height * 0.48)
     mid = ((tip[0] + base_head[0]) / 2, (tip[1] + base_head[1]) / 2)
-    w = 21
-    d.line([(x, y), tip], fill=(122, 150, 105, 255), width=6)
-    for dx in (-17, 0, 17):
-        d.polygon([(tip[0] + dx * 0.4, tip[1]), (mid[0] + dx + w, mid[1]),
-                   (base_head[0] + dx + w * 0.35, base_head[1]),
-                   (base_head[0] + dx - w * 0.35, base_head[1]), (mid[0] + dx - w, mid[1])],
-                  fill=(250, 248, 240, 238))
+    stem = (110, 145, 100, 255)
+    d.line([(x, y), tip], fill=stem, width=7)
+    # Feathery side branches along the upper stem.
+    for s, side in [(0.58, -1), (0.70, 1), (0.82, -1), (0.92, 1)]:
+        bx = x + (tip[0] - x) * s
+        by = y + (tip[1] - y) * s
+        ex, ey = bx + side * 30, by - 52
+        d.line([(bx, by), (ex, ey)], fill=(214, 228, 196, 255), width=5)
+        d.ellipse([ex - 11, ey - 24, ex + 11, ey + 10], fill=(250, 248, 240, 250))
+    w = 19
+    d.polygon([tip, (mid[0] + w, mid[1]), (base_head[0] + w * 0.35, base_head[1]),
+               (base_head[0] - w * 0.35, base_head[1]), (mid[0] - w, mid[1])],
+              fill=(250, 248, 240, 245))
     for dx in (-10, 0, 10):
         d.line([(base_head[0] + dx // 2, base_head[1] + 16),
-                (tip[0] + dx, tip[1] + 34)], fill=(255, 255, 255, 210), width=3)
+                (tip[0] + dx, tip[1] + 34)], fill=(255, 255, 255, 220), width=3)
 
 
 def kash():
@@ -178,32 +245,39 @@ def kash():
     return layer
 
 
-def sheaf(origin_x, base_y, tops):
+def sheaf(bind_x, tops):
+    # A tied bundle: stems fan from the tops down to a bound waist.
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     gold = (234, 188, 77, 255)
+    grain_edge = (146, 108, 44, 255)
     stem = (160, 124, 52, 255)
+    bind = (bind_x, 868)
     for tx, ty in tops:
-        d.line([(origin_x, base_y), (tx, ty)], fill=stem, width=7)
+        d.line([(tx, ty), bind], fill=stem, width=7)
         for k in range(6):
             t = k / 5
-            gx = tx + (tx - origin_x) * 0.10 * t + (15 if k % 2 else -15)
-            gy = ty + 66 * t
-            d.ellipse([gx - 13, gy - 32, gx + 13, gy + 32], fill=gold)
+            gx = tx + (bind[0] - tx) * 0.16 * t + (16 if k % 2 else -16)
+            gy = ty + 84 * t
+            d.ellipse([gx - 16, gy - 38, gx + 16, gy + 38], fill=gold, outline=grain_edge, width=5)
+    for dx in (-16, 0, 16):
+        d.line([bind, (bind_x + dx, 988)], fill=stem, width=7)
+    d.polygon([(bind_x - 27, 852), (bind_x + 27, 852), (bind_x + 23, 886), (bind_x - 23, 886)],
+              fill=(150, 84, 40, 255), outline=INK, width=8)
     return layer
 
 
 def paddy():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
-    over(layer, sheaf(170, 980, [(118, 730), (165, 690), (214, 724), (258, 770)]))
-    over(layer, sheaf(852, 980, [(770, 760), (812, 700), (858, 716), (904, 750), (946, 796)]))
+    over(layer, sheaf(205, [(110, 690), (160, 645), (215, 685), (262, 735)]))
+    over(layer, sheaf(826, [(758, 725), (808, 660), (856, 680), (906, 715), (950, 765)]))
     return layer
 
 
 def scene_base():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    d.ellipse([212, 200, 812, 800], fill=(249, 240, 211, 30))
+    d.ellipse([205, 170, 819, 784], fill=(249, 240, 211, 26))
     return layer
 
 
@@ -219,10 +293,10 @@ def scene_monsoon():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     rng = random.Random(11)
-    for _ in range(38):
+    for _ in range(34):
         x = rng.randrange(-40, MASTER)
         y = rng.randrange(0, MASTER - 140)
-        d.line([(x, y), (x - 20, y + 78)], fill=(190, 230, 255, 100), width=6)
+        d.line([(x, y), (x - 20, y + 78)], fill=(190, 230, 255, 105), width=7)
     d.ellipse([182, 896, 842, 972], fill=(140, 205, 225, 66))
     return layer
 
@@ -241,7 +315,7 @@ def scene_late_autumn():
     d = ImageDraw.Draw(layer)
     d.ellipse([64, 84, 264, 284], fill=(249, 240, 211, 120))
     for y in (612, 736, 848):
-        d.rectangle([0, y, MASTER, y + 26], fill=(255, 255, 255, 30))
+        d.rectangle([0, y, MASTER, y + 26], fill=(255, 255, 255, 28))
     return layer
 
 
@@ -249,7 +323,7 @@ def scene_winter():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     rng = random.Random(23)
-    for _ in range(90):
+    for _ in range(70):
         x = rng.randrange(0, MASTER)
         y = rng.randrange(0, MASTER - 120)
         r = rng.randrange(4, 12)
@@ -263,13 +337,13 @@ def scene_winter():
 def scene_spring():
     layer = Image.new('RGBA', (MASTER, MASTER), (0, 0, 0, 0))
     rng = random.Random(31)
-    petals = [(242, 139, 180, 210), (255, 209, 102, 210), (250, 246, 238, 200)]
-    for i in range(18):
-        x = rng.randrange(30, MASTER - 30)
-        y = rng.randrange(30, MASTER - 160)
+    petals = [(242, 139, 180, 200), (255, 209, 102, 200), (250, 246, 238, 190)]
+    for i in range(12):
+        x = rng.randrange(40, MASTER - 40)
+        y = rng.randrange(40, MASTER - 170)
         petal = Image.new('RGBA', layer.size, (0, 0, 0, 0))
         d = ImageDraw.Draw(petal)
-        d.ellipse([x - 17, y - 9, x + 17, y + 9], fill=petals[i % 3])
+        d.ellipse([x - 22, y - 12, x + 22, y + 12], fill=petals[i % 3])
         over(layer, rotate(petal, rng.randrange(0, 360), (x, y)))
     return layer
 
@@ -293,6 +367,7 @@ def render(name, top, bottom, scene, prop):
         over(canvas, umbrella_shaft())
     elif prop and name in BEHIND_KNIGHT:
         over(canvas, prop())
+    ground_shadow(canvas)
     draw_knight(canvas)
     if prop and name not in BEHIND_KNIGHT - {'monsoon'}:
         over(canvas, prop())
