@@ -3,13 +3,15 @@
    No flexbox `gap`, `aspect-ratio` or `inset` either, for the same reason. */
 :root {
   --base: #0f1318;
-  --panel: rgba(255, 255, 255, 0.06);
-  --raised: rgba(255, 255, 255, 0.11);
-  --line: rgba(255, 255, 255, 0.1);
+  --panel: rgba(255, 255, 255, 0.07);
+  --raised: rgba(255, 255, 255, 0.12);
+  --line: rgba(255, 255, 255, 0.11);
+  /* Surfaces catch a little light along their top edge, like glass. */
+  --edge: rgba(255, 255, 255, 0.06);
   --sheet: #1a1f27;
-  --text: #f4f1ea;
-  --text-2: #bfc3ca;
-  --text-3: #8f95a0;
+  --text: #f6f3ec;
+  --text-2: #c6cad2;
+  --text-3: #969ca6;
   --danger: #e5484d;
   --serif: 'Instrument Serif', Georgia, serif;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -39,6 +41,8 @@ body {
   color: var(--text);
   font: 16px/1.5 Roboto, system-ui, sans-serif;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -203,6 +207,7 @@ img {
   flex: 1;
   min-width: 0;
   font: 400 26px/1.2 var(--serif);
+  letter-spacing: -0.01em;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -248,14 +253,17 @@ img {
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 0 20px;
+  padding: 0 24px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--panel);
+  /* Light along the top, a shade beneath: a pill you can feel. */
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 -2px 0 rgba(0, 0, 0, 0.12);
   color: var(--text);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.01em;
-  transition: transform 120ms var(--ease), background-color 160ms var(--ease);
+  transition: transform 120ms var(--ease), background-color 160ms var(--ease),
+    border-color 160ms var(--ease);
 }
 
 .btn:active {
@@ -268,19 +276,25 @@ img {
 
 .btn-primary {
   border-color: transparent;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px rgba(0, 0, 0, 0.28);
+  /* The season's colour arrives as the background-color; this sheen sits on top. */
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 55%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 0, 0, 0.16),
+    0 8px 24px rgba(0, 0, 0, 0.32);
   font-weight: 600;
 }
 
 .btn-ghost {
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
   color: var(--text-2);
 }
 
 .btn-danger {
   border-color: transparent;
   background: var(--danger);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -2px 0 rgba(0, 0, 0, 0.18),
+    0 8px 24px rgba(229, 72, 77, 0.35);
   color: #ffffff;
 }
 
@@ -292,13 +306,14 @@ img {
   width: 48px;
   height: 48px;
   padding: 0;
-  border: 0;
-  border-radius: 16px;
-  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--edge);
 }
 
 .icon-btn:active {
-  background: var(--panel);
+  background: var(--raised);
 }
 
 .chips {
@@ -311,12 +326,14 @@ img {
   min-width: 56px;
   min-height: 44px;
   margin: 4px;
-  padding: 0 16px;
+  padding: 0 18px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 999px;
   background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--edge), inset 0 -2px 0 rgba(0, 0, 0, 0.1);
   color: var(--text-2);
-  transition: transform 120ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
+  transition: transform 120ms var(--ease), background-color 160ms var(--ease),
+    border-color 160ms var(--ease);
 }
 
 .chip:active {
@@ -331,6 +348,8 @@ img {
 .chips.sets .chip {
   flex: 1 1 40%;
   padding: 12px 4px 8px;
+  /* Piece-set tiles are cards, not pills. */
+  border-radius: 24px;
 }
 
 .set-preview {
@@ -373,8 +392,9 @@ input[type='text'] {
   height: 48px;
   padding: 0 16px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
   -webkit-user-select: text;
   user-select: text;
 }
@@ -395,7 +415,9 @@ input[type='text']:focus {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--edge);
   cursor: pointer;
+  transition: border-color 160ms var(--ease);
 }
 
 .toggle input {
@@ -411,6 +433,7 @@ input[type='text']:focus {
   margin-left: 12px;
   border-radius: 14px;
   background: var(--raised);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 
 .toggle i:after {
@@ -422,7 +445,7 @@ input[type='text']:focus {
   height: 20px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   transition: transform 160ms var(--ease);
 }
 
@@ -537,7 +560,7 @@ summary {
 
 .title-card-name {
   font: 400 56px/1 var(--serif);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   -webkit-animation: title-rise 900ms var(--ease) backwards;
   animation: title-rise 900ms var(--ease) backwards;
 }
@@ -581,7 +604,7 @@ summary {
 .brand h1 {
   flex: 1;
   font: 400 36px/1 var(--serif);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .home .page {
@@ -596,7 +619,7 @@ summary {
   overflow: hidden;
   border-radius: 24px;
   background: var(--panel);
-  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
 }
 
 .hero svg {
@@ -605,7 +628,8 @@ summary {
   height: 100%;
 }
 
-/* A soft vignette pulls the eye to the middle of the picture. */
+/* A soft vignette pulls the eye to the middle of the picture, and a hairline
+   ring frames it — painted above the scene, since this layer sits over it. */
 .hero:after {
   content: "";
   position: absolute;
@@ -615,6 +639,7 @@ summary {
   bottom: 0;
   left: 0;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.42) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   pointer-events: none;
 }
 
@@ -626,13 +651,14 @@ summary {
   bottom: 0;
   left: 0;
   padding: 40px 16px 12px;
-  background: linear-gradient(180deg, rgba(6, 9, 13, 0) 0%, rgba(6, 9, 13, 0.78) 100%);
+  background: linear-gradient(180deg, rgba(6, 9, 13, 0) 0%, rgba(6, 9, 13, 0.84) 100%);
   color: #ffffff;
 }
 
 .season-name {
   font: 400 46px/1 var(--serif);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45);
 }
 
 .season-months {
@@ -655,6 +681,7 @@ summary {
   margin-left: 6px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.45);
+  transition: width 240ms var(--ease), background-color 240ms var(--ease);
 }
 
 .dots i.on {
@@ -672,6 +699,7 @@ summary {
   width: 100%;
   border: 1px solid var(--line);
   background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--edge), 0 1px 2px rgba(0, 0, 0, 0.16);
   text-align: left;
 }
 
@@ -680,7 +708,8 @@ summary {
   margin-top: 10px;
   padding: 14px;
   border-radius: 22px;
-  transition: transform 160ms var(--ease);
+  transition: transform 160ms var(--ease), background-color 160ms var(--ease),
+    border-color 160ms var(--ease);
 }
 
 .mode:active {
@@ -718,8 +747,10 @@ summary {
   width: 44px;
   height: 44px;
   margin-right: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 14px;
   background: var(--raised);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .mode-text {
@@ -736,7 +767,7 @@ summary {
 
 .mode-text strong {
   font-size: 19px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
@@ -816,6 +847,7 @@ summary {
   margin-top: 8px;
   padding: 8px 16px;
   border-radius: 16px;
+  transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
 }
 
 .row-item .icon {
@@ -835,6 +867,7 @@ summary {
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--edge), 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 
 /* Long names and codes are cut short instead of wrapping. */
@@ -875,6 +908,7 @@ summary {
   border: 1px dashed var(--line);
   border-radius: 20px;
   background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   font-family: monospace;
   font-size: 28px;
   letter-spacing: 1px;
@@ -953,6 +987,7 @@ input.code-input {
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--edge), 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 
 .player.turned {
@@ -972,6 +1007,7 @@ input.code-input {
 
 .avatar.w {
   background: #f1ede4;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
   color: #23262b;
 }
 
@@ -1022,6 +1058,7 @@ input.code-input {
   padding: 6px 12px;
   border-radius: 14px;
   background: rgba(0, 0, 0, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   font-size: 24px;
   font-weight: 500;
   line-height: 1.3;
@@ -1315,6 +1352,7 @@ input.code-input {
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--sheet);
+  box-shadow: inset 0 1px 0 var(--edge);
   font-size: 14px;
 }
 
@@ -1331,6 +1369,7 @@ input.code-input {
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--edge), 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 
 .action {
@@ -1347,7 +1386,7 @@ input.code-input {
   background: transparent;
   color: var(--text-2);
   font-size: 12px;
-  transition: transform 140ms var(--ease);
+  transition: transform 140ms var(--ease), background-color 140ms var(--ease);
 }
 
 .action:active {
@@ -1430,7 +1469,7 @@ input.code-input {
   overflow-y: auto;
   border: 1px solid var(--line);
   background: var(--sheet);
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 var(--edge), 0 -12px 40px rgba(0, 0, 0, 0.35);
 }
 
 .dialog {
@@ -1438,6 +1477,7 @@ input.code-input {
   max-height: 100%;
   padding: 24px;
   border-radius: 24px;
+  box-shadow: inset 0 1px 0 var(--edge), 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
 .sheet {
@@ -1494,9 +1534,9 @@ input.code-input {
   margin: 0 auto;
   padding: 12px 16px;
   z-index: 200;
-  border-radius: 16px;
+  border-radius: 18px;
   background: #f4f1ea;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 14px 36px rgba(0, 0, 0, 0.4);
   color: #14181e;
   text-align: center;
   -webkit-animation: rise 220ms var(--ease);
@@ -1689,4 +1729,82 @@ input.code-input {
   to {
     left: 110%;
   }
+}
+
+/* ------------------------------------------------- desktop affordances */
+
+/* A mouse gets quiet feedback too; thumbs already have :active. Kept to
+   colour and border only — no motion that answers nothing. */
+@media (hover: hover) and (pointer: fine) {
+  .btn:not(.btn-primary):not(.btn-danger):not(.btn-ghost):hover {
+    background-color: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+
+  .btn-ghost:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .btn-primary:hover,
+  .btn-danger:hover {
+    -webkit-filter: brightness(1.07);
+    filter: brightness(1.07);
+  }
+
+  .chip:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .mode:hover,
+  .row-item:hover,
+  .toggle:hover {
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .mode:hover,
+  .row-item:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+
+  /* A small lift under the cursor; :not(:active) keeps the press scale. */
+  .btn:not(:active):hover,
+  .chip:not(:active):hover,
+  .mode:not(:active):hover {
+    transform: translateY(-1px);
+  }
+
+  .icon-btn:hover {
+    background: var(--raised);
+  }
+
+  .action:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+  }
+}
+
+/* A slim scrollbar for desktop browsers; phones keep their overlay. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.18);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.32);
+  background-clip: padding-box;
+}
+
+::selection {
+  background: rgba(255, 255, 255, 0.22);
 }
