@@ -66,13 +66,22 @@ export function settingsScreen(): Screen {
     run();
   }
 
+  let checkButton: HTMLButtonElement | null = null;
   function checkNow(): void {
+    if (checkButton) checkButton.disabled = true;
+    const done = () => {
+      if (checkButton) checkButton.disabled = false;
+    };
     findUpdate(true).then(
       (release) => {
         if (release) fill(update, updateCard(release));
         else toast('You have the latest version');
+        done();
       },
-      () => toast('Could not reach GitHub'),
+      () => {
+        toast("Couldn't check, try again later");
+        done();
+      },
     );
   }
 
@@ -180,7 +189,9 @@ export function settingsScreen(): Screen {
       section(
         'About',
         h('p', { class: 'muted' }, 'P2Pawn ' + APP_VERSION + (APP_COMMIT ? ' (' + APP_COMMIT + ')' : '')),
-        isApp ? h('div', { class: 'row' }, button('Check for updates', checkNow)) : null,
+        isApp
+          ? h('div', { class: 'row' }, (checkButton = button('Check for updates', checkNow)))
+          : null,
         update,
         h('div', { class: 'row' }, button('Source code', () => openUrl(SOURCE), 'ghost')),
         h(
