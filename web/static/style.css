@@ -97,6 +97,37 @@ body {
   opacity: 0;
 }
 
+/* Tool choices on the winter window: axe, hammer, smelter. */
+.glass-tools {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+}
+
+.glass-tool {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(8, 20, 32, 0.55);
+  color: #dff4ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.glass-tool.on {
+  background: rgba(64, 170, 225, 0.85);
+  border-color: #ffffff;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(90, 200, 245, 0.65);
+}
+
 /* Weather behind, app in front. */
 .weather {
   position: fixed;

@@ -92,7 +92,10 @@ interface Shard {
   age: number;
   life: number;
   delay: number; // neighbours let go a beat after the blow that shook them
+  steam?: boolean; // vapour off the smelter, not a piece of ice
 }
+
+type ToolId = 'axe' | 'hammer' | 'torch';
 
 interface Strike {
   x: number;
@@ -100,6 +103,7 @@ interface Strike {
   at: number;
   hit: boolean; // whether the axe has landed yet
   power: number; // 0.35 for a tap, up to 1 held to full charge
+  tool: ToolId;
 }
 
 interface CrackLine {
@@ -294,7 +298,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   canvas.width = width;
   canvas.height = height;
   const hintText: { [id in SeasonId]?: string } = {
-    winter: 'Tap to hit — hold to charge a heavy blow',
+    winter: 'Choose a tool — tap or hold to break the ice',
     monsoon: 'Wipe the rain off with your finger',
     autumn: 'Tap a leaf to shake it loose',
     spring: 'Tap the bird',
@@ -303,6 +307,32 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   if (!hintText[season]) hint.className = 'hint gone';
   host.insertBefore(canvas, before);
   host.appendChild(hint);
+  let tool: ToolId = 'axe';
+  let toolsEl: HTMLElement | null = null;
+  if (season === 'winter') {
+    const box = h('div', { class: 'glass-tools' });
+    toolsEl = box;
+    const tools: Array<[ToolId, string, string]> = [
+      ['axe', 'Axe', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 3.5c3 .8 5.2 3 6 6l-4.8 1.6-1.6-4.7z" fill="currentColor" stroke="none"/><path d="M13.8 6.8L5 20"/><path d="M8.5 12.5l2.2 2.2"/></svg>'],
+      ['hammer', 'Hammer', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h9v5H9z" fill="currentColor" stroke="none"/><path d="M13.5 7.5L6 20"/><path d="M6 20l-2 1.5"/></svg>'],
+      ['torch', 'Smelter', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5c.8 3-2.2 4.6-2.2 7.3a4.4 4.4 0 0 0 8.8 0c0-1.8-.7-3-1.4-4.4-.4 1.2-1.1 2-2.2 2.4.4-2.2-.7-4.6-3-5.3z" fill="currentColor" stroke="none"/></svg>'],
+    ];
+    tools.forEach(([id, label, svg]) => {
+      const btn = h('button', { class: 'glass-tool' + (id === tool ? ' on' : ''), 'aria-label': label, title: label }) as HTMLButtonElement;
+      btn.innerHTML = svg;
+      btn.addEventListener('click', () => {
+        tool = id;
+        const all = toolsEl ? toolsEl.querySelectorAll('.glass-tool') : [];
+        all.forEach((el) => el.classList.toggle('on', el === btn));
+      });
+      toolsEl.appendChild(btn);
+    });
+    const swallow = (e: Event) => e.stopPropagation();
+    box.addEventListener('mousedown', swallow);
+    box.addEventListener('touchstart', swallow);
+    box.addEventListener('pointerdown', swallow);
+    host.appendChild(box);
+  }
   const c = canvas.getContext('2d') as CanvasRenderingContext2D;
   const animate = motionAllowed();
   const misted = season === 'winter' || season === 'monsoon';
@@ -331,10 +361,13 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   const solid = new Uint8Array(COLS * ROWS).fill(1);
   const freeze = new Float32Array(COLS * ROWS).fill(1);
   let charging: { x: number; y: number; at: number; fired: boolean } | null = null;
+  const chargeTime = () => (tool === 'hammer' ? 1200 : 900);
+  const swingSpan = (s: Strike) => (s.tool === 'hammer' ? 820 : 640) - 180 * s.power;
+  const radiusFor = (t: ToolId, p: number) => (34 + 26 * p) * (t === 'hammer' ? 1.45 : 1);
   let brokenAt = 0;
   let reicing = false;
   let reiceT = 0;
-  const MELT_AT = Math.max(10, Math.floor(COLS * ROWS * 0.1));
+  const MELT_AT = Math.max(10, Math.floor(COLS * ROWS * 0.35));
   const rings: Array<{ x: number; y: number; at: number; power: number }> = [];
   let shakeAt = 0;
   let shakePow = 0;
@@ -665,21 +698,28 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       if (reicing) {
         reiceT = Math.min(1, reiceT + dt / 0.9);
         ice.clearRect(0, 0, width, height);
-        ice.globalAlpha = reiceT;
-        ice.drawImage(iceFull.canvas, 0, 0);
-        ice.globalAlpha = 1;
         const maxD = Math.max(1, Math.min(COLS, ROWS) / 2);
         for (let i = 0; i < solid.length; i++) {
           const cx = i % COLS;
           const cy = (i / COLS) | 0;
           const edgeDist = Math.min(cx, cy, COLS - 1 - cx, ROWS - 1 - cy);
-          const on = reiceT * (maxD + 1) > edgeDist;
-          solid[i] = on ? 1 : 0;
-          freeze[i] = on ? 1 : 0;
+          const local = Math.max(0, Math.min(1, (reiceT - (edgeDist / (maxD + 1)) * 0.75) / 0.25));
+          if (local <= 0) {
+            solid[i] = 0;
+            freeze[i] = 0;
+            continue;
+          }
+          solid[i] = local >= 1 ? 1 : solid[i];
+          freeze[i] = local >= 1 ? 1 : 0;
+          ice.globalAlpha = local;
+          ice.drawImage(iceFull.canvas, cx * CELL, cy * CELL, CELL, CELL, cx * CELL, cy * CELL, CELL, CELL);
         }
+        ice.globalAlpha = 1;
         if (reiceT >= 1) {
           reicing = false;
           brokenAt = 0;
+          solid.fill(1);
+          freeze.fill(1);
         }
       } else if (counted === 0) {
         if (!brokenAt) brokenAt = now;
@@ -707,13 +747,14 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         }
         if (s.age > s.life || s.y > height + 50) shards.splice(i, 1);
       }
-      if (charging && !charging.fired && now - charging.at >= 900) fireStrike(1);
+      if (charging && tool === 'torch') heatIce(dt);
+      else if (charging && !charging.fired && now - charging.at >= chargeTime()) fireStrike(1);
       for (let i = strikes.length - 1; i >= 0; i--) {
         const s = strikes[i];
-        const t = (now - s.at) / (640 - 180 * s.power);
+        const t = (now - s.at) / swingSpan(s);
         if (t >= 0.5 && !s.hit) {
           s.hit = true;
-          breakIce(s.x, s.y, 24 + 16 * s.power, s.power);
+          breakIce(s.x, s.y, radiusFor(s.tool, s.power), s.power);
         }
         if (t > 1) strikes.splice(i, 1);
       }
@@ -1020,46 +1061,144 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     }
   }
 
-  /** Scraps of a broken sheet melt away cell by cell, edge first: ice that
-   *  is kept broken does not last, it thins and drips away on its own. */
+  /** Scraps of a broken sheet melt away: every exposed edge thins and gives
+   *  way, front after front, until nothing is left standing. Broken ice
+   *  does not last; only a whole sheet is strong. */
   function meltStep(dt: number): void {
-    let touched = 0;
-    for (let i = 0; i < solid.length && touched < 2; i++) {
+    for (let i = 0; i < solid.length; i++) {
       if (!solid[i]) continue;
       const cx = i % COLS;
       const cy = (i / COLS) | 0;
       const edge = cx === 0 || cy === 0 || cx === COLS - 1 || cy === ROWS - 1 || !solid[i - 1] || !solid[i + 1] || !solid[i - COLS] || !solid[i + COLS];
       if (!edge) continue;
-      touched++;
       if (freeze[i] >= 1) freeze[i] = 0;
-      freeze[i] += dt * 4;
+      freeze[i] += dt * 3;
       ice.save();
       ice.globalCompositeOperation = 'destination-out';
-      ice.fillStyle = 'rgba(0,0,0,0.5)';
+      ice.fillStyle = 'rgba(0,0,0,0.35)';
       ice.fillRect(cx * CELL - 1, cy * CELL - 1, CELL + 2, CELL + 2);
       ice.restore();
       if (freeze[i] >= 1) {
         solid[i] = 0;
         freeze[i] = 0;
-        if (Math.random() < 0.4) {
-          const pts = blobPoints(cx * CELL + CELL / 2, cy * CELL + CELL / 2, random(1.6, 2.6));
+        if (Math.random() < 0.25) {
+          const pts = blobPoints(cx * CELL + CELL / 2, cy * CELL + CELL / 2, random(1.4, 2.2));
           const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
           const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
           shards.push({
             pts: pts.map((p): [number, number] => [p[0] - mx, p[1] - my]),
             x: mx,
             y: my,
-            vx: random(-15, 15),
-            vy: random(5, 25),
+            vx: random(-12, 12),
+            vy: random(5, 22),
             rot: random(0, Math.PI * 2),
             vr: random(-3, 3),
             age: 0,
-            life: 1.2,
+            life: 1.1,
             delay: 0,
           });
         }
       }
     }
+  }
+
+  /** One cell under the heat: thins, drips, gives way. */
+  function thawCell(i: number, dt: number): void {
+    if (freeze[i] >= 1) freeze[i] = 0;
+    freeze[i] += dt * 2.4;
+    const cx = i % COLS;
+    const cy = (i / COLS) | 0;
+    ice.save();
+    ice.globalCompositeOperation = 'destination-out';
+    ice.fillStyle = 'rgba(0,0,0,0.3)';
+    ice.fillRect(cx * CELL - 1, cy * CELL - 1, CELL + 2, CELL + 2);
+    ice.restore();
+    if (freeze[i] >= 1) {
+      solid[i] = 0;
+      freeze[i] = 0;
+      const pts = blobPoints(cx * CELL + CELL / 2, cy * CELL + CELL / 2, random(1.4, 2.6));
+      const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+      const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      shards.push({
+        pts: pts.map((p): [number, number] => [p[0] - mx, p[1] - my]),
+        x: mx,
+        y: my,
+        vx: random(-16, 16),
+        vy: random(5, 30),
+        rot: random(0, Math.PI * 2),
+        vr: random(-4, 4),
+        age: 0,
+        life: 1.2,
+        delay: 0,
+      });
+    }
+  }
+
+  /** The smelter at work: held flame melts a widening pool in the sheet,
+   *  steam curling off where the heat bites. */
+  function heatIce(dt: number): void {
+    if (!charging) return;
+    if (reicing) finishReice();
+    const held = Math.min(1, (Date.now() - charging.at) / chargeTime());
+    const rad = 24 + held * 34;
+    const x = charging.x;
+    const y = charging.y;
+    const c0x = Math.max(0, Math.floor((x - rad) / CELL));
+    const c1x = Math.min(COLS - 1, Math.floor((x + rad) / CELL));
+    const c0y = Math.max(0, Math.floor((y - rad) / CELL));
+    const c1y = Math.min(ROWS - 1, Math.floor((y + rad) / CELL));
+    for (let cy = c0y; cy <= c1y; cy++) {
+      for (let cx = c0x; cx <= c1x; cx++) {
+        const i = cy * COLS + cx;
+        if (!solid[i]) continue;
+        const dx = cx * CELL + CELL / 2 - x;
+        const dy = cy * CELL + CELL / 2 - y;
+        if (dx * dx + dy * dy > (rad + CELL * 0.4) * (rad + CELL * 0.4)) continue;
+        thawCell(i, dt);
+      }
+    }
+    if (Math.random() < dt * 7) {
+      const pts = blobPoints(x + random(-rad * 0.5, rad * 0.5), y + random(-rad * 0.3, rad * 0.3), random(3, 6));
+      const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+      const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      shards.push({
+        pts: pts.map((p): [number, number] => [p[0] - mx, p[1] - my]),
+        x: mx,
+        y: my,
+        vx: random(-12, 12),
+        vy: random(-42, -18),
+        rot: random(0, Math.PI * 2),
+        vr: random(-2, 2),
+        age: 0,
+        life: random(0.7, 1.2),
+        delay: 0,
+        steam: true,
+      });
+    }
+  }
+
+  /** Instant melt for the smelter when no animation loop is running. */
+  function meltArea(x: number, y: number, rad: number): void {
+    if (reicing) finishReice();
+    const c0x = Math.max(0, Math.floor((x - rad) / CELL));
+    const c1x = Math.min(COLS - 1, Math.floor((x + rad) / CELL));
+    const c0y = Math.max(0, Math.floor((y - rad) / CELL));
+    const c1y = Math.min(ROWS - 1, Math.floor((y + rad) / CELL));
+    ice.save();
+    ice.globalCompositeOperation = 'destination-out';
+    ice.fillStyle = 'rgba(0,0,0,1)';
+    for (let cy = c0y; cy <= c1y; cy++) {
+      for (let cx = c0x; cx <= c1x; cx++) {
+        const dx = cx * CELL + CELL / 2 - x;
+        const dy = cy * CELL + CELL / 2 - y;
+        if (dx * dx + dy * dy > rad * rad) continue;
+        ice.fillRect(cx * CELL - 1, cy * CELL - 1, CELL + 2, CELL + 2);
+        solid[cy * COLS + cx] = 0;
+        freeze[cy * COLS + cx] = 0;
+      }
+    }
+    ice.restore();
+    dropUnsupported();
   }
 
   /** The cold takes the pane back all at once. */
@@ -1337,10 +1476,10 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   /** The axe that falls on a strike: drawn back, swung down onto the blow,
    *  then rebounded and faded. Halfway through its swing the ice answers. */
   function paintAxe(s: Strike): void {
-    const t = (Date.now() - s.at) / (640 - 180 * s.power);
+    const t = (Date.now() - s.at) / swingSpan(s);
     if (t < 0 || t > 1) return;
-    const gx = s.x + 58;
-    const gy = s.y - 60;
+    const gx = s.x + (s.tool === 'hammer' ? 52 : 58);
+    const gy = s.y - (s.tool === 'hammer' ? 54 : 60);
     const base = Math.atan2(s.y - gy, s.x - gx);
     const lift = 1.4 + s.power * 0.7;
     let off = -0.42;
@@ -1361,19 +1500,127 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       c.stroke();
       c.restore();
     }
-    drawAxeShape(gx, gy, base, off, t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22));
+    if (s.tool === 'hammer') drawHammerShape(gx, gy, base, off, t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22));
+    else drawAxeShape(gx, gy, base, off, t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22));
   }
 
-  /** While a press is held: the axe draws further back with the charge,
-   *  trembling at full strength, and a ring fills around the blow point. */
+  /** A sledgehammer: long haft, a great square head with a bright face. */
+  function drawHammerShape(gx: number, gy: number, base: number, off: number, alpha: number): void {
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(gx, gy);
+    c.rotate(base + off);
+    const wg = c.createLinearGradient(0, -7, 0, 7);
+    wg.addColorStop(0, '#a8743a');
+    wg.addColorStop(0.5, '#8a5c28');
+    wg.addColorStop(1, '#66401a');
+    c.fillStyle = wg;
+    c.beginPath();
+    c.moveTo(-8, -6.5);
+    c.lineTo(46, -5);
+    c.lineTo(46, 5);
+    c.lineTo(-8, 6.5);
+    c.quadraticCurveTo(-11, 0, -8, -6.5);
+    c.closePath();
+    c.fill();
+    c.fillStyle = '#4a2d12';
+    [30, 36, 42].forEach((wx) => c.fillRect(wx, -5.4, 3.4, 10.8));
+    c.fillStyle = '#5d3a1a';
+    c.beginPath();
+    c.arc(-8, 0, 6, 0, Math.PI * 2);
+    c.fill();
+    const hg = c.createLinearGradient(38, 0, 72, 0);
+    hg.addColorStop(0, '#7e99ae');
+    hg.addColorStop(0.5, '#a9c0d4');
+    hg.addColorStop(1, '#e8f2f9');
+    c.fillStyle = hg;
+    c.beginPath();
+    c.moveTo(40, -17);
+    c.lineTo(68, -17);
+    c.lineTo(72, -6);
+    c.lineTo(72, 6);
+    c.lineTo(68, 17);
+    c.lineTo(40, 17);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(35,55,75,0.65)';
+    c.lineWidth = 1.2;
+    c.stroke();
+    c.fillStyle = 'rgba(240,248,255,0.85)';
+    c.fillRect(66, -17, 6, 34);
+    c.fillStyle = 'rgba(40,60,85,0.20)';
+    c.fillRect(40, -17, 6, 34);
+    c.restore();
+  }
+
+  /** The smelter's flame, leaning into the ice and flickering as it bites. */
+  function drawTorchShape(x: number, y: number, held: number): void {
+    const nx = x + 40;
+    const ny = y - 34;
+    const ang = Math.atan2(y - ny, x - nx);
+    const now = Date.now();
+    const flick = 0.88 + 0.14 * Math.sin(now / 41) + 0.08 * Math.sin(now / 13);
+    const flameLen = (20 + held * 26) * flick;
+    c.save();
+    c.strokeStyle = '#7a4a21';
+    c.lineWidth = 8;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(nx - Math.cos(ang) * 26, ny - Math.sin(ang) * 26);
+    c.lineTo(nx, ny);
+    c.stroke();
+    c.strokeStyle = '#3c3f45';
+    c.lineWidth = 5;
+    c.beginPath();
+    c.moveTo(nx, ny);
+    c.lineTo(nx + Math.cos(ang) * 7, ny + Math.sin(ang) * 7);
+    c.stroke();
+    c.translate(nx + Math.cos(ang) * 7, ny + Math.sin(ang) * 7);
+    c.rotate(ang);
+    const fg = c.createLinearGradient(0, 0, flameLen, 0);
+    fg.addColorStop(0, '#ff7a1a');
+    fg.addColorStop(0.6, '#ffb347');
+    fg.addColorStop(1, 'rgba(255,233,168,0.15)');
+    c.fillStyle = fg;
+    c.beginPath();
+    c.moveTo(0, -6.5);
+    c.quadraticCurveTo(flameLen * 0.55, -4.5, flameLen, 0);
+    c.quadraticCurveTo(flameLen * 0.55, 4.5, 0, 6.5);
+    c.closePath();
+    c.fill();
+    c.fillStyle = 'rgba(255,250,220,0.9)';
+    c.beginPath();
+    c.moveTo(2, -3);
+    c.quadraticCurveTo(flameLen * 0.3, -1.8, flameLen * 0.55, 0);
+    c.quadraticCurveTo(flameLen * 0.3, 1.8, 2, 3);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  /** While a press is held: the tool draws back (or heats up) with the
+   *  charge, trembling at full strength, and a ring fills at the blow point. */
   function paintCharge(): void {
     if (!charging || charging.fired) return;
-    const held = Math.min(1, (Date.now() - charging.at) / 900);
-    const gx = charging.x + 58;
-    const gy = charging.y - 60;
+    const held = Math.min(1, (Date.now() - charging.at) / chargeTime());
+    if (tool === 'torch') {
+      drawTorchShape(charging.x, charging.y, held);
+      c.save();
+      c.strokeStyle = 'rgba(255,170,80,0.35)';
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.arc(charging.x, charging.y, 24 + held * 34, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+      return;
+    }
+    const gx = charging.x + (tool === 'hammer' ? 52 : 58);
+    const gy = charging.y - (tool === 'hammer' ? 54 : 60);
     const base = Math.atan2(charging.y - gy, charging.x - gx);
     const tremble = held >= 1 ? Math.sin(Date.now() / 26) * 0.03 : Math.sin(Date.now() / 55) * 0.015 * held;
-    drawAxeShape(gx, gy, base, -1.4 - held * 0.75 + tremble, 1);
+    const off = -1.4 - held * (tool === 'hammer' ? 0.95 : 0.75) + tremble;
+    if (tool === 'hammer') drawHammerShape(gx, gy, base, off, 1);
+    else drawAxeShape(gx, gy, base, off, 1);
     c.save();
     c.strokeStyle = 'rgba(255,255,255,0.30)';
     c.lineWidth = 2.5;
@@ -1387,28 +1634,36 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.restore();
   }
 
-  /** Let the charged axe fall. A tap is a normal blow; a hold is a heavy one. */
+  /** Let the charged tool fall. A tap is a normal blow; a hold is a heavy
+   *  one. The smelter never strikes: it has been melting all along. */
   function fireStrike(power: number): void {
     if (!charging || charging.fired) return;
     const x = charging.x;
     const y = charging.y;
+    const t = tool;
     charging.fired = true;
     charging = null;
     if (!animate) {
-      breakIce(x, y, 24 + 16 * power, power);
+      breakIce(x, y, radiusFor(t, power), power);
       return;
     }
     if (strikes.length >= 4) {
       const old = strikes.shift() as Strike;
-      if (!old.hit) breakIce(old.x, old.y, 24 + 16 * old.power, old.power);
+      if (!old.hit) breakIce(old.x, old.y, radiusFor(old.tool, old.power), old.power);
     }
-    strikes.push({ x, y, at: Date.now(), hit: false, power });
+    strikes.push({ x, y, at: Date.now(), hit: false, power, tool: t });
   }
 
   function releasePress(): void {
     if (!charging) return;
+    if (tool === 'torch') {
+      if (!animate) meltArea(charging.x, charging.y, 24);
+      charging = null;
+      paint();
+      return;
+    }
     const held = Date.now() - charging.at;
-    fireStrike(Math.max(0.35, Math.min(1, held / 900)));
+    fireStrike(Math.max(0.35, Math.min(1, held / chargeTime())));
   }
 
   function paintShard(s: Shard): void {
@@ -1427,6 +1682,12 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     sg.addColorStop(0.5, 'rgba(178,230,252,0.85)');
     sg.addColorStop(1, 'rgba(120,195,235,0.88)');
     tracePath(c, s.pts);
+    if (s.steam) {
+      c.fillStyle = 'rgba(240,248,255,0.42)';
+      c.fill();
+      c.restore();
+      return;
+    }
     c.fillStyle = sg;
     c.fill();
     c.strokeStyle = 'rgba(255,255,255,0.9)';
@@ -1531,6 +1792,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     window.clearTimeout(visitTimer);
     if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     if (hint.parentNode) hint.parentNode.removeChild(hint);
+    if (toolsEl && toolsEl.parentNode) toolsEl.parentNode.removeChild(toolsEl);
   };
 }
 
