@@ -110,8 +110,9 @@ function sky(id: string, day: Array<[number, string]>): string {
 
 function moon(x: number, y: number, r: number): string {
   const art =
-    glow('moon-halo', x, y, r * 3.4, r * 3.4, '#cfe0ff', 0.45) +
-    shape(`M${x} ${y - r} A${r} ${r} 0 1 0 ${x} ${y + r} A${n(r * 1.5)} ${n(r * 1.5)} 0 0 1 ${x} ${y - r} Z`, '#fbf6dc', `transform="rotate(-28 ${x} ${y})"`);
+    glow('moon-halo', x, y, r * 2.1, r * 2.1, '#cfe0ff', 0.2) +
+    `<defs><mask id="moon-cut"><circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" fill="#ffffff"/><circle cx="${n(x + r * 0.55)}" cy="${n(y - r * 0.3)}" r="${n(r * 0.92)}" fill="#000000"/></mask></defs>` +
+    disc(x, y, r, '#fbf6dc', 'mask="url(#moon-cut)"');
   return `<g class="sky-body" data-x="${n(x)}" data-y="${n(y)}">${art}</g>`;
 }
 
@@ -148,14 +149,14 @@ function treeline(y: number, color: string, seed: number, extra = ''): string {
 }
 
 function cloud(x: number, y: number, size: number, color: string, opacity: number, move = ''): string {
-  if (time === 'night') color = '#33436e';
+  if (time === 'night') color = '#425684';
   else if (time !== 'day' && color === '#ffffff') color = time === 'dusk' ? '#f7b7a6' : '#ffdcc6';
   return (
     `<g opacity="${opacity}">` +
     disc(x, y, 12 * size, color) +
     disc(x + 15 * size, y - 7 * size, 16 * size, color) +
     disc(x + 32 * size, y - size, 12 * size, color) +
-    `<rect x="${n(x - 11 * size)}" y="${n(y)}" width="${n(54 * size)}" height="${n(12 * size)}" rx="${n(6 * size)}" fill="${color}"/>` +
+    `<ellipse cx="${n(x + 16 * size)}" cy="${n(y + 5 * size)}" rx="${n(27 * size)}" ry="${n(9 * size)}" fill="${color}"/>` +
     move +
     '</g>'
   );
@@ -190,10 +191,11 @@ function datePalm(x: number, base: number, tall: number, color: string): string 
       color,
     );
   });
+  const bare = time !== 'day';
   return (
     out +
-    shape(`M${x + 5} ${top + 10} c8 0 9 7 6 11 c-3 4 -9 4 -12 0 c-3 -4 -2 -11 6 -11 Z`, '#b9653c') +
-    line(`M${x + 1} ${top + 10} h8`, '#e09163', 2)
+    shape(`M${x + 5} ${top + 10} c8 0 9 7 6 11 c-3 4 -9 4 -12 0 c-3 -4 -2 -11 6 -11 Z`, bare ? color : '#b9653c') +
+    line(`M${x + 1} ${top + 10} h8`, bare ? color : '#e09163', 2)
   );
 }
 
