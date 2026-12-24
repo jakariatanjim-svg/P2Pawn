@@ -3,18 +3,20 @@
 // Elo), your colour, and the clock. Nothing deeper is offered — the
 // engine's own options stay inside the engine.
 import { h, setText } from '../ui/dom.ts';
-import { button, chips, confirmDialog, field, header, section, textInput } from '../ui/widgets.ts';
-import { pop, replace, type Screen } from '../app/router.ts';
+import { button, chips, confirmDialog, field, header, section, textInput, toastAction } from '../ui/widgets.ts';
+import { pop, push, replace, type Screen } from '../app/router.ts';
 import { installedMaia } from '../app/platform.ts';
 import { readJson, writeJson } from '../app/store.ts';
 import { TIME_CONTROLS, type Color, type TimeControl } from '../chess/game.ts';
-import { ComputerController, savedComputerGame } from '../play/computer.ts';
+import { ComputerController, savedComputerGame, type Opponent } from '../play/computer.ts';
+import { settingsScreen } from './settings.ts';
 import { ENGINE_ELO_MAX, ENGINE_ELO_MIN, LEVEL_PRESETS, clampElo, resolveLevel } from '../play/stockfish.ts';
 import { gameScreen } from './game.ts';
 
 const KEY = 'p2pawn.computer-setup';
 
 interface ComputerPrefs {
+  opponent?: Opponent;
   levelPreset: string;
   customElo: number | null;
   name: string;
@@ -23,7 +25,7 @@ interface ComputerPrefs {
 }
 
 export function computerScreen(): Screen {
-  const foe = installedMaia() ? 'MAIA' : 'Rodent IV';
+  let maiaInstalled = installedMaia() !== null;
   const last = readJson<ComputerPrefs>(KEY, {
     levelPreset: 'intermediate',
     customElo: 1200,
@@ -36,6 +38,9 @@ export function computerScreen(): Screen {
   let color: Color | 'random' = last.me;
   let tc: TimeControl | null = last.tc;
   const name = textInput(last.name, 'You');
+  // Rodent IV is built in and selected first; MAIA only when downloaded.
+  let opponent: Opponent = last.opponent === 'maia' && maiaInstalled ? 'maia' : 'rodent';
+  const foeName = (): string => (opponent === 'maia' ? 'MAIA' : 'Rodent IV');
 
   const detail = h('p', { class: 'computer-detail' });
   function paintDetail(): void {
@@ -66,9 +71,56 @@ export function computerScreen(): Screen {
   function start(): void {
     const me: Color = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
     const level = resolveLevel(presetId, customElo);
-    writeJson(KEY, { levelPreset: presetId, customElo, name: name.value, me: color, tc });
-    replace(gameScreen(new ComputerController({ level, name: name.value.trim() || 'You', me, tc })));
+    writeJson(KEY, { opponent, levelPreset: presetId, customElo, name: name.value, me: color, tc });
+    replace(gameScreen(new ComputerController({ opponent, level, name: name.value.trim() || 'You', me, tc })));
   }
+
+  const levelSection = section(
+    foeName() + ' level',
+    chips<string>(levelOptions, presetId, (value) => {
+      presetId = value;
+      customField.style.display = value === 'custom' ? '' : 'none';
+      paintDetail();
+    }),
+    detail,
+    customField,
+  );
+  const loadNote = h('p', { class: 'muted' }, foeName() + ' loads only when the computer has to move.');
+
+  const rodentChip = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'true' }, 'Rodent IV');
+  const maiaChip = h(
+    'button',
+    { class: 'chip' + (maiaInstalled ? '' : ' grey'), type: 'button', 'aria-pressed': 'false' },
+    'MAIA',
+  );
+  function paintOpponent(): void {
+    rodentChip.classList.toggle('on', opponent === 'rodent');
+    maiaChip.classList.toggle('on', opponent === 'maia');
+    rodentChip.setAttribute('aria-pressed', opponent === 'rodent' ? 'true' : 'false');
+    maiaChip.setAttribute('aria-pressed', opponent === 'maia' ? 'true' : 'false');
+    const heading = levelSection.querySelector('h2');
+    if (heading) setText(heading as HTMLElement, foeName() + ' level');
+    setText(loadNote, foeName() + ' loads only when the computer has to move.');
+  }
+  rodentChip.addEventListener('click', () => {
+    opponent = 'rodent';
+    paintOpponent();
+  });
+  maiaChip.addEventListener('click', () => {
+    if (!maiaInstalled) {
+      toastAction('MAIA is not downloaded yet. Download it in Settings → Computer engine.', 'Open', () => {
+        push(settingsScreen());
+        requestAnimationFrame(() => {
+          const target = document.getElementById('settings-engine');
+          if (target) target.scrollIntoView();
+        });
+      });
+      return;
+    }
+    opponent = 'maia';
+    paintOpponent();
+  });
+  paintOpponent();
 
   const el = h(
     'div',
@@ -77,16 +129,8 @@ export function computerScreen(): Screen {
     h(
       'main',
       { class: 'page' },
-      section(
-        foe + ' level',
-        chips<string>(levelOptions, presetId, (value) => {
-          presetId = value;
-          customField.style.display = value === 'custom' ? '' : 'none';
-          paintDetail();
-        }),
-        detail,
-        customField,
-      ),
+      section('Opponent', h('div', { class: 'chips' }, rodentChip, maiaChip)),
+      levelSection,
       field('Your name', name),
       section(
         'Play as',
@@ -101,7 +145,7 @@ export function computerScreen(): Screen {
         ),
       ),
       section('Time', chips(TIME_CONTROLS, tc, (value) => (tc = value))),
-      h('p', { class: 'muted' }, foe + ' loads only when the computer has to move.'),
+      loadNote,
       h(
         'div',
         { class: 'submit' },
@@ -121,5 +165,16 @@ export function computerScreen(): Screen {
   );
   paintDetail();
 
-  return { el };
+  return {
+    el,
+    onShow() {
+      // Coming back from Settings after downloading MAIA: ungrey its chip.
+      // The selection itself stays whatever the player chose — no auto-pick.
+      if (installedMaia()) {
+        maiaInstalled = true;
+        maiaChip.classList.remove('grey');
+        paintOpponent();
+      }
+    },
+  };
 }

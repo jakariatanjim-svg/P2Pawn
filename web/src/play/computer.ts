@@ -1,14 +1,13 @@
-// A game against the computer on this phone. The default opponent is the
-// built-in Rodent IV; if MAIA has been downloaded in Settings, it plays
-// instead. The engine runs in a worker and is only loaded when the computer
-// first has to move. If the engine cannot run on this device at all, the
-// computer plays simple capturing-or-random moves instead of leaving the
-// game stuck.
+// A game against the computer on this phone. The opponent is chosen in the
+// setup screen — Rodent IV (built in) or MAIA (downloaded in Settings) —
+// and never picked automatically. The engine runs in a worker and is only
+// loaded when the computer first has to move. If the chosen engine cannot
+// run on this device at all, the computer plays simple
+// capturing-or-random moves instead of leaving the game stuck.
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { Emitter, type Controller, type Notice, type Player } from './controller.ts';
 import { Game, other, type Color, type Result, type SavedGame, type TimeControl } from '../chess/game.ts';
 import { readJson, removeKey, writeJson } from '../app/store.ts';
-import { installedMaia } from '../app/platform.ts';
 import { confirmDialog } from '../ui/widgets.ts';
 import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
 import { RodentEngine } from './rodent.ts';
@@ -20,7 +19,11 @@ interface ComputerEngine {
   terminate(): void;
 }
 
+/** The opponent chosen for a computer game. */
+export type Opponent = 'rodent' | 'maia';
+
 export interface ComputerSetup {
+  opponent: Opponent;
   level: ResolvedLevel;
   name: string;
   me: Color;
@@ -30,6 +33,8 @@ export interface ComputerSetup {
 export interface SavedComputerGame {
   levelPreset: string;
   customElo: number | null;
+  /** Missing in older saved games; those resume against Rodent IV. */
+  opponent?: Opponent;
   name: string;
   me: Color;
   tc: TimeControl | null;
@@ -66,7 +71,6 @@ export class ComputerController extends Emitter implements Controller {
   private setup: ComputerSetup;
   private botColor: Color;
   private engine: ComputerEngine;
-  private maiaFailed = false;
   private timer = 0;
   private thinking = false;
   private closed = false;
@@ -77,10 +81,9 @@ export class ComputerController extends Emitter implements Controller {
 
   constructor(setup: ComputerSetup, saved?: SavedGame) {
     super();
-    const maia = installedMaia();
-    this.foe = maia ? 'MAIA' : 'Rodent IV';
+    this.foe = setup.opponent === 'maia' ? 'MAIA' : 'Rodent IV';
     this.title = this.foe;
-    this.engine = maia ? new MaiaEngine() : new RodentEngine();
+    this.engine = setup.opponent === 'maia' ? new MaiaEngine() : new RodentEngine();
     this.setup = { level: setup.level, name: setup.name.trim() || 'You', me: setup.me, tc: setup.tc };
     this.me = setup.me;
     this.botColor = other(setup.me);
@@ -225,15 +228,6 @@ export class ComputerController extends Emitter implements Controller {
       (error) => {
         if (this.closed) return;
         if (error && error.message === 'engine cancelled') return;
-        if (this.engine instanceof MaiaEngine && !this.maiaFailed) {
-          // MAIA could not run on this phone; Rodent IV takes over for good.
-          this.maiaFailed = true;
-          this.engine = new RodentEngine();
-          this.foe = 'Rodent IV';
-          this.title = this.foe;
-          this.botMove();
-          return;
-        }
         this.engineFailed = true;
         if (!this.game.result && this.game.turn() === this.botColor) this.applyUci(fallbackUci(fen), fen);
       },
@@ -291,6 +285,7 @@ export class ComputerController extends Emitter implements Controller {
     const saved: SavedComputerGame = {
       levelPreset: this.setup.level.presetId,
       customElo: this.setup.level.customElo,
+      opponent: this.setup.opponent,
       name: this.setup.name,
       me: this.setup.me,
       tc: this.setup.tc,
