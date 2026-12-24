@@ -84,7 +84,19 @@ export function friendScreen(pending?: FriendSession): Screen {
     waiting(
       current,
       'Send this code to your friend',
-      h('p', { class: 'code' }, code),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'code code-tap',
+          onclick: () => {
+            copyText(code);
+            toast('Code copied');
+          },
+        },
+        h('span', null, code),
+        h('small', null, 'Tap to copy'),
+      ),
       h(
         'div',
         { class: 'row center' },
