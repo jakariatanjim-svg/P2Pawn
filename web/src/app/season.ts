@@ -117,9 +117,12 @@ function themeCss(season: Season): string {
   const soft = tint(p.accent, 0.16);
   const edge = tint(p.accent, 0.55);
   const horizon = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(horizonSvg(season.id, p.accent)) + '")';
+  const glow = tint(p.accent, 0.3);
   return [
     'body{background-image:linear-gradient(180deg,' + BASE + ' 0%,' + p.sky + ' 45%,' + BASE + ' 100%)}',
     '.screen:not(.home):not(.game){background:' + horizon + ' no-repeat center bottom;background-size:100% auto}',
+    // The home screen is lit from the top by the season's colour.
+    '.screen.home:before{content:"";position:absolute;z-index:-1;top:0;left:0;right:0;height:360px;background:radial-gradient(ellipse 80% 100% at 50% 0%,' + glow + ',rgba(0,0,0,0) 100%);pointer-events:none}',
     '.btn-primary,.clock.running{background:' + p.accent + ';color:' + p.ink + '}',
     '.chip.on,.mode.featured{background:' + soft + ';border-color:' + edge + '}',
     '.toggle input:checked+i,.dots i.on{background:' + p.accent + '}',
