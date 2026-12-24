@@ -3,7 +3,7 @@
 import { settings } from './store.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange } from './season.ts';
 import { setSeasonIcon } from './platform.ts';
-import { gust, motionAllowed } from '../ui/weather.ts';
+import { clearWipeTrail, gust, motionAllowed } from '../ui/weather.ts';
 import { burst, clearFx, random } from '../ui/fx.ts';
 import { catchMango, surprise } from '../ui/events.ts';
 import { playAmbience } from '../ui/ambience.ts';
@@ -112,6 +112,7 @@ export function initEffects(): void {
     lastX = x;
     lastY = y;
     burst(currentSeason().id, x, y, 0.8);
+    clearWipeTrail();
     gust(x, y, 0.8);
   }
 
@@ -119,7 +120,7 @@ export function initEffects(): void {
     if (!dragging || !surprisesOn()) return;
     const dx = x - lastX;
     const dy = y - lastY;
-    const steps = Math.min(20, Math.max(1, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 18)));
+    const steps = Math.min(48, Math.max(1, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 12)));
     for (let i = 1; i <= steps; i++) {
       gust(lastX + (dx * i) / steps, lastY + (dy * i) / steps, 0.42);
     }
@@ -133,7 +134,10 @@ export function initEffects(): void {
 
   if ('PointerEvent' in window) {
     document.addEventListener('pointerdown', (event) => press(event.clientX, event.clientY, event.target));
-    document.addEventListener('pointermove', (event) => drag(event.clientX, event.clientY));
+    document.addEventListener('pointermove', (event) => {
+      const points = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [event];
+      points.forEach((p) => drag(p.clientX, p.clientY));
+    });
     document.addEventListener('pointerup', release);
     document.addEventListener('pointercancel', release);
   } else {
