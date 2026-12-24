@@ -91,6 +91,9 @@ export function addActor(actor: Actor): void {
 
 export function clearFx(): void {
   actors = [];
+  if (frame) window.cancelAnimationFrame(frame);
+  frame = 0;
+  if (canvas && context) context.clearRect(0, 0, screen.width, screen.height);
 }
 
 /** Runs something after a while, unless the screen is cleared first. */

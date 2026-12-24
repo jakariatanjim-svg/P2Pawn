@@ -60,10 +60,15 @@ const SHARE: { [key: string]: number } = {
   rain: 0.5,
   dust: 0.7,
   chaff: 0.9,
-  fluff: 1.2,
-  fog: 0.8,
-  dew: 0.2,
+  fluff: 1.1,
+  fog: 0.55,
+  dew: 0.12,
   butterfly: 0.4,
+  palash: 0.4,
+  marigold: 0.4,
+  krishnachura: 0.45,
+  shiuli: 0.45,
+  leaf: 0.5,
 };
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
@@ -120,11 +125,19 @@ export function sprite(kind: Kind): HTMLCanvasElement {
   const c = el.getContext('2d') as CanvasRenderingContext2D;
   c.translate(size / 2, size / 2);
   if (kind === 'fog') {
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, 64);
-    g.addColorStop(0, 'rgba(226,236,244,0.2)');
-    g.addColorStop(1, 'rgba(226,236,244,0)');
-    c.fillStyle = g;
-    c.fillRect(-64, -64, 128, 128);
+    // A bank of mist is uneven: soft puffs overlapping, densest in the middle.
+    const puffs: Array<[number, number, number, number]> = [
+      [-26, 4, 44, 0.1], [20, -6, 52, 0.13], [4, 8, 58, 0.16], [-8, -14, 36, 0.09], [30, 12, 30, 0.08],
+    ];
+    puffs.forEach(([x, y, r, a]) => {
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(226,236,244,' + a + ')');
+      g.addColorStop(1, 'rgba(226,236,244,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    });
   } else if (kind === 'shiuli') {
     c.fillStyle = 'rgba(255,255,255,0.92)';
     for (let i = 0; i < 6; i++) {
@@ -186,14 +199,12 @@ export function sprite(kind: Kind): HTMLCanvasElement {
     c.bezierCurveTo(14, -12, 12, 10, 0, 18);
     c.bezierCurveTo(-12, 10, -14, -12, 0, -18);
     c.fill();
-    if (kind === 'leaf') {
-      c.strokeStyle = '#6b4215';
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.moveTo(0, -16);
-      c.lineTo(0, 19);
-      c.stroke();
-    }
+    c.strokeStyle = kind === 'leaf' ? '#6b4215' : 'rgba(120,20,8,0.35)';
+    c.lineWidth = kind === 'leaf' ? 1.5 : 1.1;
+    c.beginPath();
+    c.moveTo(0, -16);
+    c.lineTo(0, 19);
+    c.stroke();
   }
   sprites[kind] = el;
   return el;
@@ -222,12 +233,13 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       break;
     case 'fog':
       p.size = random(280, 460);
-      p.x = anywhere ? random(0, width) : -p.size / 2;
+      p.vx = (Math.random() < 0.5 ? -1 : 1) * random(4, 11);
+      p.x = anywhere ? random(0, width) : p.vx > 0 ? -p.size / 2 : width + p.size / 2;
       p.y = random(height * 0.3, height);
-      p.vx = random(5, 13);
       break;
     case 'dew':
-      p.vy = random(2, 7);
+      p.vy = random(3, 8);
+      p.vx = random(-3, 3);
       p.size = random(0.8, 1.9);
       break;
     case 'dust':
@@ -237,9 +249,9 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       p.size = random(1, 2.4);
       break;
     case 'fluff':
-      p.x = anywhere ? p.x : -20;
+      p.vx = (Math.random() < 0.3 ? -1 : 1) * random(10, 24);
+      p.x = anywhere ? p.x : p.vx > 0 ? -20 : width + 20;
       p.y = random(0, height);
-      p.vx = random(10, 24);
       p.vy = random(-3, 6);
       break;
     case 'butterfly':
@@ -262,7 +274,7 @@ function spawn(p: Particle, anywhere: boolean): Particle {
 /** Several slow swells and a few quick puffs, so the air never looks mechanical. */
 function breeze(t: number): number {
   const base = season ? BREEZE[season] : 1;
-  return base * (16 * Math.sin(t * 0.13) + 9 * Math.sin(t * 0.31 + 1.7) + 4 * Math.sin(t * 0.97 + 0.4));
+  return base * (10 * Math.sin(t * 0.45) + 5.5 * Math.sin(t * 0.9 + 1.7) + 2.5 * Math.sin(t * 2.1 + 0.4));
 }
 
 function step(p: Particle, dt: number, t: number): void {
@@ -290,23 +302,32 @@ function step(p: Particle, dt: number, t: number): void {
       return;
     case 'fog':
       p.x += p.vx * dt;
-      if (p.x - p.size / 2 > width) spawn(p, false);
+      p.y += Math.sin(t * 0.12 + p.phase) * 3 * dt; // banks breathe up and down, slowly
+      if (p.x - p.size / 2 > width) p.x -= width + p.size;
+      else if (p.x + p.size / 2 < 0) p.x += width + p.size;
       return;
     case 'dew':
+      p.x += (p.vx + Math.sin(t * 0.9 + p.phase) * 1.5) * dt;
       p.y += p.vy * dt;
+      if (p.x < -6) p.x += width + 12;
+      else if (p.x > width + 6) p.x -= width + 12;
       if (p.y > height + 4) spawn(p, false);
       return;
     case 'dust':
     case 'chaff':
       p.x += (p.vx + Math.sin(t + p.phase) * 8) * dt;
       p.y += p.vy * dt;
+      if (p.x < -8) p.x += width + 16;
+      else if (p.x > width + 8) p.x -= width + 16;
       if (p.y < -6) spawn(p, false);
       return;
     case 'fluff':
       p.x += p.vx * dt;
       p.y += (p.vy + Math.sin(t * 1.3 + p.phase) * 10) * dt;
       p.angle += p.spin * dt * 0.3;
-      if (p.x > width + 20 || p.y > height + 20 || p.y < -30) spawn(p, false);
+      if (p.x > width + 20) p.x -= width + 40;
+      else if (p.x < -20) p.x += width + 40;
+      if (p.y > height + 20 || p.y < -30) spawn(p, false);
       return;
     case 'butterfly':
       p.angle += random(-2, 2) * dt;
@@ -318,10 +339,12 @@ function step(p: Particle, dt: number, t: number): void {
       p.y = Math.max(60, Math.min(height * 0.85, p.y));
       return;
     default:
-      p.x += (p.vx + Math.sin(t * 1.2 + p.phase) * 18) * dt;
+      p.x += (p.vx + Math.sin(t * (1 + (p.phase % 1) * 0.7) + p.phase) * 18) * dt;
       p.y += p.vy * dt;
       p.angle += p.spin * dt;
-      if (p.y > height + 20 || p.x < -30 || p.x > width + 30) spawn(p, false);
+      if (p.x < -30) p.x += width + 60;
+      else if (p.x > width + 30) p.x -= width + 60;
+      if (p.y > height + 20) spawn(p, false);
   }
 }
 
@@ -336,9 +359,10 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
     case 'rain':
       c.strokeStyle = 'rgba(190,222,236,0.3)';
       c.lineWidth = 1.1;
+      c.lineCap = 'round';
       c.beginPath();
       c.moveTo(p.x, p.y);
-      c.lineTo(p.x - ((p.vx + wind * 0.5 * p.z) / p.vy) * p.size, p.y - p.size);
+      c.lineTo(p.x - ((p.vx + wind * 0.5) / p.vy) * p.size, p.y - p.size);
       c.stroke();
       return;
     case 'ripple':
@@ -382,6 +406,10 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
 
 /** About 30 frames a second, which is plenty for weather and kind to old phones. */
 function loop(time: number): void {
+  if (!season) {
+    frame = 0;
+    return;
+  }
   frame = window.requestAnimationFrame(loop);
   if (time - last < 32) return;
   const dt = Math.min(0.1, (time - last) / 1000);
@@ -420,14 +448,20 @@ function loop(time: number): void {
 
 function run(): void {
   window.cancelAnimationFrame(frame);
+  frame = 0;
   if (!context) return;
   context.clearRect(0, 0, width, height);
-  if (season && !document.hidden && motionAllowed()) frame = window.requestAnimationFrame(loop);
+  if (season && !document.hidden && motionAllowed()) {
+    last = 0;
+    frame = window.requestAnimationFrame(loop);
+  }
 }
 
 function resize(): void {
   if (!canvas || !context) return;
   const scale = Math.min(window.devicePixelRatio || 1, 1.5);
+  const oldWidth = width;
+  const oldHeight = height;
   width = window.innerWidth;
   height = window.innerHeight;
   canvas.width = Math.round(width * scale);
@@ -435,6 +469,15 @@ function resize(): void {
   canvas.style.width = width + 'px';
   canvas.style.height = height + 'px';
   context.setTransform(scale, 0, 0, scale, 0, 0);
+  // Keep the weather spread over the new size, wherever it was before.
+  if (oldWidth > 0 && oldHeight > 0 && (oldWidth !== width || oldHeight !== height)) {
+    const sx = width / oldWidth;
+    const sy = height / oldHeight;
+    particles.forEach((p) => {
+      p.x *= sx;
+      p.y *= sy;
+    });
+  }
 }
 
 /** Starts the weather of a season, or stops it with `null`. */
