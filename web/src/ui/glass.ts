@@ -14,7 +14,7 @@ import { toast } from './widgets.ts';
 type Point = (clientX: number, clientY: number, first: boolean) => void;
 
 /** Follows a finger, or a held mouse button, over an element. */
-function follow(el: HTMLElement, point: Point): () => void {
+function follow(el: HTMLElement, point: Point, release?: () => void): () => void {
   let touched = 0; // a touch is followed by made-up mouse events
   const touch = (event: TouchEvent) => {
     touched = Date.now();
@@ -22,10 +22,15 @@ function follow(el: HTMLElement, point: Point): () => void {
     const at = event.changedTouches[0];
     point(at.clientX, at.clientY, event.type === 'touchstart');
   };
+  const touchEnd = () => {
+    touched = Date.now();
+    if (release) release();
+  };
   const drag = (event: MouseEvent) => point(event.clientX, event.clientY, false);
   const up = () => {
     window.removeEventListener('mousemove', drag);
     window.removeEventListener('mouseup', up);
+    if (release) release();
   };
   const down = (event: MouseEvent) => {
     if (Date.now() - touched < 800) return;
@@ -36,11 +41,13 @@ function follow(el: HTMLElement, point: Point): () => void {
   };
   el.addEventListener('touchstart', touch);
   el.addEventListener('touchmove', touch);
+  el.addEventListener('touchend', touchEnd);
   el.addEventListener('mousedown', down);
   return () => {
     up();
     el.removeEventListener('touchstart', touch);
     el.removeEventListener('touchmove', touch);
+    el.removeEventListener('touchend', touchEnd);
     el.removeEventListener('mousedown', down);
   };
 }
@@ -91,6 +98,7 @@ interface Strike {
   y: number;
   at: number;
   hit: boolean; // whether the axe has landed yet
+  power: number; // 0.35 for a tap, up to 1 held to full charge
 }
 
 function layer(width: number, height: number): CanvasRenderingContext2D {
@@ -279,7 +287,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   canvas.width = width;
   canvas.height = height;
   const hintText: { [id in SeasonId]?: string } = {
-    winter: 'Tap the ice to crack it open',
+    winter: 'Tap to hit — hold to charge a heavy blow',
     monsoon: 'Wipe the rain off with your finger',
     autumn: 'Tap a leaf to shake it loose',
     spring: 'Tap the bird',
@@ -308,6 +316,14 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   const crackInk = layer(width, height); // cracks, masked onto the ice that remains
   const shards: Shard[] = [];
   const strikes: Strike[] = [];
+  // The sheet as the frame feels it: cells pinned to the border hold the rest
+  // up; a patch left with no path to the frame lets go and falls.
+  const CELL = 14;
+  const COLS = Math.ceil(width / CELL);
+  const ROWS = Math.ceil(height / CELL);
+  const solid = new Uint8Array(COLS * ROWS).fill(1);
+  const freeze = new Float32Array(COLS * ROWS).fill(1);
+  let charging: { x: number; y: number; at: number; fired: boolean } | null = null;
 
   const drops: Drop[] = [];
   const newDrop = (): Drop => ({ x: random(0, width), y: random(0, height), r: random(1.5, 4.2), speed: 0 });
@@ -365,7 +381,9 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     if (season === 'winter') {
       c.drawImage(ice.canvas, 0, 0);
       shards.forEach(paintShard);
+      paintFrame();
       strikes.forEach(paintAxe);
+      paintCharge();
     } else if (misted) {
       c.drawImage(mist.canvas, 0, 0);
       c.globalCompositeOperation = 'destination-out';
@@ -626,6 +644,18 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
           ice.globalAlpha = 1;
           ice.globalCompositeOperation = 'source-over';
         }
+        // Frozen back from the held edges first, like a real sheet of ice.
+        for (let i = 0; i < solid.length; i++) {
+          if (solid[i]) continue;
+          const cx = i % COLS;
+          const cy = (i / COLS) | 0;
+          const held = (cx > 0 && solid[i - 1]) || (cx < COLS - 1 && solid[i + 1]) || (cy > 0 && solid[i - COLS]) || (cy < ROWS - 1 && solid[i + COLS]);
+          freeze[i] += held ? 0.05 : 0.006;
+          if (freeze[i] >= 1) {
+            freeze[i] = 1;
+            solid[i] = 1;
+          }
+        }
       }
       for (let i = shards.length - 1; i >= 0; i--) {
         const s = shards[i];
@@ -636,12 +666,13 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         s.age += dt;
         if (s.age > s.life || s.y > height + 50) shards.splice(i, 1);
       }
+      if (charging && !charging.fired && now - charging.at >= 900) fireStrike(1);
       for (let i = strikes.length - 1; i >= 0; i--) {
         const s = strikes[i];
-        const t = (now - s.at) / 640;
+        const t = (now - s.at) / (640 - 180 * s.power);
         if (t >= 0.5 && !s.hit) {
           s.hit = true;
-          breakIce(s.x, s.y, random(27, 36), true);
+          breakIce(s.x, s.y, 24 + 16 * s.power, s.power);
         }
         if (t > 1) strikes.splice(i, 1);
       }
@@ -749,7 +780,6 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   }
 
   let from: { x: number; y: number } | null = null;
-  let iceFrom: { x: number; y: number } | null = null;
 
   /** A jagged ring of points around (x, y): the outline of a piece breaking out. */
   function blobPoints(x: number, y: number, r: number): Array<[number, number]> {
@@ -791,46 +821,133 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.closePath();
   }
 
-  /** A blow on the ice (blaze) or a scrape along it. A blow webs cracks out
-   *  across the sheet, shakes pieces loose nearby and bursts ice dust; a
-   *  scrape only chips the surface where the finger passes. Either way the
-   *  pieces break away and tumble down past the window. */
-  function breakIce(x: number, y: number, r: number, blaze: boolean): void {
-    if (x < -r || x > width + r || y < -r || y > height + r) return;
-    if (blaze) {
-      // Cracks are masked to the ice that is actually there, so they never
-      // float in the air over a hole broken open earlier.
-      const lines = crackLines(x, y, r);
-      crackInk.clearRect(0, 0, width, height);
-      crackInk.lineCap = 'round';
-      crackInk.lineJoin = 'round';
-      const strokeCracks = (style: string, wdt: number) => {
-        crackInk.strokeStyle = style;
-        crackInk.lineWidth = wdt;
-        lines.forEach((line) => {
-          crackInk.beginPath();
-          line.forEach((p, i) => (i ? crackInk.lineTo(p[0], p[1]) : crackInk.moveTo(p[0], p[1])));
-          crackInk.stroke();
-        });
-      };
-      strokeCracks('rgba(10,45,75,0.35)', 2.4);
-      strokeCracks('rgba(255,255,255,0.85)', 1.3);
-      crackInk.globalCompositeOperation = 'destination-in';
-      crackInk.drawImage(ice.canvas, 0, 0);
-      crackInk.globalCompositeOperation = 'source-over';
-      ice.drawImage(crackInk.canvas, 0, 0);
+  function pointInPoly(px: number, py: number, pts: Array<[number, number]>): boolean {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0];
+      const yi = pts[i][1];
+      const xj = pts[j][0];
+      const yj = pts[j][1];
+      if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
     }
-    const pieces = [blobPoints(x, y, r)];
-    if (blaze) {
-      for (let i = 0; i < 3; i++) pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.3, 0.5)));
-      // The neighbours feel the blow too: smaller pieces give way nearby.
-      for (let i = 0; i < 2; i++) {
-        const a = random(0, Math.PI * 2);
-        const d = r * random(1.3, 1.8);
-        pieces.push(blobPoints(x + Math.cos(a) * d, y + Math.sin(a) * d, r * random(0.35, 0.5)));
+    return inside;
+  }
+
+  /** Whatever the frame no longer holds up lets go all at once: a patch with
+   *  no path of solid ice back to a border has nothing left to hang from. */
+  function dropUnsupported(): void {
+    const seen = new Uint8Array(solid.length);
+    const stack: number[] = [];
+    const reach = (i: number) => {
+      if (solid[i] && !seen[i]) {
+        seen[i] = 1;
+        stack.push(i);
       }
-    } else {
-      pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.25, 0.4)));
+    };
+    for (let cx = 0; cx < COLS; cx++) {
+      reach(cx);
+      reach((ROWS - 1) * COLS + cx);
+    }
+    for (let cy = 0; cy < ROWS; cy++) {
+      reach(cy * COLS);
+      reach(cy * COLS + COLS - 1);
+    }
+    while (stack.length) {
+      const i = stack.pop() as number;
+      const cx = i % COLS;
+      const cy = (i / COLS) | 0;
+      if (cx > 0) reach(i - 1);
+      if (cx < COLS - 1) reach(i + 1);
+      if (cy > 0) reach(i - COLS);
+      if (cy < ROWS - 1) reach(i + COLS);
+    }
+    for (let start = 0; start < solid.length; start++) {
+      if (!solid[start] || seen[start]) continue;
+      const cells: number[] = [];
+      const flood = [start];
+      seen[start] = 1;
+      while (flood.length) {
+        const i = flood.pop() as number;
+        cells.push(i);
+        solid[i] = 0;
+        freeze[i] = 0;
+        const cx = i % COLS;
+        const cy = (i / COLS) | 0;
+        const visit = (j: number) => {
+          if (solid[j] && !seen[j]) {
+            seen[j] = 1;
+            flood.push(j);
+          }
+        };
+        if (cx > 0) visit(i - 1);
+        if (cx < COLS - 1) visit(i + 1);
+        if (cy > 0) visit(i - COLS);
+        if (cy < ROWS - 1) visit(i + COLS);
+      }
+      ice.save();
+      ice.globalCompositeOperation = 'destination-out';
+      ice.fillStyle = 'rgba(0,0,0,1)';
+      cells.forEach((i) => {
+        ice.fillRect(((i % COLS) * CELL) - 1, (((i / COLS) | 0) * CELL) - 1, CELL + 2, CELL + 2);
+      });
+      ice.restore();
+      const drops = Math.min(3, cells.length);
+      for (let k = 0; k < drops; k++) {
+        const at = cells[Math.floor((k * (cells.length - 1)) / Math.max(1, drops - 1))];
+        const cx = (at % COLS) * CELL + CELL / 2;
+        const cy = (((at / COLS) | 0) * CELL) + CELL / 2;
+        const pts = blobPoints(cx + random(-4, 4), cy + random(-4, 4), CELL * 1.5);
+        const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+        const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+        shards.push({
+          pts: pts.map((p): [number, number] => [p[0] - mx, p[1] - my]),
+          x: mx,
+          y: my,
+          vx: random(-20, 20),
+          vy: random(0, 40),
+          rot: random(0, Math.PI * 2),
+          vr: random(-2, 2),
+          age: 0,
+          life: 1.8,
+        });
+      }
+    }
+  }
+
+  /** One axe blow, as hard as the charge behind it: cracks web out, pieces
+   *  break away nearby, ice dust bursts, and anything the frame no longer
+   *  holds lets go. */
+  function breakIce(x: number, y: number, r: number, power: number): void {
+    if (x < -r || x > width + r || y < -r || y > height + r) return;
+    // Cracks are masked to the ice that is actually there, so they never
+    // float in the air over a hole broken open earlier.
+    const lines = crackLines(x, y, r * (0.8 + power * 0.9));
+    crackInk.clearRect(0, 0, width, height);
+    crackInk.lineCap = 'round';
+    crackInk.lineJoin = 'round';
+    const strokeCracks = (style: string, wdt: number) => {
+      crackInk.strokeStyle = style;
+      crackInk.lineWidth = wdt;
+      lines.forEach((line) => {
+        crackInk.beginPath();
+        line.forEach((p, i) => (i ? crackInk.lineTo(p[0], p[1]) : crackInk.moveTo(p[0], p[1])));
+        crackInk.stroke();
+      });
+    };
+    strokeCracks('rgba(10,45,75,0.35)', 2.4);
+    strokeCracks('rgba(255,255,255,0.85)', 1.3);
+    crackInk.globalCompositeOperation = 'destination-in';
+    crackInk.drawImage(ice.canvas, 0, 0);
+    crackInk.globalCompositeOperation = 'source-over';
+    ice.drawImage(crackInk.canvas, 0, 0);
+    const pieces = [blobPoints(x, y, r)];
+    for (let i = 0; i < 3; i++) pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.3, 0.5)));
+    // The neighbours feel the blow too: smaller pieces give way nearby.
+    const neighbours = 1 + Math.round(power * 3);
+    for (let i = 0; i < neighbours; i++) {
+      const a = random(0, Math.PI * 2);
+      const d = r * random(1.3, 1.8);
+      pieces.push(blobPoints(x + Math.cos(a) * d, y + Math.sin(a) * d, r * random(0.35, 0.5)));
     }
     ice.globalCompositeOperation = 'destination-out';
     pieces.forEach((pts) => {
@@ -854,8 +971,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         life: 1.8,
       });
     });
-    // Ice dust bursting out of the blow.
-    const dust = blaze ? 10 : 2;
+    const dust = Math.round(6 + power * 14);
     for (let i = 0; i < dust; i++) {
       const pts = blobPoints(x + random(-6, 6), y + random(-6, 6), random(1.6, 3.6));
       const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
@@ -872,38 +988,50 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         life: random(0.6, 1.1),
       });
     }
-    if (shards.length > 120) shards.splice(0, shards.length - 120);
+    pieces.forEach((pts) => {
+      for (let cy = 0; cy < ROWS; cy++) {
+        for (let cx = 0; cx < COLS; cx++) {
+          const i = cy * COLS + cx;
+          if (solid[i] && pointInPoly(cx * CELL + CELL / 2, cy * CELL + CELL / 2, pts)) {
+            solid[i] = 0;
+            freeze[i] = 0;
+          }
+        }
+      }
+    });
+    dropUnsupported();
+    if (shards.length > 140) shards.splice(0, shards.length - 140);
     idle = 0;
     hint.className = 'hint gone';
     paint();
   }
 
-  /** The axe that falls on a tap: drawn back, swung down onto the blow, then
-   *  rebounded and faded. Halfway through its swing the ice answers. */
-  function paintAxe(s: Strike): void {
-    const t = (Date.now() - s.at) / 640;
-    if (t < 0 || t > 1) return;
-    const gx = s.x + 58;
-    const gy = s.y - 60;
-    const base = Math.atan2(s.y - gy, s.x - gx);
-    let off = -0.42;
-    if (t < 0.32) off = -1.5 - Math.sin((t / 0.32) * Math.PI) * 0.12;
-    else if (t < 0.5) {
-      const u = (t - 0.32) / 0.18;
-      off = -1.5 + 1.5 * u * u;
-    } else if (t < 0.78) {
-      const u = (t - 0.5) / 0.28;
-      off = -0.42 * (1 - (1 - u) * (1 - u));
-    }
+  /** The window frame the ice is frozen into, drawn over the sheet. */
+  function paintFrame(): void {
+    const fw = 7;
     c.save();
-    c.globalAlpha = t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22);
-    if (t > 0.32 && t <= 0.52) {
-      c.strokeStyle = 'rgba(255,255,255,0.20)';
-      c.lineWidth = 12;
+    c.strokeStyle = '#3a2c22';
+    c.lineWidth = fw;
+    c.strokeRect(fw / 2 + 1, fw / 2 + 1, width - fw - 2, height - fw - 2);
+    c.strokeStyle = 'rgba(255,255,255,0.16)';
+    c.lineWidth = 1.4;
+    c.strokeRect(fw + 2, fw + 2, width - 2 * fw - 4, height - 2 * fw - 4);
+    c.strokeStyle = 'rgba(255,255,255,0.35)';
+    c.lineWidth = 2;
+    c.lineCap = 'round';
+    for (let x = 12; x < width - 8; x += 15) {
+      const l = 4 + ((x * 7) % 5);
       c.beginPath();
-      c.arc(gx, gy, 74, base + off - 0.55, base + off);
+      c.moveTo(x, fw + 2);
+      c.lineTo(x + 2, fw + 2 + l);
       c.stroke();
     }
+    c.restore();
+  }
+
+  function drawAxeShape(gx: number, gy: number, base: number, off: number, alpha: number): void {
+    c.save();
+    c.globalAlpha = alpha;
     c.translate(gx, gy);
     c.rotate(base + off);
     c.fillStyle = '#96622f';
@@ -941,6 +1069,83 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.fillStyle = 'rgba(40,60,80,0.55)';
     c.fillRect(52, -6, 11, 12);
     c.restore();
+  }
+
+  /** The axe that falls on a strike: drawn back, swung down onto the blow,
+   *  then rebounded and faded. Halfway through its swing the ice answers. */
+  function paintAxe(s: Strike): void {
+    const t = (Date.now() - s.at) / (640 - 180 * s.power);
+    if (t < 0 || t > 1) return;
+    const gx = s.x + 58;
+    const gy = s.y - 60;
+    const base = Math.atan2(s.y - gy, s.x - gx);
+    const lift = 1.4 + s.power * 0.7;
+    let off = -0.42;
+    if (t < 0.32) off = -lift - Math.sin((t / 0.32) * Math.PI) * 0.12;
+    else if (t < 0.5) {
+      const u = (t - 0.32) / 0.18;
+      off = -lift + lift * u * u;
+    } else if (t < 0.78) {
+      const u = (t - 0.5) / 0.28;
+      off = -0.42 * (1 - (1 - u) * (1 - u));
+    }
+    if (t > 0.32 && t <= 0.52) {
+      c.save();
+      c.strokeStyle = 'rgba(255,255,255,0.20)';
+      c.lineWidth = 12;
+      c.beginPath();
+      c.arc(gx, gy, 74, base + off - 0.55, base + off);
+      c.stroke();
+      c.restore();
+    }
+    drawAxeShape(gx, gy, base, off, t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22));
+  }
+
+  /** While a press is held: the axe draws further back with the charge,
+   *  trembling at full strength, and a ring fills around the blow point. */
+  function paintCharge(): void {
+    if (!charging || charging.fired) return;
+    const held = Math.min(1, (Date.now() - charging.at) / 900);
+    const gx = charging.x + 58;
+    const gy = charging.y - 60;
+    const base = Math.atan2(charging.y - gy, charging.x - gx);
+    const tremble = held >= 1 ? Math.sin(Date.now() / 26) * 0.03 : Math.sin(Date.now() / 55) * 0.015 * held;
+    drawAxeShape(gx, gy, base, -1.4 - held * 0.75 + tremble, 1);
+    c.save();
+    c.strokeStyle = 'rgba(255,255,255,0.30)';
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.arc(charging.x, charging.y, 17, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = 'rgba(200,240,255,0.95)';
+    c.beginPath();
+    c.arc(charging.x, charging.y, 17, -Math.PI / 2, -Math.PI / 2 + held * Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
+
+  /** Let the charged axe fall. A tap is a normal blow; a hold is a heavy one. */
+  function fireStrike(power: number): void {
+    if (!charging || charging.fired) return;
+    const x = charging.x;
+    const y = charging.y;
+    charging.fired = true;
+    charging = null;
+    if (!animate) {
+      breakIce(x, y, 24 + 16 * power, power);
+      return;
+    }
+    if (strikes.length >= 4) {
+      const old = strikes.shift() as Strike;
+      if (!old.hit) breakIce(old.x, old.y, 24 + 16 * old.power, old.power);
+    }
+    strikes.push({ x, y, at: Date.now(), hit: false, power });
+  }
+
+  function releasePress(): void {
+    if (!charging) return;
+    const held = Date.now() - charging.at;
+    fireStrike(Math.max(0.35, Math.min(1, held / 900)));
   }
 
   function paintShard(s: Shard): void {
@@ -1037,19 +1242,14 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       }
     }
     if (season === 'winter') {
-      // A press lands a blow; dragging scrapes a path through the sheet.
-      if (first || !iceFrom) {
-        // The axe falls first; the sheet answers when it lands.
-        if (animate && strikes.length < 4) strikes.push({ x, y, at: Date.now(), hit: false });
-        else breakIce(x, y, random(26, 35), true);
-      } else {
-        const dist = Math.sqrt((x - iceFrom.x) * (x - iceFrom.x) + (y - iceFrom.y) * (y - iceFrom.y));
-        const steps = Math.min(10, Math.max(1, Math.ceil(dist / 12)));
-        for (let i = 1; i <= steps; i++) {
-          breakIce(iceFrom.x + ((x - iceFrom.x) * i) / steps, iceFrom.y + ((y - iceFrom.y) * i) / steps, random(10, 16), false);
-        }
+      // Press and hold to charge the axe; the blow lands on release, or by
+      // itself at full charge. The axe follows the finger while it charges.
+      if (first) charging = { x, y, at: Date.now(), fired: false };
+      else if (charging) {
+        charging.x = x;
+        charging.y = y;
       }
-      iceFrom = { x, y };
+      paint();
       return;
     }
     if (misted) {
@@ -1059,7 +1259,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     if (first) tapAt(x, y);
   }
 
-  const stopFollowing = follow(host, point);
+  const stopFollowing = follow(host, point, releasePress);
   paint();
   if (animate) frame = window.requestAnimationFrame(tick);
   return () => {
