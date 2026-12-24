@@ -1,5 +1,5 @@
-// Your friends on this phone: add once with a friend code, then invite or
-// message them in one tap, whether they are online now or away.
+// Your friends on this phone: add once by public ID or a short pairing code,
+// then invite or message them in one tap, whether they are online or away.
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, confirmDialog, header, iconButton, openLayer, textInput, toast } from '../ui/widgets.ts';
 import { pop, push, type Screen } from '../app/router.ts';
@@ -8,31 +8,121 @@ import {
   addFriend,
   consumeInvite,
   friendList,
-  myFriendCode,
+  joinPairing,
+  myPublicId,
   newInviteCode,
   onFriendsChange,
-  parseFriendCode,
+  parseFriendId,
   pendingInvites,
   removeFriend,
   sendFriendDm,
   sendInvite,
   startFriends,
+  startPairing,
   type Friend,
+  type Pairing,
 } from '../net/friends.ts';
 import { hostFriendScreen, joinFriendScreen } from './friend.ts';
+
+/** 64 letters in groups of four, easy to read and to check while typing. */
+function chunkId(id: string): string {
+  return id.replace(/(.{4})/g, '$1-').replace(/-$/, '');
+}
+
+function formatPairCode(code: string): string {
+  return code.slice(0, 4) + '-' + code.slice(4);
+}
 
 export function friendsScreen(): Screen {
   let unsubscribe: () => void = () => {};
   let threadId: string | null = null;
   let threadList: HTMLElement | null = null;
-  let myCode = '';
+  let myId = '';
 
-  const codeSpan = h('span', null, 'Getting your code…');
-  void myFriendCode().then((code) => {
-    myCode = code;
-    setText(codeSpan, code);
+  const idSpan = h('span', null, 'Getting your ID…');
+  void myPublicId().then((id) => {
+    myId = id;
+    setText(idSpan, chunkId(id));
   });
-  const addInput = textInput('', 'Paste a friend code', 2000);
+  const addInput = textInput('', 'Paste a public ID', 2000);
+
+  // Pairing: one phone shows a short code, the other types it in.
+  const pairArea = h('div', null);
+  let pairing: Pairing | null = null;
+  let pairInput: HTMLInputElement | null = null;
+
+  function pairingDone(): void {
+    pairing = null;
+    paintPairing();
+    toast('Friend added');
+  }
+
+  function pairingExpired(): void {
+    pairing = null;
+    paintPairing();
+    toast('Nobody joined — that code has expired');
+  }
+
+  function cancelPairing(): void {
+    if (pairing) pairing.cancel();
+    pairing = null;
+    paintPairing();
+  }
+
+  function paintPairing(): void {
+    if (pairing) {
+      pairInput = null;
+      fill(
+        pairArea,
+        h('p', { class: 'muted' }, 'Show this code to your friend, or read it out on a call. Waiting for their phone…'),
+        h('p', { class: 'code' }, formatPairCode(pairing.code)),
+        h('div', { class: 'row center' }, button('Cancel', cancelPairing, 'ghost')),
+      );
+    } else {
+      pairInput = textInput('', 'XXXX-XXXX', 20);
+      pairInput.className = 'code-input';
+      pairInput.setAttribute('autocapitalize', 'characters');
+      fill(
+        pairArea,
+        h(
+          'div',
+          { class: 'row' },
+          button(
+            'Show my pairing code',
+            () => {
+              pairing = startPairing(pairingDone, pairingExpired);
+              paintPairing();
+            },
+            'secondary',
+            'handshake',
+          ),
+        ),
+        h(
+          'div',
+          { class: 'chat-row' },
+          pairInput,
+          button(
+            'Join',
+            () => {
+              if (!pairInput) return;
+              const joined = joinPairing(pairInput.value, pairingDone, pairingExpired);
+              if (!joined) {
+                toast('That code has 8 letters and numbers');
+                return;
+              }
+              pairing = joined;
+              paintPairing();
+            },
+            'primary',
+            'phone',
+          ),
+        ),
+        h('p', { class: 'muted' }, 'Both phones need the app open. A code works for 10 minutes, then it is gone.'),
+      );
+    }
+  }
+  paintPairing();
+
   const invitesBox = h('div', null);
   const listBox = h('div', null);
 
@@ -42,13 +132,7 @@ export function friendsScreen(): Screen {
     fill(
       threadList,
       fresh.messages.length
-        ? fresh.messages.map((line) =>
-            h(
-              'div',
-              { class: 'chat-line' + (line.mine ? ' mine' : '') },
-              line.text,
-            ),
-          )
+        ? fresh.messages.map((line) => h('div', { class: 'chat-line' + (line.mine ? ' mine' : '') }, line.text))
         : [h('p', { class: 'muted' }, 'No messages yet')],
     );
     threadList.scrollTop = threadList.scrollHeight;
@@ -170,7 +254,13 @@ export function friendsScreen(): Screen {
               ),
             );
           })
-        : [h('p', { class: 'muted' }, 'No friends yet. Add one with their friend code above.')],
+        : [
+            h(
+              'p',
+              { class: 'muted' },
+              'No friends yet. Add one above — paste their public ID, or pair together with a code.',
+            ),
+          ],
     );
     if (threadId) {
       const open = friends.find((friend) => friend.id === threadId);
@@ -184,20 +274,24 @@ export function friendsScreen(): Screen {
     h(
       'section',
       { class: 'section' },
-      h('h2', null, 'My friend code'),
-      h('p', { class: 'muted' }, 'Share this once. After that, inviting a friend is one tap.'),
+      h('h2', null, 'My public ID'),
+      h(
+        'p',
+        { class: 'muted' },
+        'Share this with anyone, anywhere — it is only your public key, never a secret. After that, inviting a friend is one tap.',
+      ),
       h(
         'button',
         {
           type: 'button',
           class: 'code code-tap friend-code',
           onclick: () => {
-            if (!myCode) return;
-            copyText(myCode);
-            toast('Friend code copied');
+            if (!myId) return;
+            copyText(myId);
+            toast('Public ID copied');
           },
         },
-        codeSpan,
+        idSpan,
         h('small', null, 'Tap to copy'),
       ),
       h(
@@ -206,9 +300,9 @@ export function friendsScreen(): Screen {
         button(
           'Copy',
           () => {
-            if (!myCode) return;
-            copyText(myCode);
-            toast('Friend code copied');
+            if (!myId) return;
+            copyText(myId);
+            toast('Public ID copied');
           },
           'secondary',
           'copy',
@@ -216,7 +310,7 @@ export function friendsScreen(): Screen {
         button(
           'Share',
           () => {
-            if (myCode) shareText(myCode);
+            if (myId) shareText('Add me on P2Pawn — my public ID: ' + chunkId(myId));
           },
           'secondary',
           'share',
@@ -234,13 +328,13 @@ export function friendsScreen(): Screen {
         button(
           'Add',
           () => {
-            const parsed = parseFriendCode(addInput.value);
+            const parsed = parseFriendId(addInput.value);
             if (!parsed) {
-              toast('That does not look like a friend code');
+              toast('That does not look like a public ID');
               return;
             }
             if (!addFriend(parsed)) {
-              toast('That is your own code');
+              toast('That is your own ID');
               return;
             }
             addInput.value = '';
@@ -250,6 +344,13 @@ export function friendsScreen(): Screen {
           'userplus',
         ),
       ),
+    ),
+    h(
+      'section',
+      { class: 'section' },
+      h('h2', null, 'Together, or on a call?'),
+      h('p', { class: 'muted' }, 'One phone shows a short code, the other types it in. No long ID to send.'),
+      pairArea,
     ),
     invitesBox,
     listBox,
@@ -264,6 +365,9 @@ export function friendsScreen(): Screen {
     },
     onHide() {
       unsubscribe();
+    },
+    destroy() {
+      if (pairing) pairing.cancel();
     },
   };
 }
