@@ -8,14 +8,11 @@ Play a friend on your own phones, with no account and no sign-up.<br>
 Made to run on older Android phones too.
 
 [![Android 5.0+](https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#requirements)
-![In development](https://img.shields.io/badge/status-in%20development-f59e0b?style=flat-square)
+[![Latest release](https://img.shields.io/github/v/release/jakariatanjim-svg/P2Pawn?style=flat-square&color=2563eb)](https://github.com/jakariatanjim-svg/P2Pawn/releases/latest)
 
 **[Download](https://github.com/jakariatanjim-svg/P2Pawn/releases/latest)** · [Features](#features) · [Install](#install) · [Privacy](#privacy)
 
 </div>
-
-> [!NOTE]
-> P2Pawn is still being built. The first version will appear on the download page as soon as it is ready.
 
 ## Ways to play
 
@@ -33,9 +30,13 @@ Only Lichess needs an account.
 | | What you get |
 |:---:|:---|
 | ♞ | **Real chess rules.** Only legal moves are allowed, with castling, en passant and promotion. Checkmate and draws are detected for you. |
-| ♜ | **Chess clocks** for quick games or long ones. |
-| ♝ | **A clear board.** Your possible moves and the last move are highlighted. |
-| ♛ | **Everything in view.** Player names, captured pieces and the list of moves, with sounds as you play. |
+| 🕐 | **Chess clocks** for quick games or long ones, with draw offers, resignations and rematches. |
+| ♝ | **A clear board.** Your possible moves and the last move are highlighted, with a gentle spotlight on the game. |
+| ♛ | **Everything in view.** Player names, captured pieces and the list of moves — and a game can be resumed if the app is closed. |
+| 🌦 | **Six seasons of Bangladesh.** The app follows the Bangla calendar, so home and board take on the colours, weather and sounds of the season. Pin a season in Settings, or turn the effects off. |
+| 🎨 | **Four piece sets.** Choose Tatiana, Caliente, Modern or Classic in Settings. The app icon can follow the season too. |
+| 🔊 | **Warm piece sounds.** Every piece lands with its own wooden knock, from a deep king to a light pawn. |
+| 📱 | **Kind to older phones.** On the Galaxy J7 family and phones before Android 7, the app automatically runs lighter while keeping the same look and sounds. |
 | ♟ | **Updates inside the app** whenever a new version comes out. |
 
 ## Requirements
@@ -91,21 +92,7 @@ The Lichess website needs a fairly new browser. In P2Pawn, choose **Use token** 
 | Wi-Fi multicast, Bluetooth / nearby devices | Finding and connecting to the other phone |
 | Install unknown apps | Installing P2Pawn's own updates |
 
-<details>
-<summary><b>Building from source</b></summary>
-<br>
+## Credits
 
-The screens are TypeScript in `web/`, bundled into a small Java app in `app/`. You need Node 22.18+, and for the APK, JDK 17, Gradle 9.9 and the Android SDK.
-
-```sh
-npm ci
-npm test
-npm run preview        # try the screens in a desktop browser
-npm run build && gradle assembleDebug
-```
-
-The list of relay servers for friend games is [`relays.json`](relays.json); changes on `main` reach every phone without a new release.
-
-Pieces: Tatiana by sadsnake1 and Caliente by avi (CC BY-NC-SA 4.0), RhosGFX (CC0) and Chessnut by Alexis Luengas (Apache 2.0), with details in the [notice](web/static/pieces/NOTICE.txt). Icons: Lucide (ISC). Rules: chess.js (BSD).
-
-</details>
+Pieces: Tatiana by sadsnake1 and Caliente by avi (CC BY-NC-SA 4.0), Modern adapted from RhosGFX (CC0) and Classic by Alexis Luengas (Apache 2.0), with details in the [pieces notice](web/static/pieces/NOTICE.txt).
+Icons: Lucide (ISC). Font: Instrument Serif (OFL). Rules: chess.js (BSD).
