@@ -1,9 +1,17 @@
 // Preferences, updates and credits.
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, header, section, toast, toggle } from '../ui/widgets.ts';
-import { pop, type Screen } from '../app/router.ts';
+import { pop, replace, type Screen } from '../app/router.ts';
 import { APP_COMMIT, APP_VERSION, isApp, openUrl } from '../app/platform.ts';
-import { PIECE_SETS, saveSettings, settings, type PieceSet, type TableMode } from '../app/store.ts';
+import {
+  PIECE_SETS,
+  presetDefaults,
+  saveSettings,
+  settings,
+  type PieceSet,
+  type TableMode,
+} from '../app/store.ts';
+import { devicePreset, type Preset } from '../app/device.ts';
 import { pieceUrl } from '../ui/board.ts';
 import { visitorTotal } from '../ui/glass.ts';
 import { applySeason, currentFestival, currentSeason, currentSky, preview, SEASONS, type SeasonId } from '../app/season.ts';
@@ -12,7 +20,7 @@ import { festivalSurprise } from '../ui/festival.ts';
 import { celebrate } from '../ui/celebrate.ts';
 import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
-import { effectsOn, playSurprise, syncAmbience, syncAppIcon } from '../app/effects.ts';
+import { applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { nameField } from './peer-form.ts';
 
@@ -23,6 +31,12 @@ const SET_NAMES: Record<PieceSet, string> = {
   caliente: 'Caliente',
   modern: 'Modern',
   chessnut: 'Classic',
+};
+
+const PRESET_NAMES: Record<Preset, string> = {
+  normal: 'Full',
+  light: 'Light',
+  j7: 'Galaxy J7',
 };
 
 /** A piece set shows itself: three of its pieces on the season's squares. */
@@ -56,14 +70,23 @@ export function settingsScreen(): Screen {
   );
   sets.classList.add('sets');
 
-  /** Effects asked for by hand start clean and say why if they cannot run. */
-  function demo(run: () => void): void {
-    if (!effectsOn()) {
-      toast('Turn on Season effects first');
+  /** A preview effect only starts when its own switch allows it. */
+  function demo(run: () => void, allowed: boolean, message: string): void {
+    if (!allowed) {
+      toast(message);
       return;
     }
     clearFx();
     run();
+  }
+
+  /** Back to what this device was recommended, switches and all. */
+  function resetPreset(): void {
+    saveSettings(presetDefaults());
+    applySeason();
+    applyScreenFx();
+    replace(settingsScreen());
+    toast('Recommended for this device');
   }
 
   let checkButton: HTMLButtonElement | null = null;
@@ -92,25 +115,59 @@ export function settingsScreen(): Screen {
     h(
       'main',
       { class: 'page' },
-      toggle('Sounds', settings.sounds, (value) => {
-        saveSettings({ sounds: value });
-        syncAmbience();
-      }),
-      toggle('Show possible moves', settings.legalMoves, (value) => saveSettings({ legalMoves: value })),
-      section('Pieces', sets),
+      section('You', name.el),
       section(
-        'Same phone board',
-        chips<TableMode>(
-          [
-            { label: 'Face to face', value: 'face' },
-            { label: 'Turn each move', value: 'flip' },
-            { label: 'Fixed', value: 'fixed' },
-          ],
-          settings.table,
-          (value) => saveSettings({ table: value }),
-        ),
+        'Game',
+        toggle('Sounds', settings.sounds, (value) => {
+          saveSettings({ sounds: value });
+          syncAmbience();
+        }),
+        toggle('Season sounds', settings.ambience, (value) => {
+          saveSettings({ ambience: value });
+          syncAmbience();
+        }),
+        toggle('Show possible moves', settings.legalMoves, (value) => saveSettings({ legalMoves: value })),
       ),
-      name.el,
+      section(
+        'Board',
+        h('div', { class: 'field' }, h('span', null, 'Pieces'), sets),
+        h(
+          'div',
+          { class: 'field' },
+          h('span', null, 'Same phone board'),
+          chips<TableMode>(
+            [
+              { label: 'Face to face', value: 'face' },
+              { label: 'Turn each move', value: 'flip' },
+              { label: 'Fixed', value: 'fixed' },
+            ],
+            settings.table,
+            (value) => saveSettings({ table: value }),
+          ),
+        ),
+        toggle('Piece movement', settings.moveAnim, (value) => saveSettings({ moveAnim: value })),
+      ),
+      section(
+        'Motion & effects',
+        h(
+          'p',
+          { class: 'muted' },
+          'This device runs the ' +
+            PRESET_NAMES[devicePreset()] +
+            ' preset, chosen for how it runs. Every switch below is yours — turn any of them on or off, even if the device lags a little.',
+        ),
+        toggle('Sky weather', settings.weather, (value) => {
+          saveSettings({ weather: value });
+          applySeason();
+        }),
+        toggle('Season surprises', settings.surprises, (value) => saveSettings({ surprises: value })),
+        toggle('Board effects', settings.boardFx, (value) => saveSettings({ boardFx: value })),
+        toggle('Screen transitions', settings.screenFx, (value) => {
+          saveSettings({ screenFx: value });
+          applyScreenFx();
+        }),
+        h('div', { class: 'row' }, button('Reset to device recommendation', resetPreset, 'ghost')),
+      ),
       section(
         'Season',
         chips<SeasonId | 'auto'>(
@@ -125,24 +182,15 @@ export function settingsScreen(): Screen {
           },
         ),
         seasonNow,
-        toggle('Season effects', settings.effects, (value) => {
-          saveSettings({ effects: value });
-          applySeason();
-        }),
         isApp
           ? toggle('Icon follows the season', settings.seasonIcon, (value) => {
               saveSettings({ seasonIcon: value });
               syncAppIcon();
             })
           : null,
-        h('p', { class: 'muted' }, 'Visitors caught: ' + visitorTotal() + ' (one a day, when the window has one)'),
-        toggle('Season sounds', settings.ambience, (value) => {
-          saveSettings({ ambience: value });
-          syncAmbience();
-        }),
       ),
       section(
-        'Try the effects',
+        'Try the seasons',
         h('div', { class: 'field' }, h('span', null, 'Sky'),
           chips<SkyTime | 'auto'>(
             [
@@ -176,13 +224,17 @@ export function settingsScreen(): Screen {
           'div',
           { class: 'row' },
           button('Show a surprise', () =>
-            demo(() => {
-              const festival = currentFestival();
-              if (festival) festivalSurprise(festival.id, currentSky());
-              else playSurprise();
-            }),
+            demo(
+              () => {
+                const festival = currentFestival();
+                if (festival) festivalSurprise(festival.id, currentSky());
+                else playSurprise();
+              },
+              surprisesOn(),
+              'Turn on Season surprises first',
+            ),
           ),
-          button('Show a win', () => demo(() => celebrate(currentSeason().id))),
+          button('Show a win', () => demo(() => celebrate(currentSeason().id), boardFxOn(), 'Turn on Board effects first')),
         ),
         h('p', { class: 'muted' }, 'Only for a look: these are forgotten when the app restarts.'),
       ),
@@ -194,6 +246,7 @@ export function settingsScreen(): Screen {
           : null,
         update,
         h('div', { class: 'row' }, button('Source code', () => openUrl(SOURCE), 'ghost')),
+        h('p', { class: 'muted' }, 'Visitors caught: ' + visitorTotal() + ' (one a day, when the window has one)'),
         h(
           'p',
           { class: 'credits' },
