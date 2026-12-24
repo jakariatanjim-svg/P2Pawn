@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher icon for the late_autumn season. -->
+<!-- The Tatiana knight by sadsnake1, CC BY-NC-SA 4.0 (see web/static/pieces). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/icon_late_autumn" />
-    <foreground android:drawable="@drawable/ic_knight_tatiana" />
+    <foreground android:drawable="@drawable/ic_launcher_late_autumn_fg" />
     <monochrome android:drawable="@drawable/ic_knight_tatiana_mono" />
 </adaptive-icon>
