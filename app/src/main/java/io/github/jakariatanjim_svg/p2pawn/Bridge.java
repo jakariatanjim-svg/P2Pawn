@@ -30,11 +30,14 @@ final class Bridge {
     private final Http http;
     private final LocalLink local;
     private final Updater updater;
+    private final EngineServer engines;
     private volatile boolean destroyed;
 
-    Bridge(MainActivity activity, WebView web) {
+    Bridge(MainActivity activity, WebView web, EngineServer engines) {
         this.activity = activity;
         this.web = web;
+        this.engines = engines;
+        if (engines != null) engines.setSink(message -> emit("engine", message));
         http = new Http(activity, message -> emit("http", message));
         local = new LocalLink(activity, message -> emit("local", message));
         updater = new Updater(activity.getApplicationContext(), message -> emit("update", message));
@@ -115,6 +118,29 @@ final class Bridge {
     @JavascriptInterface
     public String engineUrl() {
         return activity.engineUrl();
+    }
+
+    // The downloaded full engine on this phone, if any, as JSON.
+    @JavascriptInterface
+    public String installedEngine() {
+        try {
+            return new JSONObject()
+                    .put("version", activity.engineVersion())
+                    .put("file", activity.engineFile())
+                    .toString();
+        } catch (JSONException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    @JavascriptInterface
+    public void downloadEngine(String jsUrl, String wasmUrl, String jsName, String wasmName, String version, long total) {
+        if (engines != null) engines.download(jsUrl, wasmUrl, jsName, wasmName, version, total);
+    }
+
+    @JavascriptInterface
+    public void deleteEngine() {
+        if (engines != null) engines.deleteInstalled();
     }
 
     @JavascriptInterface

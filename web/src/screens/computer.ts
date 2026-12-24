@@ -41,15 +41,20 @@ export function computerScreen(): Screen {
     setText(detail, level.title + ' · ' + strength + ' — ' + level.blurb);
   }
 
-  const customInput = textInput(String(customElo), String(customElo), 6);
-  customInput.addEventListener('input', () => {
-    const value = parseInt(customInput.value, 10);
-    if (isFinite(value)) {
-      customElo = clampElo(value);
-      paintDetail();
-    }
+  const customSlider = h('input', {
+    type: 'range',
+    min: String(ENGINE_ELO_MIN),
+    max: String(ENGINE_ELO_MAX),
+    step: '10',
+    value: String(customElo),
+    class: 'elo-slider',
+    'aria-label': 'Custom Elo',
+  }) as HTMLInputElement;
+  customSlider.addEventListener('input', () => {
+    customElo = clampElo(parseInt(customSlider.value, 10));
+    paintDetail();
   });
-  const customField = field('Custom Elo (' + ENGINE_ELO_MIN + '–' + ENGINE_ELO_MAX + ')', customInput);
+  const customField = field('Custom Elo (' + ENGINE_ELO_MIN + '–' + ENGINE_ELO_MAX + ')', customSlider);
   customField.style.display = presetId === 'custom' ? '' : 'none';
 
   const levelOptions = LEVEL_PRESETS.map((preset) => ({ label: preset.label, value: preset.id }));
