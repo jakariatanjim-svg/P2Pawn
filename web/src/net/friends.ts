@@ -1,18 +1,18 @@
-// Friends, kept on this device only. A friend is added once with a friend
-// code (copy, share or paste), then presence and game invites travel over a
-// private topic on the same public MQTT relays as a game. When a friend is
-// away, the same invite or message goes into their encrypted Nostr mailbox
-// instead, so it is waiting when they next open the app.
+// Friends, kept on this device only. One identity (a Nostr key) and one road:
+// invites and messages travel as encrypted events on public Nostr relays, so
+// a friend who is online gets them at once and a friend who is away finds
+// them waiting when they next open the app. Presence is a signed ephemeral
+// event on the same relays. A friend is added by pasting their public ID
+// (a public key, safe to share anywhere), or — when both phones are together
+// or on a call — with a short pairing code that expires in minutes.
 import nacl from 'tweetnacl';
 import { readJson, settings, writeJson } from '../app/store.ts';
-import { base64url, hex, randomBytes, utf8Decode, utf8Encode } from '../app/util.ts';
+import { hex, randomBytes, utf8Decode, utf8Encode } from '../app/util.ts';
 import { http } from '../app/platform.ts';
-import { newRoomCode, normalizeCode, RelayLink } from './relay.ts';
+import { newRoomCode, normalizeCode } from './relay.ts';
 
 export interface FriendIdentity {
   name: string;
-  boxPub: string;
-  boxSec: string;
   nostrSec: string;
   nostrPub: string;
 }
@@ -26,9 +26,8 @@ export interface FriendMessage {
 }
 
 export interface Friend {
-  id: string;
+  id: string; // the friend's public key
   name: string;
-  boxPub: string;
   nostrPub: string;
   addedAt: number;
   online: boolean;
@@ -44,7 +43,7 @@ export interface GameInvite {
 }
 
 interface Data {
-  identity: FriendIdentity | null;
+  identity: FriendIdentity;
   friends: Friend[];
   seen: string[];
   invites: GameInvite[];
@@ -52,33 +51,78 @@ interface Data {
 
 const KEY = 'p2pawn.friends.v1';
 const LIST_URL = 'https://raw.githubusercontent.com/jakariatanjim-svg/P2Pawn/main/relays.json';
-const PAIR_RELAYS: string[][] = [['wss://broker.emqx.io:8084/mqtt'], ['wss://broker.hivemq.com:8884/mqtt']];
 const MAILBOX_FALLBACK = [
   'wss://nos.lol',
   'wss://nostr.mom',
-  'wss://relay.nos.social',
-  'wss://nostr.data.haus',
+  'wss://relay.damus.io',
+  'wss://relay.nostr.band',
   'wss://relay.primal.net',
 ];
 const INVITE_FOR = 3 * 60 * 60 * 1000;
+const PRESENCE_EVERY = 30000;
+const ONLINE_FOR = 90000;
+const PAIR_FOR = 10 * 60 * 1000;
+// Crockford base32, no I, L, O or U — the same letters as a game code.
+const PAIR_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-let data: Data = readJson<Data>(KEY, { identity: null, friends: [], seen: [], invites: [] });
-let serviceStarted = false;
-let mailboxStarted = false;
-let sweepTimer = 0;
-let sockets: WebSocket[] = [];
-
-interface Pair {
-  link: RelayLink;
-  timer: number;
+function loadData(): Data {
+  const raw = readJson<any>(KEY, {});
+  const old = raw && typeof raw === 'object' ? raw : {};
+  const identity = old.identity && typeof old.identity === 'object' ? old.identity : {};
+  // The old list keyed friends by a second (box) key; the Nostr public key
+  // everyone already has becomes the id, so no friend is lost in the move.
+  const byBox: { [boxPub: string]: string } = {};
+  const friends: Friend[] = [];
+  const list = Array.isArray(old.friends) ? old.friends : [];
+  list.forEach((item: any) => {
+    const pub = String((item && item.nostrPub) || '').toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(pub)) return;
+    if (item.boxPub) byBox[String(item.boxPub)] = pub;
+    if (friends.some((friend) => friend.nostrPub === pub)) return;
+    friends.push({
+      id: pub,
+      name: String(item.name || 'Friend').slice(0, 24),
+      nostrPub: pub,
+      addedAt: Number(item.addedAt) || Date.now(),
+      online: false,
+      lastSeen: 0,
+      messages: Array.isArray(item.messages) ? item.messages : [],
+    });
+  });
+  const invites = (Array.isArray(old.invites) ? old.invites : [])
+    .map((invite: any) => ({
+      id: String(invite.id || ''),
+      friendId: byBox[String(invite.friendId)] || String(invite.friendId || ''),
+      code: String(invite.code || ''),
+      at: Number(invite.at) || 0,
+    }))
+    .filter((invite: GameInvite) => friends.some((friend) => friend.id === invite.friendId));
+  return {
+    identity: {
+      name: String(identity.name || settings.name || 'Player').slice(0, 24),
+      nostrSec: String(identity.nostrSec || hex(randomBytes(32))),
+      nostrPub: String(identity.nostrPub || '').toLowerCase(),
+    },
+    friends,
+    seen: Array.isArray(old.seen) ? old.seen : [],
+    invites,
+  };
 }
-let pairs: { [id: string]: Pair } = {};
+
+let data: Data = loadData();
+let serviceStarted = false;
+let relaysStarted = false;
+let sweepTimer = 0;
+let presenceTimer = 0;
+let sockets: WebSocket[] = [];
 
 const listeners: Array<() => void> = [];
 
 function save(): void {
   writeJson(KEY, data);
 }
+
+save(); // keep the migrated shape, whichever version was stored before
 
 function emit(): void {
   listeners.slice().forEach((fn) => {
@@ -124,24 +168,15 @@ function addSeen(id: string): void {
 }
 
 export function myIdentity(): FriendIdentity {
-  if (!data.identity) {
-    const box = nacl.box.keyPair();
-    data.identity = {
-      name: settings.name || 'Player',
-      boxPub: hex(box.publicKey),
-      boxSec: hex(box.secretKey),
-      nostrSec: hex(randomBytes(32)),
-      nostrPub: '',
-    };
-    save();
-  }
+  if (settings.name) data.identity.name = settings.name.slice(0, 24);
   return data.identity;
 }
 
-// The Nostr library is loaded only when the mailbox is used, so phones whose
-// WebView is too old for it still get presence and invites over MQTT.
+// The Nostr library is loaded only when friends are used, so phones whose
+// WebView is too old for it still get the rest of the app.
 interface NostrPure {
   getPublicKey: (secret: Uint8Array) => string;
+  finalizeEvent: (event: any, secret: Uint8Array) => any;
 }
 interface NostrGift {
   wrapEvent: (event: any, secret: Uint8Array, pubkey: string) => any;
@@ -167,37 +202,43 @@ export async function myNostrPub(): Promise<string> {
   if (!(await loadNostr()) || !nostrPure) return '';
   const secret = hexBytes(identity.nostrSec);
   if (!secret) return '';
-  identity.nostrPub = nostrPure.getPublicKey(secret);
+  identity.nostrPub = nostrPure.getPublicKey(secret).toLowerCase();
   save();
   return identity.nostrPub;
 }
 
-export async function myFriendCode(): Promise<string> {
-  const identity = myIdentity();
-  if (settings.name) identity.name = settings.name;
-  const payload = utf8Encode(
-    JSON.stringify({ v: 1, name: identity.name, box: identity.boxPub, nostr: await myNostrPub() }),
-  );
-  return 'P2P1.' + base64url(payload);
+/** My public ID: just the public key (64 letters), safe to share anywhere. */
+export async function myPublicId(): Promise<string> {
+  return myNostrPub();
 }
 
-export function parseFriendCode(
-  text: string,
-): { name: string; boxPub: string; nostrPub: string } | null {
-  try {
-    let body = text.trim();
-    const at = body.indexOf('P2P1.');
-    if (at >= 0) body = body.slice(at + 5);
-    body = body.replace(/\s+/g, '');
-    const obj = JSON.parse(utf8Decode(base64decode(body)));
-    if (!obj || obj.v !== 1) return null;
-    const boxPub = String(obj.box || '').toLowerCase();
-    const nostrPub = String(obj.nostr || '').toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(boxPub) || !/^[0-9a-f]{64}$/.test(nostrPub)) return null;
-    return { name: String(obj.name || 'Friend').slice(0, 24), boxPub, nostrPub };
-  } catch (error) {
-    return null;
+/**
+ * Reads a friend's public ID from pasted text: a bare or grouped key, a
+ * share sentence containing one, or an old long friend code.
+ */
+export function parseFriendId(text: string): { name: string; nostrPub: string } | null {
+  const at = text.indexOf('P2P1.');
+  if (at >= 0) {
+    try {
+      const obj = JSON.parse(utf8Decode(base64decode(text.slice(at + 5).replace(/\s+/g, ''))));
+      const pub = String((obj && obj.nostr) || '').toLowerCase();
+      if (/^[0-9a-f]{64}$/.test(pub)) {
+        return { name: String(obj.name || 'Friend').slice(0, 24), nostrPub: pub };
+      }
+      return null;
+    } catch (error) {
+      return null;
+    }
   }
+  const cleaned = text.toLowerCase().replace(/[\s-]+/g, '');
+  const match = cleaned.match(/[0-9a-f]{64}/);
+  return match ? { name: 'Friend', nostrPub: match[0] } : null;
+}
+
+/** Kept so older callers still work; the public ID has replaced the long code. */
+export function parseFriendCode(text: string): { name: string; boxPub: string; nostrPub: string } | null {
+  const parsed = parseFriendId(text);
+  return parsed ? { name: parsed.name, boxPub: '', nostrPub: parsed.nostrPub } : null;
 }
 
 export function friendList(): Friend[] {
@@ -215,21 +256,21 @@ export function consumeInvite(id: string): void {
   emit();
 }
 
-export function addFriend(parsed: { name: string; boxPub: string; nostrPub: string }): Friend | null {
-  const identity = myIdentity();
-  if (parsed.boxPub === identity.boxPub) return null;
-  const existing = data.friends.find((friend) => friend.boxPub === parsed.boxPub);
+export function addFriend(parsed: { name?: string; nostrPub: string }): Friend | null {
+  const pub = String(parsed.nostrPub || '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(pub)) return null;
+  if (myIdentity().nostrPub && pub === myIdentity().nostrPub) return null;
+  const existing = data.friends.find((friend) => friend.nostrPub === pub);
   if (existing) {
-    if (!existing.nostrPub && parsed.nostrPub) existing.nostrPub = parsed.nostrPub;
+    if (parsed.name && parsed.name !== 'Friend') existing.name = parsed.name.slice(0, 24);
     save();
     emit();
     return existing;
   }
   const friend: Friend = {
-    id: parsed.boxPub,
-    name: parsed.name || 'Friend',
-    boxPub: parsed.boxPub,
-    nostrPub: parsed.nostrPub,
+    id: pub,
+    name: (parsed.name || 'Friend').slice(0, 24),
+    nostrPub: pub,
     addedAt: Date.now(),
     online: false,
     lastSeen: 0,
@@ -238,21 +279,16 @@ export function addFriend(parsed: { name: string; boxPub: string; nostrPub: stri
   data.friends.push(friend);
   save();
   emit();
-  if (serviceStarted) connectPair(friend);
+  refreshPresenceSubs();
   return friend;
 }
 
 export function removeFriend(id: string): void {
-  const pair = pairs[id];
-  if (pair) {
-    clearInterval(pair.timer);
-    pair.link.close();
-    delete pairs[id];
-  }
   data.friends = data.friends.filter((friend) => friend.id !== id);
   data.invites = data.invites.filter((invite) => invite.friendId !== id);
   save();
   emit();
+  refreshPresenceSubs();
 }
 
 function pushMessage(friend: Friend, message: FriendMessage): void {
@@ -262,82 +298,14 @@ function pushMessage(friend: Friend, message: FriendMessage): void {
   emit();
 }
 
-function publishPresence(friend: Friend): void {
-  const pair = pairs[friend.id];
-  if (!pair) return;
-  pair.link.send(
-    { t: 'presence', name: settings.name || myIdentity().name, at: Date.now(), device: myIdentity().boxPub },
-    true,
-  );
-}
+let relaysPromise: Promise<string[]> | null = null;
 
-function handlePairMessage(friend: Friend, message: any): void {
-  if (!message || typeof message !== 'object') return;
-  if (message.t === 'presence') {
-    if (message.device && message.device === myIdentity().boxPub) return;
-    const at = Number(message.at);
-    if (!at || at < friend.lastSeen) return;
-    friend.lastSeen = at;
-    friend.online = Date.now() - at < 45000;
-    if (typeof message.name === 'string' && message.name) friend.name = message.name.slice(0, 24);
-    save();
-    emit();
-  } else if (message.t === 'invite') {
-    addInvite(friend, String(message.id || ''), String(message.code || ''), Number(message.at) || Date.now());
-  } else if (message.t === 'dm') {
-    const id = String(message.id || '');
-    const text = String(message.text || '').trim().slice(0, 500);
-    if (!text || !id || seenHas('dm:' + id)) return;
-    addSeen('dm:' + id);
-    pushMessage(friend, {
-      id,
-      mine: false,
-      text,
-      at: Number(message.at) || Date.now(),
-      via: 'online',
-    });
-  }
-}
-
-function addInvite(friend: Friend, id: string, rawCode: string, at: number): void {
-  const code = normalizeCode(rawCode);
-  if (!code || !id || seenHas('inv:' + id)) return;
-  if (Date.now() - at > INVITE_FOR) return;
-  addSeen('inv:' + id);
-  data.invites.push({ id, friendId: friend.id, code, at });
-  if (data.invites.length > 10) data.invites.splice(0, data.invites.length - 10);
-  save();
-  emit();
-}
-
-function connectPair(friend: Friend): void {
-  if (pairs[friend.id]) return;
-  const identity = myIdentity();
-  const friendPub = hexBytes(friend.boxPub);
-  const ownSec = hexBytes(identity.boxSec);
-  if (!friendPub || !ownSec) return;
-  const shared = nacl.box.before(friendPub, ownSec);
-  const digest = nacl.hash(utf8Encode('p2pawn/friend/v1/' + hex(shared)));
-  const link = new RelayLink('', {
-    key: digest.subarray(0, 32),
-    topic: 'p2pawn/friend/v1/' + hex(digest.subarray(32, 48)),
-    relays: PAIR_RELAYS,
-  });
-  link.onMessage = (message) => handlePairMessage(friend, message);
-  const pair: Pair = { link, timer: 0 };
-  pairs[friend.id] = pair;
-  link.start();
-  publishPresence(friend);
-  pair.timer = window.setInterval(() => publishPresence(friend), 20000);
-}
-
-let mailboxPromise: Promise<string[]> | null = null;
-
-function mailboxRelays(): Promise<string[]> {
-  if (!mailboxPromise) {
+/** The relays can be changed on GitHub (relays.json) without a new version. */
+function relayList(): Promise<string[]> {
+  if (!relaysPromise) {
     const call = http(LIST_URL);
     const timer = setTimeout(() => call.cancel(), 5000);
-    mailboxPromise = call.done.then(
+    relaysPromise = call.done.then(
       (response) => {
         clearTimeout(timer);
         try {
@@ -357,7 +325,7 @@ function mailboxRelays(): Promise<string[]> {
       },
     );
   }
-  return mailboxPromise;
+  return relaysPromise;
 }
 
 function publishToRelay(url: string, event: any): Promise<void> {
@@ -408,7 +376,23 @@ function publishToRelay(url: string, event: any): Promise<void> {
   });
 }
 
-async function sendMailbox(friend: Friend, payload: object): Promise<boolean> {
+/** A signed ephemeral event, for presence and pairing. Null if unavailable. */
+async function signedEvent(kind: number, content: string, tags: string[][]): Promise<any | null> {
+  if (!(await loadNostr()) || !nostrPure) return null;
+  const secret = hexBytes(myIdentity().nostrSec);
+  if (!secret) return null;
+  try {
+    return nostrPure.finalizeEvent(
+      { kind, content, tags, created_at: Math.floor(Date.now() / 1000) },
+      secret,
+    );
+  } catch (error) {
+    return null;
+  }
+}
+
+/** Wraps a payload for one friend and publishes it to every relay. */
+async function sendToFriend(friend: Friend, payload: object): Promise<boolean> {
   if (!friend.nostrPub || !(await loadNostr()) || !nostrGift) return false;
   const secret = hexBytes(myIdentity().nostrSec);
   if (!secret) return false;
@@ -427,9 +411,20 @@ async function sendMailbox(friend: Friend, payload: object): Promise<boolean> {
   } catch (error) {
     return false;
   }
-  const relays = await mailboxRelays();
+  const relays = await relayList();
   const results = await Promise.allSettled(relays.map((url) => publishToRelay(url, wrap)));
   return results.some((result) => result.status === 'fulfilled');
+}
+
+function addInvite(friend: Friend, id: string, rawCode: string, at: number): void {
+  const code = normalizeCode(rawCode);
+  if (!code || !id || seenHas('inv:' + id)) return;
+  if (Date.now() - at > INVITE_FOR) return;
+  addSeen('inv:' + id);
+  data.invites.push({ id, friendId: friend.id, code, at });
+  if (data.invites.length > 10) data.invites.splice(0, data.invites.length - 10);
+  save();
+  emit();
 }
 
 async function handleWrap(event: any): Promise<void> {
@@ -454,6 +449,7 @@ async function handleWrap(event: any): Promise<void> {
     return;
   }
   if (!payload || payload.v !== 1) return;
+  if (typeof payload.from === 'string' && payload.from) friend.name = payload.from.slice(0, 24);
   if (payload.type === 'invite') {
     addInvite(friend, String(payload.id || ''), String(payload.code || ''), Number(payload.at) || Date.now());
   } else if (payload.type === 'dm') {
@@ -461,17 +457,49 @@ async function handleWrap(event: any): Promise<void> {
     const text = String(payload.text || '').trim().slice(0, 500);
     if (!text || !id || seenHas('dm:' + id)) return;
     addSeen('dm:' + id);
+    save();
     pushMessage(friend, { id, mine: false, text, at: Number(payload.at) || Date.now(), via: 'mailbox' });
   }
 }
 
-function connectMailbox(url: string, pubkey: string): void {
+function handlePresence(event: any): void {
+  const friend = data.friends.find((item) => item.nostrPub === event.pubkey);
+  if (!friend) return;
+  const name = String(event.content || '').trim().slice(0, 24);
+  const changed = !friend.online || (name !== '' && name !== friend.name);
+  friend.lastSeen = Date.now();
+  friend.online = true;
+  if (name) friend.name = name;
+  if (changed) {
+    save();
+    emit();
+  }
+}
+
+/** (Re)asks one relay who of the friends is online. Same sub id replaces. */
+function subscribePresence(socket: WebSocket): void {
+  const authors = data.friends.map((friend) => friend.nostrPub);
+  if (!authors.length) return;
+  try {
+    socket.send(JSON.stringify(['REQ', 'p2pawn-presence', { kinds: [20001], authors }]));
+  } catch (error) {
+    // The close handler reconnects.
+  }
+}
+
+function refreshPresenceSubs(): void {
+  sockets.forEach((socket) => {
+    if (socket.readyState === 1) subscribePresence(socket);
+  });
+}
+
+function connectRelay(url: string, pubkey: string): void {
   if (!serviceStarted) return;
   let socket: WebSocket;
   try {
     socket = new WebSocket(url);
   } catch (error) {
-    window.setTimeout(() => connectMailbox(url, pubkey), 10000);
+    window.setTimeout(() => connectRelay(url, pubkey), 10000);
     return;
   }
   sockets.push(socket);
@@ -481,18 +509,22 @@ function connectMailbox(url: string, pubkey: string): void {
     } catch (error) {
       // The close handler reconnects.
     }
+    subscribePresence(socket);
   };
   socket.onmessage = (message) => {
     try {
       const data = JSON.parse(String((message as any).data));
-      if (Array.isArray(data) && data[0] === 'EVENT') void handleWrap(data[2]);
+      if (Array.isArray(data) && data[0] === 'EVENT') {
+        if (data[1] === 'p2pawn-presence') handlePresence(data[2]);
+        else void handleWrap(data[2]);
+      }
     } catch (error) {
       // Ignore anything that is not a relay event.
     }
   };
   socket.onclose = () => {
     sockets = sockets.filter((item) => item !== socket);
-    if (serviceStarted) window.setTimeout(() => connectMailbox(url, pubkey), 10000);
+    if (serviceStarted) window.setTimeout(() => connectRelay(url, pubkey), 10000);
   };
   socket.onerror = () => {
     try {
@@ -503,31 +535,40 @@ function connectMailbox(url: string, pubkey: string): void {
   };
 }
 
-async function startMailbox(): Promise<void> {
-  if (mailboxStarted) return;
-  mailboxStarted = true;
+async function startRelays(): Promise<void> {
+  if (relaysStarted) return;
+  relaysStarted = true;
   const pubkey = await myNostrPub();
   if (!pubkey || !serviceStarted) {
-    mailboxStarted = false;
+    relaysStarted = false;
     return;
   }
-  const relays = await mailboxRelays();
+  const relays = await relayList();
   if (!serviceStarted) {
-    mailboxStarted = false;
+    relaysStarted = false;
     return;
   }
-  relays.forEach((url) => connectMailbox(url, pubkey));
+  relays.forEach((url) => connectRelay(url, pubkey));
+}
+
+async function publishPresence(): Promise<void> {
+  const event = await signedEvent(20001, myIdentity().name, [['p2pawn', 'presence']]);
+  if (!event || !serviceStarted) return;
+  const relays = await relayList();
+  await Promise.allSettled(relays.map((url) => publishToRelay(url, event)));
 }
 
 export function startFriends(): void {
   if (serviceStarted) return;
   serviceStarted = true;
   myIdentity();
-  data.friends.forEach((friend) => connectPair(friend));
+  void startRelays();
+  void publishPresence();
+  presenceTimer = window.setInterval(() => void publishPresence(), PRESENCE_EVERY);
   sweepTimer = window.setInterval(() => {
     let changed = false;
     data.friends.forEach((friend) => {
-      const online = friend.lastSeen > 0 && Date.now() - friend.lastSeen < 45000;
+      const online = friend.lastSeen > 0 && Date.now() - friend.lastSeen < ONLINE_FOR;
       if (online !== friend.online) {
         friend.online = online;
         changed = true;
@@ -538,18 +579,13 @@ export function startFriends(): void {
       emit();
     }
   }, 15000);
-  void startMailbox();
 }
 
 export function stopFriends(): void {
   serviceStarted = false;
-  mailboxStarted = false;
+  relaysStarted = false;
   clearInterval(sweepTimer);
-  Object.keys(pairs).forEach((id) => {
-    clearInterval(pairs[id].timer);
-    pairs[id].link.close();
-  });
-  pairs = {};
+  clearInterval(presenceTimer);
   sockets.forEach((socket) => {
     try {
       socket.close();
@@ -560,43 +596,198 @@ export function stopFriends(): void {
   sockets = [];
 }
 
-/** Sends a game code to a friend, online now or into their mailbox for later. */
+/** Sends a game code to a friend: at once if they are online, into their relay mailbox if away. */
 export async function sendInvite(friend: Friend, code: string): Promise<boolean> {
-  const payload = {
+  return sendToFriend(friend, {
     v: 1,
     type: 'invite',
     id: hex(randomBytes(8)),
     code,
-    from: settings.name || myIdentity().name,
+    from: myIdentity().name,
     at: Date.now(),
-  };
-  let sent = false;
-  const pair = pairs[friend.id];
-  if (pair && pair.link.connected()) {
-    pair.link.send(payload);
-    sent = true;
-  }
-  const boxed = await sendMailbox(friend, payload);
-  return sent || boxed;
+  });
 }
 
-/** Sends a message to a friend, online now or into their mailbox for later. */
+/** Sends a message to a friend, by the same road as an invite. */
 export async function sendFriendDm(friend: Friend, text: string): Promise<boolean> {
   const clean = text.trim().slice(0, 500);
   if (!clean) return false;
   const id = hex(randomBytes(8));
   const at = Date.now();
-  const pair = pairs[friend.id];
-  if (friend.online && pair && pair.link.connected()) {
-    pair.link.send({ t: 'dm', id, text: clean, at });
-    pushMessage(friend, { id, mine: true, text: clean, at, via: 'online' });
-    return true;
-  }
-  pushMessage(friend, { id, mine: true, text: clean, at, via: 'mailbox' });
-  return sendMailbox(friend, { v: 1, type: 'dm', id, text: clean, at });
+  pushMessage(friend, { id, mine: true, text: clean, at, via: friend.online ? 'online' : 'mailbox' });
+  return sendToFriend(friend, { v: 1, type: 'dm', id, text: clean, from: myIdentity().name, at });
 }
 
 /** Makes a fresh game code, ready to hand to sendInvite. */
 export function newInviteCode(): string {
   return newRoomCode();
+}
+
+// --- Pairing: adding a friend face to face, or over a call -----------------
+
+export interface Pairing {
+  code: string;
+  cancel: () => void;
+}
+
+function newPairCode(): string {
+  const bytes = randomBytes(8);
+  let code = '';
+  for (let i = 0; i < bytes.length; i++) code += PAIR_ALPHABET.charAt(bytes[i] % 32);
+  return code;
+}
+
+function normalizePairCode(input: string): string | null {
+  const code = input
+    .toUpperCase()
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1')
+    .replace(/[^0-9A-Z]/g, '');
+  if (code.length !== 8) return null;
+  for (let i = 0; i < code.length; i++) if (PAIR_ALPHABET.indexOf(code.charAt(i)) < 0) return null;
+  return code;
+}
+
+/** The relay only ever sees this hash of the code, never the code itself. */
+function pairTag(code: string): string {
+  return hex(nacl.hash(utf8Encode('p2pawn/pair/v1/' + code))).slice(0, 32);
+}
+
+function runPairing(
+  code: string,
+  onFound: (friend: Friend) => void,
+  onExpire: () => void,
+): Pairing {
+  let done = false;
+  let sockets: WebSocket[] = [];
+  let timers: number[] = [];
+  let expireTimer = 0;
+  const tag = pairTag(code);
+
+  function cleanup(): void {
+    timers.forEach((timer) => clearTimeout(timer));
+    timers = [];
+    clearTimeout(expireTimer);
+    sockets.forEach((socket) => {
+      try {
+        socket.close();
+      } catch (error) {
+        // Already closed.
+      }
+    });
+    sockets = [];
+  }
+
+  function finish(friend: Friend): void {
+    if (done) return;
+    done = true;
+    cleanup();
+    onFound(friend);
+  }
+
+  function fail(): void {
+    if (done) return;
+    done = true;
+    cleanup();
+    onExpire();
+  }
+
+  async function begin(): Promise<void> {
+    const relays = await relayList();
+    if (done) return;
+    // A signed hello: the relay carries it, but nobody can swap in their own
+    // key under my name — the event is signed by the key it claims.
+    const hello = await signedEvent(20002, JSON.stringify({ name: myIdentity().name }), [['p2p-pair', tag]]);
+    if (done) return;
+    if (!hello) {
+      fail();
+      return;
+    }
+    relays.forEach((url) => {
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket(url);
+      } catch (error) {
+        return;
+      }
+      sockets.push(socket);
+      socket.onopen = () => {
+        try {
+          socket.send(JSON.stringify(['REQ', 'p2pawn-pair', { kinds: [20002], '#p2p-pair': [tag] }]));
+        } catch (error) {
+          // Nothing to do; the other hellos still go out.
+        }
+      };
+      socket.onmessage = (message) => {
+        try {
+          const parsed = JSON.parse(String((message as any).data));
+          if (!Array.isArray(parsed) || parsed[0] !== 'EVENT') return;
+          const event = parsed[2];
+          if (!event || event.kind !== 20002 || !event.pubkey) return;
+          if (String(event.pubkey).toLowerCase() === myIdentity().nostrPub) return;
+          let name = 'Friend';
+          try {
+            const content = JSON.parse(String(event.content || '{}'));
+            if (content && content.name) name = String(content.name).slice(0, 24);
+          } catch (error) {
+            // Keep the plain name.
+          }
+          const friend = addFriend({ name, nostrPub: String(event.pubkey) });
+          if (friend) finish(friend);
+        } catch (error) {
+          // Ignore anything that is not a hello.
+        }
+      };
+      socket.onerror = () => {
+        try {
+          socket.close();
+        } catch (error) {
+          // Already closed.
+        }
+      };
+    });
+    // Say hello a few times, so a relay that connects slowly still carries it
+    // to a subscription that opened late.
+    const shout = () => {
+      if (done) return;
+      sockets.forEach((socket) => {
+        if (socket.readyState === 1) {
+          try {
+            socket.send(JSON.stringify(['EVENT', hello]));
+          } catch (error) {
+            // This relay just dropped; the others still carry it.
+          }
+        }
+      });
+    };
+    [600, 2000, 4500, 8000, 13000].forEach((delay) => timers.push(window.setTimeout(shout, delay)));
+    expireTimer = window.setTimeout(fail, PAIR_FOR);
+  }
+
+  void begin();
+
+  return {
+    code,
+    cancel() {
+      if (done) return;
+      done = true;
+      cleanup();
+    },
+  };
+}
+
+/** Shows a fresh pairing code and waits for the other phone to join with it. */
+export function startPairing(onFound: (friend: Friend) => void, onExpire: () => void): Pairing {
+  return runPairing(newPairCode(), onFound, onExpire);
+}
+
+/** Joins with a pairing code the other phone is showing. Null if it is not a code. */
+export function joinPairing(
+  rawCode: string,
+  onFound: (friend: Friend) => void,
+  onExpire: () => void,
+): Pairing | null {
+  const code = normalizePairCode(rawCode);
+  if (!code) return null;
+  return runPairing(code, onFound, onExpire);
 }

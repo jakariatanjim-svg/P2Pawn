@@ -38,6 +38,15 @@ document.addEventListener('visibilitychange', () => {
 
 reset(homeScreen());
 
+// The first screen is up: the boot knight bows out.
+const boot = document.getElementById('boot');
+if (boot) {
+  boot.className += ' done';
+  window.setTimeout(() => {
+    if (boot.parentNode) boot.parentNode.removeChild(boot);
+  }, 350);
+}
+
 const launched = takeLaunchUrl();
 if (launched) openLink(launched);
 else if (!isApp && /[?&]state=/.test(location.href)) {

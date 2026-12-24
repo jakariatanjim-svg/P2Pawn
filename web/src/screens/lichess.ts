@@ -1,6 +1,6 @@
 // Lichess lobby: sign in, resume, find an opponent or challenge a friend.
 import { fill, h, type Child } from '../ui/dom.ts';
-import { button, chips, field, header, section, textInput, toast, toggle } from '../ui/widgets.ts';
+import { button, chips, field, header, section, textInput, toast, toggle, waitingMark } from '../ui/widgets.ts';
 import { pop, push, type Screen } from '../app/router.ts';
 import { openUrl, type HttpCall } from '../app/platform.ts';
 import * as api from '../net/lichess-api.ts';
@@ -255,6 +255,7 @@ export function lichessScreen(): Screen {
           'div',
           { class: 'card waiting' },
           h('span', null, waiting.text),
+          waitingMark(),
           button(
             'Cancel',
             () => {

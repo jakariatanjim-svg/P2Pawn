@@ -7,10 +7,10 @@ import { findUpdate, updateCard } from '../app/update.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange, SEASONS } from '../app/season.ts';
 import { greeting } from '../app/festivals.ts';
 import { festivalArt } from '../ui/festival.ts';
-import { sceneSvg } from '../ui/scene.ts';
+import { applySkyBodies, sceneSvg } from '../ui/scene.ts';
 import { playWindow } from '../ui/glass.ts';
 import { motionAllowed, onTilt } from '../ui/weather.ts';
-import { effectsOn } from '../app/effects.ts';
+import { surprisesOn, weatherOn } from '../app/effects.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
 import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
@@ -58,17 +58,27 @@ export function homeScreen(): Screen {
   const hero = h('div', { class: 'hero' });
   let unsubscribe: () => void = () => {};
   let stopPlay: () => void = () => {};
+  let skyTimer = 0;
+  let lastSky = currentSky();
+
+  /** The sun creeps across the hero sky; when the hour itself turns, repaint it. */
+  function tickSky(): void {
+    if (currentSky() === lastSky) applySkyBodies(hero);
+    else showSeason();
+  }
 
   function showSeason(): void {
     const season = currentSeason();
     stopPlay();
     stopPlay = () => {};
     const festival = currentFestival();
-    const animate = effectsOn();
+    const animate = weatherOn();
     let dressing = festival ? festivalArt(festival.id, currentSky()) : '';
     if (!animate) dressing = dressing.replace(/<animate[^>]*\/>/g, '');
     hero.innerHTML = sceneSvg(season.id, animate, currentSky(), dressing);
     hero.className = 'hero' + (festival ? ' festive' : '');
+    lastSky = currentSky();
+    if (animate) applySkyBodies(hero);
     const text = h(
         'div',
         { class: 'hero-text' },
@@ -87,7 +97,7 @@ export function homeScreen(): Screen {
     );
     hero.appendChild(text);
     if (festival) hero.appendChild(h('div', { class: 'greeting' }, greeting(festival, new Date())));
-    if (!effectsOn()) return;
+    if (!surprisesOn()) return;
     const picture = hero.firstChild as SVGElement;
     let leaning = '';
     // The picture sits a little deeper than the pane in front of it.
@@ -205,6 +215,7 @@ export function homeScreen(): Screen {
         setTimeout(() => card.remove(), 2200);
       }
       unsubscribe = onSeasonChange(showSeason);
+      skyTimer = window.setInterval(tickSky, 30000);
       startFriends();
       showResume();
       findUpdate().then(
@@ -217,6 +228,7 @@ export function homeScreen(): Screen {
     onHide() {
       unsubscribe();
       stopPlay();
+      window.clearInterval(skyTimer);
     },
   };
 }

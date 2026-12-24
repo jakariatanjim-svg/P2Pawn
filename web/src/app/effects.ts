@@ -1,10 +1,9 @@
 // When the season shows off: a surprise now and then, and what a tap on the
 // open background does.
 import { settings } from './store.ts';
-import { devicePreset } from './device.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange } from './season.ts';
 import { setSeasonIcon } from './platform.ts';
-import { gust, motionAllowed } from '../ui/weather.ts';
+import { clearWipeTrail, gust, motionAllowed } from '../ui/weather.ts';
 import { burst, clearFx, random } from '../ui/fx.ts';
 import { catchMango, surprise } from '../ui/events.ts';
 import { playAmbience } from '../ui/ambience.ts';
@@ -15,9 +14,22 @@ export function syncAppIcon(): void {
   setSeasonIcon(settings.seasonIcon ? currentSeason().id : 'spring');
 }
 
-export function effectsOn(): boolean {
-  // The full show runs on modern devices only; the presets keep the quiet UI.
-  return settings.effects && motionAllowed() && devicePreset() === 'normal';
+/** Each kind of show has its own switch; the device preset only set the starting point. */
+export function weatherOn(): boolean {
+  return settings.weather && motionAllowed();
+}
+
+export function surprisesOn(): boolean {
+  return settings.surprises && motionAllowed();
+}
+
+export function boardFxOn(): boolean {
+  return settings.boardFx && motionAllowed();
+}
+
+/** Screen transitions follow their own switch, whatever the device. */
+export function applyScreenFx(): void {
+  if (document.body) document.body.classList.toggle('no-screen-anim', !settings.screenFx);
 }
 
 let timer = 0;
@@ -31,7 +43,7 @@ let turn = 0;
 
 /** A festival day takes every other turn from the season, starting with the first. */
 export function playSurprise(): void {
-  if (!effectsOn() || document.hidden || document.querySelector('.game, .backdrop')) return;
+  if (!surprisesOn() || document.hidden || document.querySelector('.game, .backdrop')) return;
   const festival = currentFestival();
   if (festival && turn++ % 2 === 0) festivalSurprise(festival.id, currentSky());
   else surprise(currentSeason().id);
@@ -49,6 +61,7 @@ function schedule(wait: number): void {
 const BUSY = /(^| )(game|backdrop|card|hero|chips|toggle)( |$)/;
 
 export function initEffects(): void {
+  applyScreenFx();
   syncAmbience();
   syncAppIcon();
   document.addEventListener('visibilitychange', syncAmbience);
@@ -80,12 +93,68 @@ export function initEffects(): void {
     },
     true,
   );
-  document.addEventListener('click', (event) => {
-    if (!effectsOn()) return;
-    for (let el = event.target as Element | null; el && el !== document.body; el = el.parentElement) {
-      if (/^(BUTTON|INPUT|A|LABEL)$/.test(el.tagName) || BUSY.test(el.className)) return;
+  // A press on the open background answers at once; dragging on keeps wiping
+  // the weather evenly along the whole stroke, sampled along the line.
+  function busyTarget(target: EventTarget | null): boolean {
+    for (let el = target as Element | null; el && el !== document.body; el = el.parentElement) {
+      if (/^(BUTTON|INPUT|A|LABEL)$/.test(el.tagName) || BUSY.test(el.className)) return true;
     }
-    burst(currentSeason().id, event.clientX, event.clientY, 0.8);
-    gust(event.clientX, event.clientY, 0.8);
-  });
+    return false;
+  }
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  function press(x: number, y: number, target: EventTarget | null): void {
+    if (!surprisesOn() || busyTarget(target)) return;
+    dragging = true;
+    lastX = x;
+    lastY = y;
+    burst(currentSeason().id, x, y, 0.8);
+    clearWipeTrail();
+    gust(x, y, 0.8);
+  }
+
+  function drag(x: number, y: number): void {
+    if (!dragging || !surprisesOn()) return;
+    const dx = x - lastX;
+    const dy = y - lastY;
+    const steps = Math.min(48, Math.max(1, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 12)));
+    for (let i = 1; i <= steps; i++) {
+      gust(lastX + (dx * i) / steps, lastY + (dy * i) / steps, 0.42);
+    }
+    lastX = x;
+    lastY = y;
+  }
+
+  function release(): void {
+    dragging = false;
+  }
+
+  if ('PointerEvent' in window) {
+    document.addEventListener('pointerdown', (event) => press(event.clientX, event.clientY, event.target));
+    document.addEventListener('pointermove', (event) => {
+      const points = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [event];
+      points.forEach((p) => drag(p.clientX, p.clientY));
+    });
+    document.addEventListener('pointerup', release);
+    document.addEventListener('pointercancel', release);
+  } else {
+    document.addEventListener('mousedown', (event) => press(event.clientX, event.clientY, event.target));
+    document.addEventListener('mousemove', (event) => {
+      if (event.buttons) drag(event.clientX, event.clientY);
+    });
+    document.addEventListener('touchstart', (event) => {
+      const touch = event.changedTouches[0];
+      if (touch) press(touch.clientX, touch.clientY, event.target);
+    }, { passive: true });
+    document.addEventListener('touchmove', (event) => {
+      const touch = event.changedTouches[0];
+      if (touch) drag(touch.clientX, touch.clientY);
+    }, { passive: true });
+    document.addEventListener('mouseup', release);
+    document.addEventListener('touchend', release);
+    document.addEventListener('touchcancel', release);
+  }
 }

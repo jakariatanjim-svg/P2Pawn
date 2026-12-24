@@ -91,6 +91,9 @@ export function addActor(actor: Actor): void {
 
 export function clearFx(): void {
   actors = [];
+  if (frame) window.cancelAnimationFrame(frame);
+  frame = 0;
+  if (canvas && context) context.clearRect(0, 0, screen.width, screen.height);
 }
 
 /** Runs something after a while, unless the screen is cleared first. */
@@ -266,11 +269,15 @@ export function burst(season: SeasonId, x: number, y: number, power = 1): void {
       gravity: 560, drag: 1, spin: random(-8, 8),
     }));
   } else if (season === 'winter') {
-    fling(x, y, many(16), 200, 0, () => ({
-      look: 'spark', color: '#eaf6ff', size: random(7, 15), life: random(0.7, 1.3), drag: 3.2,
+    // A tap shakes loose what is already on the glass: beads drop, flakes drift.
+    fling(x, y, many(10), 140, 30, () => ({
+      look: 'dew', size: random(4, 7), life: random(0.7, 1.2), gravity: 300, drag: 0.8, sway: 16, spin: random(-1, 1),
     }));
-    fling(x, y, many(16), 150, 20, () => ({
-      look: 'dot', color: '#ffffff', size: random(2, 4.5), life: random(1, 1.7), gravity: 70, drag: 2, sway: 18,
+    fling(x, y, many(8), 120, 20, () => ({
+      look: 'snow', size: random(4, 7), life: random(1.2, 2), gravity: 55, drag: 1.4, sway: 26, spin: random(-2, 2),
+    }));
+    fling(x, y, many(6), 90, 10, () => ({
+      look: 'spark', color: '#dff2ff', size: random(3, 6), life: random(0.4, 0.8), drag: 4,
     }));
   } else {
     for (let i = 0; i < many(6); i++) {

@@ -6,7 +6,8 @@ import { base64url, formEncode, queryParam, randomBytes, sha256, utf8Encode } fr
 
 const BASE = 'https://lichess.org';
 const CLIENT_ID = 'io.github.jakariatanjim_svg.p2pawn';
-const APP_REDIRECT = 'p2pawn://oauth';
+// Lichess only accepts custom schemes in reverse-domain notation, with a dot.
+const APP_REDIRECT = 'io.github.jakariatanjim-svg.p2pawn://oauth';
 const SCOPES = 'board:play challenge:write';
 const TOKEN_KEY = 'p2pawn.lichess.token';
 const LOGIN_KEY = 'p2pawn.lichess.login';
