@@ -2,7 +2,10 @@
 <resources>
     <!-- Android 12+ splash: the season's colours and its launcher icon.
          MainActivity picks the season's style at launch; spring is the
-         default in the manifest theme. -->
+         default in the manifest theme. There is no postSplashScreenTheme
+         item: that attribute is not in the public SDK, so resource linking
+         fails on it. These styles only add splash items to AppTheme.Plain,
+         which stays the theme after the splash. -->
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/splash_spring</item>
         <item name="android:statusBarColor">@color/background</item>
@@ -10,7 +13,6 @@
         <item name="android:windowSplashScreenBackground">@color/splash_spring</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_spring</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_spring</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme.Plain</item>
     </style>
 
     <style name="AppTheme.SplashSpring" parent="AppTheme.Plain">
@@ -18,7 +20,6 @@
         <item name="android:windowSplashScreenBackground">@color/splash_spring</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_spring</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_spring</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme.Plain</item>
     </style>
 
     <style name="AppTheme.SplashSummer" parent="AppTheme.Plain">
@@ -26,7 +27,6 @@
         <item name="android:windowSplashScreenBackground">@color/splash_summer</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_summer</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_summer</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme.Plain</item>
     </style>
 
     <style name="AppTheme.SplashMonsoon" parent="AppTheme.Plain">
@@ -34,7 +34,6 @@
         <item name="android:windowSplashScreenBackground">@color/splash_monsoon</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_monsoon</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_monsoon</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme.Plain</item>
     </style>
 
     <style name="AppTheme.SplashAutumn" parent="AppTheme.Plain">
@@ -42,7 +41,6 @@
         <item name="android:windowSplashScreenBackground">@color/splash_autumn</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_autumn</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_autumn</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme.Plain</item>
     </style>
 
     <style name="AppTheme.SplashLateAutumn" parent="AppTheme.Plain">
@@ -50,7 +48,6 @@
         <item name="android:windowSplashScreenBackground">@color/splash_late_autumn</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_late_autumn</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_late_autumn</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme.Plain</item>
     </style>
 
     <style name="AppTheme.SplashWinter" parent="AppTheme.Plain">
@@ -58,6 +55,5 @@
         <item name="android:windowSplashScreenBackground">@color/splash_winter</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_winter</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_winter</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme.Plain</item>
     </style>
 </resources>
