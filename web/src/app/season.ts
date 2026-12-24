@@ -125,6 +125,8 @@ function themeCss(season: Season): string {
     '.screen.home:before{content:"";position:absolute;z-index:-1;top:0;left:0;right:0;height:360px;background:radial-gradient(ellipse 80% 100% at 50% 0%,' + glow + ',rgba(0,0,0,0) 100%);pointer-events:none}',
     '.btn-primary,.clock.running{background:' + p.accent + ';color:' + p.ink + '}',
     '.chip.on,.mode.featured{background:' + soft + ';border-color:' + edge + '}',
+    // The mode cards pick up the season's colour from the top-left corner.
+    '.tiles .mode{background:linear-gradient(160deg,' + soft + ',rgba(255,255,255,0.03) 70%)}',
     '.toggle input:checked+i,.dots i.on{background:' + p.accent + '}',
     '.mode-icon,.section h2{color:' + p.accent + '}',
     '.card.waiting,.code{border-color:' + edge + '}',
