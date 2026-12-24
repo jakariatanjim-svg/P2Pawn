@@ -14,7 +14,9 @@ import android.os.Bundle;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.WindowInsets;
+import android.Manifest;
 import android.webkit.ConsoleMessage;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -80,6 +82,23 @@ public class MainActivity extends Activity {
                 Log.d(TAG, message.messageLevel() + " " + message.message() + " at "
                         + message.sourceId() + ":" + message.lineNumber());
                 return true;
+            }
+
+            // Voice chat: grant the microphone only, and only once Android allows it.
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                boolean audio = false;
+                for (String resource : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) audio = true;
+                }
+                boolean allowed = Build.VERSION.SDK_INT < 23
+                        || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                                == PackageManager.PERMISSION_GRANTED;
+                if (audio && allowed) {
+                    request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } else {
+                    request.deny();
+                }
             }
         });
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {

@@ -2,6 +2,7 @@
 import type { PieceSymbol } from 'chess.js';
 import type { Controller } from '../play/controller.ts';
 import { PeerController } from '../play/peer.ts';
+import { VoiceChat, type VoiceState } from '../play/voice.ts';
 import { formatClock, other, resultText, type Color } from '../chess/game.ts';
 import { BoardView, pieceUrl } from '../ui/board.ts';
 import { fill, h, setText } from '../ui/dom.ts';
@@ -64,6 +65,8 @@ export function gameScreen(ctl: Controller): Screen {
   const chatLines: Array<{ mine: boolean; text: string }> = [];
   let unreadChat = 0;
   let chatList: HTMLElement | null = null;
+  let voiceState: VoiceState = 'off';
+  let voice: VoiceChat | null = null;
   if (peer) {
     peer.onChat = (text) => {
       chatLines.push({ mine: false, text });
@@ -71,6 +74,24 @@ export function gameScreen(ctl: Controller): Screen {
       if (chatList) paintChat();
       else unreadChat++;
       renderActions();
+    };
+    voice = new VoiceChat({
+      send: (data) => peer.sendVoiceSignal(data),
+      isHost: peer.isHost(),
+      onState: (state) => {
+        voiceState = state;
+        if (state === 'denied') toast('Microphone permission denied');
+        if (state === 'unsupported') toast('Voice chat is not supported on this phone');
+        renderActions();
+      },
+    });
+    peer.onVoiceSignal = (data) => {
+      if (voice) void voice.handleSignal(data);
+    };
+    const started = peer.onStart;
+    peer.onStart = () => {
+      started();
+      if (voice && voiceState === 'off') void voice.start();
     };
   }
 
@@ -172,7 +193,7 @@ export function gameScreen(ctl: Controller): Screen {
   function renderActions(): void {
     const over = !!ctl.game.result;
     // Rebuild only on change, so a tap is never lost to a redraw.
-    const key = over + ctl.resignLabel() + unreadChat;
+    const key = over + ctl.resignLabel() + unreadChat + voiceState;
     if (key === actionsKey) return;
     actionsKey = key;
     fill(
@@ -186,6 +207,20 @@ export function gameScreen(ctl: Controller): Screen {
             actionButton(ctl.resignLabel(), 'flag', () => ctl.resign()),
             actionButton('Draw', 'handshake', () => ctl.draw()),
           ],
+      peer
+        ? actionButton(
+            voiceState === 'on'
+              ? 'Mute'
+              : voiceState === 'muted'
+                ? 'Unmute'
+                : voiceState === 'connecting'
+                  ? 'Voice…'
+                  : 'Voice',
+            voiceState === 'muted' ? 'micoff' : 'mic',
+            toggleVoice,
+            voiceState === 'connecting',
+          )
+        : null,
       peer ? actionButton(unreadChat ? 'Chat (' + unreadChat + ')' : 'Chat', 'message', showChat) : null,
       actionButton('Moves', 'list', showMoves),
       actionButton('Settings', 'settings', showSettings),
@@ -270,6 +305,16 @@ export function gameScreen(ctl: Controller): Screen {
       row.appendChild(h('td', null, move.san));
     });
     return h('table', { class: 'scoresheet' }, h('tbody', null, rows));
+  }
+
+  function toggleVoice(): void {
+    if (!voice) return;
+    if (voiceState === 'on' || voiceState === 'muted') {
+      voice.toggleMute();
+      return;
+    }
+    if (voiceState === 'connecting') return;
+    voice.restart();
   }
 
   function paintChat(): void {
@@ -514,6 +559,7 @@ export function gameScreen(ctl: Controller): Screen {
   return {
     el,
     onShow() {
+      if (peer && peer.peerReady() && voice && voiceState === 'off') void voice.start();
       calmWeather(true);
       calmAmbience(true);
       clearFx(); // a surprise in full flight must not cross the board
@@ -542,6 +588,7 @@ export function gameScreen(ctl: Controller): Screen {
       return true;
     },
     destroy() {
+      if (voice) voice.stop();
       ctl.close();
     },
   };
