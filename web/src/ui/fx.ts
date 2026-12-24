@@ -269,15 +269,15 @@ export function burst(season: SeasonId, x: number, y: number, power = 1): void {
       gravity: 560, drag: 1, spin: random(-8, 8),
     }));
   } else if (season === 'winter') {
-    // Breath on cold glass: a soft mist that thins, and loose droplets that fall.
-    for (let i = 0; i < many(5); i++) {
-      puff(x + random(-18, 18), y + random(-14, 14), pick(['#e8f4fb', '#d9edf8']), random(34, 58) * (0.6 + power * 0.4), i * 0.04);
-    }
-    fling(x, y, many(10), 130, 30, () => ({
-      look: 'dot', color: '#eaf7ff', size: random(1.6, 3), life: random(0.8, 1.4), gravity: 150, drag: 1.6, sway: 14,
+    // A tap shakes loose what is already on the glass: beads drop, flakes drift.
+    fling(x, y, many(10), 140, 30, () => ({
+      look: 'dew', size: random(6, 11), life: random(0.7, 1.2), gravity: 300, drag: 0.8, sway: 16, spin: random(-1, 1),
     }));
-    fling(x, y, many(7), 90, 10, () => ({
-      look: 'spark', color: '#dff2ff', size: random(4, 7), life: random(0.5, 0.9), drag: 4,
+    fling(x, y, many(8), 120, 20, () => ({
+      look: 'snow', size: random(5, 9), life: random(1.2, 2), gravity: 55, drag: 1.4, sway: 26, spin: random(-2, 2),
+    }));
+    fling(x, y, many(6), 90, 10, () => ({
+      look: 'spark', color: '#dff2ff', size: random(3, 6), life: random(0.4, 0.8), drag: 4,
     }));
   } else {
     for (let i = 0; i < many(6); i++) {

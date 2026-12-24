@@ -4,14 +4,14 @@ import type { SeasonId } from '../app/season.ts';
 
 export type Kind =
   | 'fog' | 'dew' | 'palash' | 'marigold' | 'butterfly' | 'krishnachura' | 'dust'
-  | 'rain' | 'ripple' | 'fluff' | 'shiuli' | 'chaff' | 'leaf' | 'star';
+  | 'rain' | 'ripple' | 'fluff' | 'shiuli' | 'chaff' | 'leaf' | 'star' | 'snow';
 
 const RECIPES: { [id in SeasonId]: Array<[number, Kind]> } = {
   summer: [[14, 'krishnachura'], [26, 'dust']],
   monsoon: [[80, 'rain'], [9, 'ripple']],
   autumn: [[16, 'fluff'], [7, 'shiuli']],
   'late-autumn': [[3, 'fog'], [28, 'chaff'], [7, 'leaf']],
-  winter: [[6, 'fog'], [64, 'dew']],
+  winter: [[6, 'fog'], [64, 'dew'], [26, 'snow']],
   spring: [[10, 'palash'], [8, 'marigold'], [2, 'butterfly']],
 };
 
@@ -70,6 +70,7 @@ const SHARE: { [key: string]: number } = {
   krishnachura: 0.45,
   shiuli: 0.45,
   leaf: 0.5,
+  snow: 0.5,
 };
 
 const random = (min: number, max: number) => min + Math.random() * (max - min);
@@ -188,6 +189,15 @@ export function sprite(kind: Kind): HTMLCanvasElement {
     });
     c.fillStyle = '#3b2618';
     c.fillRect(-1, -8, 2, 17);
+  } else if (kind === 'snow') {
+    const g = c.createRadialGradient(0, 0, 1, 0, 0, 17);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.7, 'rgba(248,252,255,0.55)');
+    g.addColorStop(1, 'rgba(248,252,255,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(0, 0, 17, 0, Math.PI * 2);
+    c.fill();
   } else if (kind === 'dew') {
     // One bead of water on glass: bright core, a defined rim, a pin of light.
     const g = c.createRadialGradient(-3, -4, 1, 0, 0, 15);
@@ -253,6 +263,7 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       p.phase = anywhere ? Math.random() : 0;
       break;
     case 'fog':
+      p.angle = 1; // how much of the bank is there; wiping thins it, slowly it re-forms
       p.size = random(280, 460);
       p.vx = (Math.random() < 0.5 ? -1 : 1) * random(4, 11);
       p.x = anywhere ? random(0, width) : p.vx > 0 ? -p.size / 2 : width + p.size / 2;
@@ -265,6 +276,11 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       p.spin = random(0.12, 0.34); // how fast it grows on the glass
       p.angle = p.size * random(2, 3) * p.z; // its pinning limit: heavier than this, it slips
       p.path = [];
+      break;
+    case 'snow':
+      p.size = random(2.5, 5);
+      p.vy = random(16, 34);
+      p.vx = random(-6, 6);
       break;
     case 'dust':
     case 'chaff':
@@ -327,6 +343,7 @@ function step(p: Particle, dt: number, t: number): void {
     case 'fog':
       p.x += p.vx * dt;
       p.y += Math.sin(t * 0.12 + p.phase) * 3 * dt; // banks breathe up and down, slowly
+      p.angle = Math.min(1, p.angle + dt * 0.05); // wiped mist re-forms over ~20 seconds
       if (p.x - p.size / 2 > width) p.x -= width + p.size;
       else if (p.x + p.size / 2 < 0) p.x += width + p.size;
       return;
@@ -370,6 +387,14 @@ function step(p: Particle, dt: number, t: number): void {
       if (p.x > width + 20) p.x -= width + 40;
       else if (p.x < -20) p.x += width + 40;
       if (p.y > height + 20 || p.y < -30) spawn(p, false);
+      return;
+    case 'snow':
+      p.x += (p.vx + Math.sin(t * 0.8 + p.phase) * 7) * dt;
+      p.y += p.vy * dt;
+      p.angle += p.spin * dt * 0.2;
+      if (p.x < -14) p.x += width + 28;
+      else if (p.x > width + 14) p.x -= width + 28;
+      if (p.y > height + 12) spawn(p, false);
       return;
     case 'butterfly':
       p.angle += random(-2, 2) * dt;
@@ -419,7 +444,10 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
       c.restore();
       return;
     case 'fog':
+      c.save();
+      c.globalAlpha *= Math.max(0.08, Math.min(1, p.angle));
       c.drawImage(sprite('fog'), p.x - p.size / 2, p.y - p.size * 0.16, p.size, p.size * 0.32);
+      c.restore();
       return;
     case 'dew':
       c.save();
@@ -450,6 +478,9 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
       c.fill();
       return;
     }
+    case 'snow':
+      c.drawImage(sprite('snow'), p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+      return;
     default: {
       c.save();
       c.translate(p.x, p.y);
@@ -575,22 +606,36 @@ export function showWeather(next: SeasonId | null, night = false): void {
 
 /** A tap pushes the weather near it away; the things pushed drift back into the wind. */
 export function gust(x: number, y: number, power = 1): void {
-  const reach = 140 * power;
+  // One fixed wipe size, the same up, down and sideways.
+  const reach = 128;
   particles.forEach((p) => {
     if (p.kind === 'star') return;
     const dx = p.x - x;
     const dy = p.y - y;
     const d = Math.sqrt(dx * dx + dy * dy);
     if (d > reach) return;
+    const falloff = 1 - d / reach;
     if (p.kind === 'dew') {
-      p.size = Math.max(0.5, p.size * (1 - 0.55 * (1 - d / reach)));
+      if (d < 96) {
+        // Inside the wipe: smeared away to one fixed smallness, then it regrows.
+        p.size = Math.max(0.5, p.size * 0.35);
+      } else {
+        // Just ahead of the finger the water beads up bigger (two strokes meeting
+        // at a corner bead up twice), like water gathering at a smear's edge.
+        p.size = Math.min(p.angle * 1.2, p.size * 1.18);
+      }
       return;
     }
-    const falloff = 1 - d / reach;
-    // Light things and near things move further.
+    if (p.kind === 'fog') {
+      // A lane wiped through mist stays clear a while, then re-forms slowly.
+      p.angle = Math.max(0.12, p.angle - 0.55 * falloff);
+      p.gx = Math.max(-120, Math.min(120, p.gx + (dx / (d || 1)) * 60 * power));
+      return;
+    }
+    // Light things and near things move further, equally in every direction.
     const force = (300 * power * falloff * falloff) / Math.max(0.6, p.z);
     p.gx = Math.max(-280, Math.min(280, p.gx + (dx / (d || 1)) * force));
-    p.gy = Math.max(-220, Math.min(220, p.gy + (dy / (d || 1)) * force * 0.6));
+    p.gy = Math.max(-220, Math.min(220, p.gy + (dy / (d || 1)) * force));
   });
 }
 
