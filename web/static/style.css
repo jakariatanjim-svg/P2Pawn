@@ -741,6 +741,24 @@ summary {
   font-size: 18px;
 }
 
+/* The code a host shares: large, and a tap copies it. */
+.code.code-tap {
+  display: block;
+  width: 100%;
+  color: inherit;
+  font-size: 40px;
+  cursor: pointer;
+}
+
+.code-tap small {
+  display: block;
+  margin-top: 8px;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0;
+  opacity: 0.7;
+}
+
 .code.small:empty {
   display: none;
 }
