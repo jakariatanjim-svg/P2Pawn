@@ -1,5 +1,6 @@
 import './polyfills.ts';
 import { back, push, reset } from './app/router.ts';
+import { applyPreset } from './app/device.ts';
 import { applySeason } from './app/season.ts';
 import { initEffects } from './app/effects.ts';
 import { isApp, onNative, takeLaunchUrl } from './app/platform.ts';
@@ -25,6 +26,7 @@ function openLink(url: string): void {
 
 onNative('open', (event) => openLink(event.url));
 
+applyPreset();
 applySeason();
 initEffects();
 // The sky moves on with the clock.

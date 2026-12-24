@@ -194,6 +194,31 @@ img {
   animation: screen-in 280ms var(--ease);
 }
 
+/* Old devices keep the screens, without the full-screen zoom. */
+@-webkit-keyframes screen-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes screen-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.preset-light .screen {
+  -webkit-animation: screen-fade 150ms ease-out;
+  animation: screen-fade 150ms ease-out;
+}
+
+.preset-light .page,
+.preset-light .modes > .tiles,
+.preset-light .modes > .mode {
+  -webkit-animation: none;
+  animation: none;
+}
+
 .bar {
   flex: none;
   display: flex;

@@ -1,6 +1,7 @@
 // Bangladesh's six seasons, by the revised Bangla calendar in which Pohela
 // Boishakh is 14 April. The app dresses itself for the season it is.
 import { settings } from './store.ts';
+import { devicePreset } from './device.ts';
 import { FESTIVALS, festivalOn, type Festival, type FestivalId } from './festivals.ts';
 import { horizonSvg, skyAt, type SkyTime } from '../ui/scene.ts';
 import { showWeather } from '../ui/weather.ts';
@@ -170,7 +171,7 @@ export function applySeason(): void {
     document.head.appendChild(style);
   }
   style.textContent = themeCss(season);
-  showWeather(settings.effects ? season.id : null, night);
+  showWeather(settings.effects && devicePreset() === 'normal' ? season.id : null, night);
   watchers.slice().forEach((watch) => watch());
 }
 

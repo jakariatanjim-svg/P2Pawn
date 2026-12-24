@@ -1,6 +1,7 @@
 // When the season shows off: a surprise now and then, and what a tap on the
 // open background does.
 import { settings } from './store.ts';
+import { devicePreset } from './device.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange } from './season.ts';
 import { setSeasonIcon } from './platform.ts';
 import { gust, motionAllowed } from '../ui/weather.ts';
@@ -15,7 +16,8 @@ export function syncAppIcon(): void {
 }
 
 export function effectsOn(): boolean {
-  return settings.effects && motionAllowed();
+  // The full show runs on modern devices only; the presets keep the quiet UI.
+  return settings.effects && motionAllowed() && devicePreset() === 'normal';
 }
 
 let timer = 0;

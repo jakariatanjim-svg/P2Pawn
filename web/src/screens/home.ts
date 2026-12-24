@@ -7,7 +7,6 @@ import { findUpdate, updateCard } from '../app/update.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange, SEASONS } from '../app/season.ts';
 import { greeting } from '../app/festivals.ts';
 import { festivalArt } from '../ui/festival.ts';
-import { settings } from '../app/store.ts';
 import { sceneSvg } from '../ui/scene.ts';
 import { playWindow } from '../ui/glass.ts';
 import { motionAllowed, onTilt } from '../ui/weather.ts';
@@ -63,7 +62,7 @@ export function homeScreen(): Screen {
     stopPlay();
     stopPlay = () => {};
     const festival = currentFestival();
-    const animate = settings.effects && motionAllowed();
+    const animate = effectsOn();
     let dressing = festival ? festivalArt(festival.id, currentSky()) : '';
     if (!animate) dressing = dressing.replace(/<animate[^>]*\/>/g, '');
     hero.innerHTML = sceneSvg(season.id, animate, currentSky(), dressing);
