@@ -53,6 +53,7 @@ function playerBar(): PlayerBar {
 export function gameScreen(ctl: Controller): Screen {
   let flipped = false;
   let lastPly = ctl.game.ply();
+  let entered = false;
   let hadResult = !!ctl.game.result;
   let noticeKey = '';
   let actionsKey = '';
@@ -481,6 +482,13 @@ export function gameScreen(ctl: Controller): Screen {
       turned: face ? other(down) : null,
       showTargets: settings.legalMoves,
     });
+    // A new game opens with the pieces settling in; a rematch plays it again.
+    if (!entered) {
+      entered = true;
+      board.enter();
+    } else if (ply === 0 && lastPly !== 0) {
+      board.enter();
+    }
     const taken = captured();
     renderPlayer(top, other(down), taken);
     renderPlayer(bottom, down, taken);

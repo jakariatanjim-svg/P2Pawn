@@ -6,6 +6,16 @@ export interface Layer {
   close(): void;
 }
 
+/** A breathing knight over three patient dots, for waits with no end in sight. */
+export function waitingMark(): HTMLElement {
+  return h(
+    'div',
+    { class: 'wait-ind', 'aria-hidden': 'true' },
+    h('img', { class: 'wait-knight', src: 'pieces/tatiana/wN.svg', alt: '' }),
+    h('span', { class: 'wait-dots' }, h('i'), h('i'), h('i')),
+  );
+}
+
 const layers: Layer[] = [];
 
 /** Android's back button closes the topmost dialog or sheet first. */

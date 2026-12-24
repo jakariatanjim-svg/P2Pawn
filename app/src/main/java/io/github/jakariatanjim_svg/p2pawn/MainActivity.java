@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     protected void onCreate(Bundle state) {
+        setTheme(splashTheme());
         super.onCreate(state);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(15, 19, 24));
@@ -129,6 +130,17 @@ public class MainActivity extends Activity {
         String url = launchUrl;
         launchUrl = "";
         return url;
+    }
+
+    /** The splash shown while the app starts follows the season of the icon. */
+    private int splashTheme() {
+        String season = getSharedPreferences("season-icon", MODE_PRIVATE).getString("shown", "spring");
+        if ("summer".equals(season)) return R.style.AppTheme_SplashSummer;
+        if ("monsoon".equals(season)) return R.style.AppTheme_SplashMonsoon;
+        if ("autumn".equals(season)) return R.style.AppTheme_SplashAutumn;
+        if ("late-autumn".equals(season)) return R.style.AppTheme_SplashLateAutumn;
+        if ("winter".equals(season)) return R.style.AppTheme_SplashWinter;
+        return R.style.AppTheme_SplashSpring;
     }
 
     private void goBack() {

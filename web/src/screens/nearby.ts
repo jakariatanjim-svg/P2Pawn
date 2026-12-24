@@ -1,7 +1,7 @@
 // Play someone next to you over Wi-Fi (same network or hotspot) or Bluetooth.
 import { fill, h, setText } from '../ui/dom.ts';
 import { icon } from '../ui/icons.ts';
-import { button, chips, field, header, textInput, toast } from '../ui/widgets.ts';
+import { button, chips, field, header, textInput, toast, waitingMark } from '../ui/widgets.ts';
 import { pop, replace, type Screen } from '../app/router.ts';
 import { isApp } from '../app/platform.ts';
 import { NearbyLink, type Found, type NearbyKind } from '../net/nearby.ts';
@@ -83,14 +83,14 @@ export function nearbyScreen(): Screen {
     current.onError = (message) => setText(note, message);
     play({ link: current, title: title(), name, host: setup });
     current.host(name);
-    fill(body, h('h2', { class: 'center' }, 'Waiting for the other phone'), line, note, cancelButton());
+    fill(body, h('h2', { class: 'center' }, 'Waiting for the other phone'), waitingMark(), line, note, cancelButton());
   }
 
   function connect(current: NearbyLink, name: string, id: string): void {
     current.onError = (message) => toast(message);
     play({ link: current, title: title(), name });
     current.join(id);
-    fill(body, h('h2', { class: 'center' }, 'Connecting…'), cancelButton());
+    fill(body, h('h2', { class: 'center' }, 'Connecting…'), waitingMark(), cancelButton());
   }
 
   function search(name: string): void {
