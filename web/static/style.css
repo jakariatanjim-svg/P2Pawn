@@ -927,6 +927,73 @@ summary {
   white-space: normal;
 }
 
+/* The waiting loop: a knight breathing over three patient dots. */
+.wait-ind {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  margin: 18px 0 2px;
+}
+
+.wait-knight {
+  width: 54px;
+  height: 54px;
+  -webkit-animation: wait-breathe 1.8s ease-in-out infinite alternate;
+  animation: wait-breathe 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes wait-breathe {
+  from {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  to {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+.wait-dots {
+  margin-left: 12px;
+}
+
+.wait-dots i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+  -webkit-animation: wait-dot 1.2s ease-in-out infinite;
+  animation: wait-dot 1.2s ease-in-out infinite;
+}
+
+.wait-dots i:nth-child(2) {
+  -webkit-animation-delay: 200ms;
+  animation-delay: 200ms;
+}
+
+.wait-dots i:nth-child(3) {
+  -webkit-animation-delay: 400ms;
+  animation-delay: 400ms;
+}
+
+@keyframes wait-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 .code {
   margin: 16px 0;
   padding: 20px 8px;
@@ -1113,6 +1180,22 @@ input.code-input {
   flex: none;
   margin: 6px 0;
   border-radius: 4px;
+}
+
+/* At the start of a game the pieces settle in, nearest row first. */
+.board.enter .piece {
+  -webkit-animation: piece-in 380ms var(--ease) backwards;
+  animation: piece-in 380ms var(--ease) backwards;
+}
+
+@keyframes piece-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.7);
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .grid {
