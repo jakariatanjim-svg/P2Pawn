@@ -32,6 +32,17 @@ function mode(name: IconName, title: string, detail: string, open: () => Screen,
 }
 
 let introPlayed = false;
+let titlePlayed = false;
+
+/** A title card for the season, shown once when the app opens. */
+function titleCard(name: string, months: string): HTMLElement {
+  return h(
+    'div',
+    { class: 'title-card', 'aria-hidden': 'true' },
+    h('div', { class: 'title-card-name' }, name),
+    h('div', { class: 'title-card-months' }, months),
+  );
+}
 
 /** The brand knight, the same as the app icon, whatever set is in play. It rises once per launch. */
 function brandKnight(): HTMLImageElement {
@@ -161,6 +172,13 @@ export function homeScreen(): Screen {
     el,
     onShow() {
       showSeason();
+      if (!titlePlayed && motionAllowed()) {
+        titlePlayed = true;
+        const season = currentSeason();
+        const card = titleCard(season.name, season.months);
+        el.appendChild(card);
+        setTimeout(() => card.remove(), 2200);
+      }
       unsubscribe = onSeasonChange(showSeason);
       showResume();
       findUpdate().then(
