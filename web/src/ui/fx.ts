@@ -269,11 +269,15 @@ export function burst(season: SeasonId, x: number, y: number, power = 1): void {
       gravity: 560, drag: 1, spin: random(-8, 8),
     }));
   } else if (season === 'winter') {
-    fling(x, y, many(16), 200, 0, () => ({
-      look: 'spark', color: '#eaf6ff', size: random(7, 15), life: random(0.7, 1.3), drag: 3.2,
+    // Breath on cold glass: a soft mist that thins, and loose droplets that fall.
+    for (let i = 0; i < many(5); i++) {
+      puff(x + random(-18, 18), y + random(-14, 14), pick(['#e8f4fb', '#d9edf8']), random(34, 58) * (0.6 + power * 0.4), i * 0.04);
+    }
+    fling(x, y, many(10), 130, 30, () => ({
+      look: 'dot', color: '#eaf7ff', size: random(1.6, 3), life: random(0.8, 1.4), gravity: 150, drag: 1.6, sway: 14,
     }));
-    fling(x, y, many(16), 150, 20, () => ({
-      look: 'dot', color: '#ffffff', size: random(2, 4.5), life: random(1, 1.7), gravity: 70, drag: 2, sway: 18,
+    fling(x, y, many(7), 90, 10, () => ({
+      look: 'spark', color: '#dff2ff', size: random(4, 7), life: random(0.5, 0.9), drag: 4,
     }));
   } else {
     for (let i = 0; i < many(6); i++) {

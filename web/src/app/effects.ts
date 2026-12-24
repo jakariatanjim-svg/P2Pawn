@@ -93,12 +93,64 @@ export function initEffects(): void {
     },
     true,
   );
-  document.addEventListener('click', (event) => {
-    if (!surprisesOn()) return;
-    for (let el = event.target as Element | null; el && el !== document.body; el = el.parentElement) {
-      if (/^(BUTTON|INPUT|A|LABEL)$/.test(el.tagName) || BUSY.test(el.className)) return;
+  // A press on the open background answers at once; dragging on keeps wiping
+  // the weather evenly along the whole stroke, sampled along the line.
+  function busyTarget(target: EventTarget | null): boolean {
+    for (let el = target as Element | null; el && el !== document.body; el = el.parentElement) {
+      if (/^(BUTTON|INPUT|A|LABEL)$/.test(el.tagName) || BUSY.test(el.className)) return true;
     }
-    burst(currentSeason().id, event.clientX, event.clientY, 0.8);
-    gust(event.clientX, event.clientY, 0.8);
-  });
+    return false;
+  }
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  function press(x: number, y: number, target: EventTarget | null): void {
+    if (!surprisesOn() || busyTarget(target)) return;
+    dragging = true;
+    lastX = x;
+    lastY = y;
+    burst(currentSeason().id, x, y, 0.8);
+    gust(x, y, 0.8);
+  }
+
+  function drag(x: number, y: number): void {
+    if (!dragging || !surprisesOn()) return;
+    const dx = x - lastX;
+    const dy = y - lastY;
+    const steps = Math.min(6, Math.max(1, Math.floor(Math.sqrt(dx * dx + dy * dy) / 24)));
+    for (let i = 1; i <= steps; i++) {
+      gust(lastX + (dx * i) / steps, lastY + (dy * i) / steps, 0.42);
+    }
+    lastX = x;
+    lastY = y;
+  }
+
+  function release(): void {
+    dragging = false;
+  }
+
+  if ('PointerEvent' in window) {
+    document.addEventListener('pointerdown', (event) => press(event.clientX, event.clientY, event.target));
+    document.addEventListener('pointermove', (event) => drag(event.clientX, event.clientY));
+    document.addEventListener('pointerup', release);
+    document.addEventListener('pointercancel', release);
+  } else {
+    document.addEventListener('mousedown', (event) => press(event.clientX, event.clientY, event.target));
+    document.addEventListener('mousemove', (event) => {
+      if (event.buttons) drag(event.clientX, event.clientY);
+    });
+    document.addEventListener('touchstart', (event) => {
+      const touch = event.changedTouches[0];
+      if (touch) press(touch.clientX, touch.clientY, event.target);
+    }, { passive: true });
+    document.addEventListener('touchmove', (event) => {
+      const touch = event.changedTouches[0];
+      if (touch) drag(touch.clientX, touch.clientY);
+    }, { passive: true });
+    document.addEventListener('mouseup', release);
+    document.addEventListener('touchend', release);
+    document.addEventListener('touchcancel', release);
+  }
 }
