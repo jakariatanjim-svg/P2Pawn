@@ -25,6 +25,9 @@ interface NativeBridge {
   installedEngine(): string;
   downloadEngine(jsUrl: string, wasmUrl: string, jsName: string, wasmName: string, version: string, total: number): void;
   deleteEngine(): void;
+  installedMaia(): string;
+  downloadMaia(filesJson: string, version: string, total: number): void;
+  deleteMaia(): void;
   requestMicrophone(): void;
   setSeasonIcon(season: string): void;
 }
@@ -246,6 +249,37 @@ export function downloadEngine(jsUrl: string, wasmUrl: string, jsName: string, w
 /** Deletes only the downloaded full engine from this app's own storage. */
 export function deleteEngine(): void {
   if (native && typeof native.deleteEngine === 'function') native.deleteEngine();
+}
+
+export interface InstalledMaia {
+  version: string;
+}
+
+/** The MAIA engine downloaded on this device, if any. */
+export function installedMaia(): InstalledMaia | null {
+  if (!native || typeof native.installedMaia !== 'function') return null;
+  try {
+    const raw = String(native.installedMaia() || '');
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.version ? { version: String(parsed.version) } : null;
+    } catch (error) {
+      return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(raw) ? { version: raw } : null;
+    }
+  } catch (error) {
+    return null;
+  }
+}
+
+/** Downloads (or updates) MAIA on the device: a set of files installed only when complete. */
+export function downloadMaia(files: { name: string; url: string }[], version: string, total: number): void {
+  if (native && typeof native.downloadMaia === 'function') native.downloadMaia(JSON.stringify(files), version, total);
+}
+
+/** Deletes only the downloaded MAIA engine from this app's own storage. */
+export function deleteMaia(): void {
+  if (native && typeof native.deleteMaia === 'function') native.deleteMaia();
 }
 
 export const localLink = {

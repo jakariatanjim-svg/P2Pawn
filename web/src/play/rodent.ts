@@ -1,0 +1,185 @@
+// Rodent IV 0.33 (browser build, web/static/engine/rodent.js + .wasm) in a
+// Web Worker, spoken to over UCI like Stockfish. This is the computer
+// opponent built into the app and used by default.
+//
+// Rodent plays weaker by its own UCI_Elo limiting (800 to 2800), thinking
+// more slowly and judging more blurry as the rating falls. Its built-in
+// personalities change how it judges positions; the app leaves the default
+// personality in place. It cannot hear a stop request while searching, so
+// stopping it ends its worker and the next search starts a new one.
+import { engineBaseUrl } from '../app/platform.ts';
+import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
+
+export const RODENT_FILE = 'rodent.js';
+/** The Rodent IV version built into the app. */
+export const BUILT_IN_RODENT_VERSION = '0.33';
+const RODENT_ELO_MIN = 800;
+const RODENT_ELO_MAX = 2800;
+
+interface Waiter {
+  test: (line: string) => boolean;
+  resolve: () => void;
+  reject: (error: any) => void;
+  timer: number;
+}
+
+interface Search {
+  resolve: (result: EngineResult) => void;
+  reject: (error: any) => void;
+  timer: number;
+  score: number | null;
+  level: ResolvedLevel;
+  fen: string;
+}
+
+function workerUrl(): string {
+  const base = engineBaseUrl();
+  return base ? base + RODENT_FILE : 'engine/' + RODENT_FILE;
+}
+
+export class RodentEngine {
+  private worker: Worker | null = null;
+  private readyPromise: Promise<void> | null = null;
+  private failed = false;
+  private run = 0;
+  private waiters: Waiter[] = [];
+  private search: Search | null = null;
+
+  /** Asks the engine for a move. Rejects if the engine cannot run here. */
+  choose(fen: string, history: string[], level: ResolvedLevel): Promise<EngineResult> {
+    return this.start().then(
+      () =>
+        new Promise<EngineResult>((resolve, reject) => {
+          if (this.search) this.stop();
+          const timer = window.setTimeout(() => {
+            const search = this.search;
+            this.killWorker();
+            if (search) search.reject(new Error('engine timeout'));
+          }, level.movetime + 6000);
+          this.search = { resolve, reject, timer, score: null, level, fen };
+          const elo = level.elo;
+          this.sendNow('setoption name UCI_LimitStrength value ' + (elo === null ? 'false' : 'true'));
+          if (elo !== null) {
+            const uciElo = Math.max(RODENT_ELO_MIN, Math.min(RODENT_ELO_MAX, elo));
+            this.sendNow('setoption name UCI_Elo value ' + uciElo);
+          }
+          this.sendNow('setoption name MultiPV value 1');
+          this.sendNow(history.length ? 'position startpos moves ' + history.join(' ') : 'position fen ' + fen);
+          this.sendNow('go movetime ' + level.movetime);
+        }),
+    );
+  }
+
+  /** Stops any running search by ending the worker; the next search restarts it. */
+  stop(): void {
+    const search = this.search;
+    this.killWorker();
+    if (search) search.reject(new Error('engine cancelled'));
+  }
+
+  terminate(): void {
+    this.stop();
+    this.failed = false;
+  }
+
+  private start(): Promise<void> {
+    if (this.readyPromise) return this.readyPromise;
+    if (this.failed) return Promise.reject(new Error('engine unavailable'));
+    let worker: Worker;
+    try {
+      worker = new Worker(workerUrl());
+    } catch (error) {
+      this.failed = true;
+      return Promise.reject(error);
+    }
+    this.worker = worker;
+    const run = ++this.run;
+    worker.onmessage = (event: any) => this.onLine(String(event.data).trim());
+    worker.onerror = () => this.fail(new Error('engine worker failed'));
+    this.readyPromise = this.waitFor((line) => line === 'uciok', 15000)
+      .then(() => {
+        this.sendNow('setoption name UseBook value false');
+        this.sendNow('isready');
+        return this.waitFor((line) => line === 'readyok', 15000);
+      })
+      .then(() => undefined);
+    this.sendNow('uci');
+    this.readyPromise.catch(() => {
+      if (this.run === run) this.failed = true;
+    });
+    return this.readyPromise;
+  }
+
+  private waitFor(test: (line: string) => boolean, ms: number): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const waiter: Waiter = { test, resolve, reject, timer: 0 };
+      waiter.timer = window.setTimeout(() => {
+        this.waiters = this.waiters.filter((item) => item !== waiter);
+        reject(new Error('engine timeout'));
+      }, ms);
+      this.waiters.push(waiter);
+    });
+  }
+
+  private onLine(line: string): void {
+    const ready = this.waiters.filter((waiter) => waiter.test(line));
+    if (ready.length) {
+      this.waiters = this.waiters.filter((waiter) => ready.indexOf(waiter) < 0);
+      ready.forEach((waiter) => {
+        window.clearTimeout(waiter.timer);
+        waiter.resolve();
+      });
+    }
+    if (this.search && line.indexOf('info ') === 0) {
+      const match = /\bscore (cp|mate) (-?\d+)/.exec(line);
+      if (match) {
+        const value = parseInt(match[2], 10);
+        this.search.score =
+          match[1] === 'cp' ? value : value > 0 ? 100000 - value * 100 : -100000 - value * 100;
+      }
+      return;
+    }
+    if (line.indexOf('bestmove') !== 0) return;
+    const search = this.search;
+    if (!search) return;
+    this.search = null;
+    window.clearTimeout(search.timer);
+    const parts = line.split(/\s+/);
+    let uci = parts.length > 1 ? parts[1] : '';
+    const level = search.level;
+    if (level.randomChance > 0 && Math.random() < level.randomChance) {
+      const avoidMate = level.elo !== null && level.elo < 600;
+      const random = randomLegalUci(search.fen, avoidMate);
+      if (random) uci = random;
+    }
+    search.resolve({ uci, score: search.score });
+  }
+
+  /** Ends the worker and clears the search timers, without rejecting by itself. */
+  private killWorker(): void {
+    this.run++;
+    if (this.search) {
+      window.clearTimeout(this.search.timer);
+      this.search = null;
+    }
+    this.waiters.forEach((waiter) => {
+      window.clearTimeout(waiter.timer);
+      waiter.reject(new Error('engine cancelled'));
+    });
+    this.waiters = [];
+    if (this.worker) this.worker.terminate();
+    this.worker = null;
+    this.readyPromise = null;
+  }
+
+  private fail(error: any): void {
+    this.failed = true;
+    const search = this.search;
+    this.killWorker();
+    if (search) search.reject(error);
+  }
+
+  private sendNow(line: string): void {
+    if (this.worker) this.worker.postMessage(line);
+  }
+}

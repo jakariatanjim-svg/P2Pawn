@@ -1,0 +1,306 @@
+// MAIA (Maia-3 5M via the maia3-web browser worker) — an optional engine
+// downloaded on request from Settings, never built into the app. It lives
+// in this app's own storage and is served by the app from loopback, like
+// the downloaded Stockfish files were. The worker runs the model through
+// ONNX Runtime Web and answers with a probability for every legal move:
+// the chance that a human of the chosen rating would play it. A move is
+// sampled from those probabilities, so MAIA plays like a person at that
+// rating — mistakes included — instead of searching for the best move.
+//
+// Releases come from GuilhemAI/maia3-web. Update in Settings simply
+// downloads the newest release's file set and replaces the old one.
+import { Chess } from 'chess.js';
+import { APP_VERSION, engineBaseUrl, http } from '../app/platform.ts';
+import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
+
+/** Files the worker needs beside it, all served from the same folder. */
+export const MAIA_FILES = [
+  'maia-worker.mjs',
+  'encoding.mjs',
+  'maia3-5m.onnx',
+  'ort.wasm.min.mjs',
+  'ort-wasm-simd-threaded.mjs',
+  'ort-wasm-simd-threaded.wasm',
+];
+const MAIA_RATING_MIN = 600;
+const MAIA_RATING_MAX = 2600;
+
+export interface MaiaFile {
+  name: string;
+  url: string;
+  size: number;
+}
+
+export interface MaiaRelease {
+  version: string;
+  files: MaiaFile[];
+  size: number;
+}
+
+/** Compares release tags like v1 / v2 / 1.0, ignoring a leading v. */
+export function compareMaiaVersions(a: string, b: string): number {
+  const parse = (s: string) =>
+    s
+      .replace(/^v/i, '')
+      .split('.')
+      .map((part) => {
+        const n = parseInt(part, 10);
+        return isNaN(n) ? 0 : n;
+      });
+  const left = parse(a);
+  const right = parse(b);
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Finds the worker file set in a maia3-web GitHub release payload. */
+export function parseMaiaRelease(body: string): MaiaRelease | null {
+  let data: any;
+  try {
+    data = JSON.parse(body);
+  } catch (error) {
+    return null;
+  }
+  const version = String(data.tag_name || '');
+  if (!version) return null;
+  const wanted = new Set<string>([...MAIA_FILES, 'LICENSE']);
+  const byName: { [name: string]: MaiaFile } = {};
+  const assets = data.assets || [];
+  for (let i = 0; i < assets.length; i++) {
+    const name = String(assets[i].name || '');
+    if (wanted.has(name)) {
+      byName[name] = { name, url: String(assets[i].browser_download_url || ''), size: Number(assets[i].size) || 0 };
+    }
+  }
+  for (let i = 0; i < MAIA_FILES.length; i++) {
+    if (!byName[MAIA_FILES[i]] || !byName[MAIA_FILES[i]].url) return null;
+  }
+  const files = MAIA_FILES.map((name) => byName[name]);
+  if (byName['LICENSE']) files.push(byName['LICENSE']);
+  return { version, files, size: files.reduce((sum, file) => sum + file.size, 0) };
+}
+
+/** Asks GitHub for the newest maia3-web release. Called only on demand. */
+export function fetchMaiaRelease(): Promise<MaiaRelease | null> {
+  return http('https://api.github.com/repos/GuilhemAI/maia3-web/releases/latest', {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'P2Pawn/' + APP_VERSION + ' (+https://github.com/jakariatanjim-svg/P2Pawn)',
+    },
+  }).done.then((response) => (response.status === 200 ? parseMaiaRelease(response.body) : null));
+}
+
+interface Pending {
+  resolve: (probs: number[], wdl: number[]) => void;
+  reject: (error: any) => void;
+  timer: number;
+}
+
+function workerUrl(): string {
+  const base = engineBaseUrl();
+  return base ? base + 'maia/maia-worker.mjs' : 'maia/maia-worker.mjs';
+}
+
+/** The last few positions of the game, oldest first, for the worker. */
+function recentFens(fen: string, history: string[]): string[] {
+  try {
+    const chess = new Chess();
+    const fens = [chess.fen()];
+    for (let i = 0; i < history.length; i++) {
+      const uci = history[i];
+      chess.move({ from: uci.slice(0, 2) as any, to: uci.slice(2, 4) as any, promotion: (uci[4] as any) || undefined });
+      fens.push(chess.fen());
+    }
+    if (fens[fens.length - 1] !== fen) return [fen];
+    return fens.slice(-8);
+  } catch (error) {
+    return [fen];
+  }
+}
+
+export class MaiaEngine {
+  private worker: Worker | null = null;
+  private readyPromise: Promise<void> | null = null;
+  private readyWaiter: { resolve: () => void; reject: (error: any) => void; timer: number } | null = null;
+  private failed = false;
+  private run = 0;
+  private nextId = 1;
+  private pending: { [id: number]: Pending } = {};
+
+  /** Asks MAIA for a move. Rejects if MAIA cannot run here. */
+  choose(fen: string, history: string[], level: ResolvedLevel): Promise<EngineResult> {
+    const chess = new Chess(fen);
+    const legal = chess.moves({ verbose: true }).map((move) => move.from + move.to + (move.promotion || ''));
+    if (!legal.length) return Promise.reject(new Error('no legal moves'));
+    const rating = Math.max(
+      MAIA_RATING_MIN,
+      Math.min(MAIA_RATING_MAX, level.elo === null ? MAIA_RATING_MAX : level.elo),
+    );
+    return this.start().then(
+      () =>
+        new Promise<EngineResult>((resolve, reject) => {
+          const id = this.nextId++;
+          const timer = window.setTimeout(() => {
+            delete this.pending[id];
+            this.killWorker();
+            reject(new Error('engine timeout'));
+          }, 60000);
+          this.pending[id] = {
+            resolve: (probs, wdl) => {
+              let uci = legal[0];
+              let total = 0;
+              for (let i = 0; i < probs.length; i++) total += Math.max(0, probs[i] || 0);
+              if (total > 0) {
+                let ticket = Math.random() * total;
+                for (let i = 0; i < probs.length; i++) {
+                  ticket -= Math.max(0, probs[i] || 0);
+                  if (ticket <= 0) {
+                    uci = legal[i];
+                    break;
+                  }
+                }
+              } else {
+                let best = -1;
+                for (let i = 0; i < probs.length; i++) {
+                  if ((probs[i] || 0) > best) {
+                    best = probs[i] || 0;
+                    uci = legal[i];
+                  }
+                }
+              }
+              if (level.randomChance > 0 && Math.random() < level.randomChance) {
+                const avoidMate = level.elo !== null && level.elo < 600;
+                const random = randomLegalUci(fen, avoidMate);
+                if (random) uci = random;
+              }
+              const win = wdl[0] || 0;
+              const loss = wdl[2] || 0;
+              const score = Math.max(-1500, Math.min(1500, Math.round(300 * Math.log((win + 0.02) / (loss + 0.02)))));
+              resolve({ uci, score });
+            },
+            reject,
+            timer,
+          };
+          this.send({ type: 'predict', id, fens: recentFens(fen, history), legalUcis: legal, selfElo: rating, oppoElo: rating });
+        }),
+    );
+  }
+
+  /** Stops any running prediction by ending the worker; the next move restarts it. */
+  stop(): void {
+    this.killWorker();
+  }
+
+  terminate(): void {
+    this.killWorker();
+    this.failed = false;
+  }
+
+  private start(): Promise<void> {
+    if (this.readyPromise) return this.readyPromise;
+    if (this.failed) return Promise.reject(new Error('engine unavailable'));
+    let worker: Worker;
+    try {
+      worker = new Worker(workerUrl(), { type: 'module' } as WorkerOptions);
+    } catch (error) {
+      this.failed = true;
+      return Promise.reject(error);
+    }
+    this.worker = worker;
+    const run = ++this.run;
+    worker.onmessage = (event: any) => this.onMessage(event.data);
+    worker.onerror = () => this.fail(new Error('engine worker failed'));
+    this.readyPromise = new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        this.readyWaiter = null;
+        reject(new Error('engine timeout'));
+      }, 120000);
+      this.readyWaiter = { resolve, reject, timer };
+    });
+    this.send({ type: 'init' });
+    this.readyPromise.catch(() => {
+      if (this.run !== run) return;
+      this.failed = true;
+      this.killWorker();
+    });
+    return this.readyPromise;
+  }
+
+  private onMessage(message: any): void {
+    if (!message || typeof message !== 'object') return;
+    if (message.type === 'ready') {
+      const waiter = this.readyWaiter;
+      this.readyWaiter = null;
+      if (waiter) {
+        window.clearTimeout(waiter.timer);
+        waiter.resolve();
+      }
+      return;
+    }
+    if (message.type === 'prediction') {
+      const pending = this.pending[message.id];
+      if (!pending) return;
+      delete this.pending[message.id];
+      window.clearTimeout(pending.timer);
+      pending.resolve(message.probs || [], message.wdl || []);
+      return;
+    }
+    if (message.type === 'error') {
+      const error = new Error(String(message.message || 'MAIA failed'));
+      if (message.id && this.pending[message.id]) {
+        const pending = this.pending[message.id];
+        delete this.pending[message.id];
+        window.clearTimeout(pending.timer);
+        pending.reject(error);
+        return;
+      }
+      this.fail(error);
+    }
+  }
+
+  private killWorker(): void {
+    this.run++;
+    const pending = this.pending;
+    this.pending = {};
+    Object.keys(pending).forEach((key) => {
+      const item = pending[Number(key)];
+      window.clearTimeout(item.timer);
+      item.reject(new Error('engine cancelled'));
+    });
+    if (this.readyWaiter) {
+      window.clearTimeout(this.readyWaiter.timer);
+      this.readyWaiter.reject(new Error('engine cancelled'));
+      this.readyWaiter = null;
+    }
+    if (this.worker) this.worker.terminate();
+    this.worker = null;
+    this.readyPromise = null;
+  }
+
+  private fail(error: any): void {
+    this.failed = true;
+    const pending = this.pending;
+    this.pending = {};
+    Object.keys(pending).forEach((key) => {
+      const item = pending[Number(key)];
+      window.clearTimeout(item.timer);
+      item.reject(error);
+    });
+    if (this.readyWaiter) {
+      window.clearTimeout(this.readyWaiter.timer);
+      this.readyWaiter.reject(error);
+      this.readyWaiter = null;
+    }
+    if (this.worker) this.worker.terminate();
+    this.worker = null;
+    this.readyPromise = null;
+  }
+
+  private send(message: any): void {
+    if (this.worker) this.worker.postMessage(message);
+  }
+}

@@ -12,3 +12,19 @@ Source code:
 This app talks to the engine over the UCI protocol in a Web Worker.
 On Android the two engine files are served to the worker by the app
 itself from its loopback address; they are never downloaded.
+
+Rodent IV 0.33 browser build (rodent.js and rodent.wasm), by Pawel
+Koziol and Bernhard C. Maerz, built for the browser from pinned source
+with Emscripten by the chess-hq project. It is the default computer
+opponent built into the app.
+
+Rodent IV is free software under the GNU General Public License v3;
+see RODENT-LICENSE.txt in this folder for the full license text.
+
+Source code and browser build changes:
+- https://github.com/nescitus/rodent-iv
+- https://github.com/ibiswasaikat/chess-hq/tree/main/tools/engines
+
+The optional MAIA engine (Maia-3 5M via maia3-web) is not shipped in
+the app; it is downloaded on request and is licensed under AGPL-3.0,
+with its license included in the download. See the engine settings.
