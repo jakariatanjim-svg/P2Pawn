@@ -36,6 +36,10 @@ let context: CanvasRenderingContext2D | null = null;
 let particles: Particle[] = [];
 /** Where rain has hit the bottom of the screen, fading as it spreads. */
 const splashes: Array<{ x: number; y: number; age: number }> = [];
+const WIPE_REACH = 128;
+const WIPE_LIFE = 1400; // ms a wiped lane stays freshly clear before mist re-forms
+const wipeTrail: Array<{ x: number; y: number; t: number }> = [];
+let wipeSegs: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
 let season: SeasonId | null = null;
 let calm = false;
 let frame = 0;
@@ -199,24 +203,42 @@ export function sprite(kind: Kind): HTMLCanvasElement {
     c.arc(0, 0, 17, 0, Math.PI * 2);
     c.fill();
   } else if (kind === 'dew') {
-    // One bead of water on glass: bright core, a defined rim, a pin of light.
-    const g = c.createRadialGradient(-3, -4, 1, 0, 0, 15);
-    g.addColorStop(0, 'rgba(255,255,255,0.8)');
-    g.addColorStop(0.35, 'rgba(205,232,250,0.22)');
-    g.addColorStop(0.8, 'rgba(190,225,248,0.3)');
-    g.addColorStop(1, 'rgba(190,225,248,0)');
+    // One bead of water on glass: a flattened dome, as its contact angle
+    // spreads it on the surface; a bright rim where light bends round the
+    // edge, a darker band just inside the bottom, one crescent of light.
+    c.scale(1, 0.78);
+    const g = c.createLinearGradient(0, -14, 0, 14);
+    g.addColorStop(0, 'rgba(255,255,255,0.30)');
+    g.addColorStop(0.45, 'rgba(205,232,250,0.10)');
+    g.addColorStop(0.8, 'rgba(150,200,235,0.22)');
+    g.addColorStop(1, 'rgba(115,175,222,0.45)');
     c.fillStyle = g;
     c.beginPath();
-    c.arc(0, 0, 15, 0, Math.PI * 2);
+    c.arc(0, 0, 13.5, 0, Math.PI * 2);
     c.fill();
-    c.strokeStyle = 'rgba(175,218,246,0.45)';
-    c.lineWidth = 1.6;
+    c.strokeStyle = 'rgba(85,135,170,0.40)';
+    c.lineWidth = 2.6;
     c.beginPath();
-    c.arc(0, 0, 12.5, Math.PI * 0.15, Math.PI * 0.85);
+    c.arc(0, 0, 11.4, Math.PI * 0.16, Math.PI * 0.84);
+    c.stroke();
+    c.strokeStyle = 'rgba(225,248,255,0.80)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(0, 0, 12.9, Math.PI * 0.08, Math.PI * 0.92);
+    c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.45)';
+    c.beginPath();
+    c.arc(0, 0, 12.9, Math.PI * 1.12, Math.PI * 1.88);
+    c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.95)';
+    c.lineWidth = 2.1;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(-3.4, -3.4, 5.2, Math.PI * 1.05, Math.PI * 1.62);
     c.stroke();
     c.fillStyle = 'rgba(255,255,255,0.95)';
     c.beginPath();
-    c.arc(-4, -5, 2.4, 0, Math.PI * 2);
+    c.arc(-5.4, -6.2, 1.5, 0, Math.PI * 2);
     c.fill();
   } else {
     // A petal, or a dry leaf with its rib.
@@ -318,6 +340,22 @@ function breeze(t: number): number {
 }
 
 function step(p: Particle, dt: number, t: number): void {
+  const w = p.kind === 'star' || p.kind === 'ripple' || !wipeSegs.length ? null : wipeNear(p.x, p.y);
+  if (w && w.d <= WIPE_REACH) {
+    // The wiped lane is read off the shape of the stroke itself, so it is the
+    // same however fast the finger moved: these are set, never added to.
+    const fall = 1 - w.d / WIPE_REACH;
+    const ux = (p.x - w.nx) / (w.d || 1);
+    const uy = (p.y - w.ny) / (w.d || 1);
+    if (p.kind === 'fog') {
+      p.gx = Math.max(-120, Math.min(120, ux * 90 * fall));
+      p.gy = Math.max(-120, Math.min(120, uy * 90 * fall));
+    } else if (p.kind !== 'dew') {
+      const force = (300 * fall * fall) / Math.max(0.6, p.z);
+      p.gx = Math.max(-260, Math.min(260, ux * force));
+      p.gy = Math.max(-260, Math.min(260, uy * force));
+    }
+  }
   if (p.kind !== 'star' && p.kind !== 'ripple' && p.kind !== 'dew') {
     p.x += (p.gx + wind * (SHARE[p.kind] || 1)) * dt;
     p.y += p.gy * dt;
@@ -344,10 +382,15 @@ function step(p: Particle, dt: number, t: number): void {
       p.x += p.vx * dt;
       p.y += Math.sin(t * 0.12 + p.phase) * 3 * dt; // banks breathe up and down, slowly
       p.angle = Math.min(1, p.angle + dt * 0.05); // wiped mist re-forms over ~20 seconds
+      if (w && w.d <= WIPE_REACH) p.angle = Math.min(p.angle, 0.14 + 0.5 * (w.d / WIPE_REACH));
       if (p.x - p.size / 2 > width) p.x -= width + p.size;
       else if (p.x + p.size / 2 < 0) p.x += width + p.size;
       return;
     case 'dew':
+      if (w && w.d <= WIPE_REACH) {
+        if (w.d < 96) p.size = Math.min(p.size, Math.max(0.5, p.angle * 0.18));
+        else p.size = Math.min(p.angle * 1.15, Math.max(p.size, p.angle * 0.9));
+      }
       if (p.vy > 0) {
         // Slipping: heavier drops fall faster; it swallows the beads in its path.
         p.vy = Math.min(p.vy + 200 * dt, 50 + p.size * 16);
@@ -465,7 +508,10 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
           c.stroke();
         }
       }
-      c.drawImage(sprite('dew'), p.x - p.size, p.y - p.size * 0.85, p.size * 2, p.size * 1.7);
+      const stretch = p.vy > 0 ? Math.min(1.5, 1 + p.vy * 0.0035) : 1 + 0.04 * Math.sin(t * 2.2 + p.phase);
+      const dewW = (p.size * 2.1) / Math.sqrt(stretch);
+      const dewH = p.size * 1.55 * stretch;
+      c.drawImage(sprite('dew'), p.x - dewW / 2, p.y - dewH / 2, dewW, dewH);
       c.restore();
       return;
     case 'dust':
@@ -508,6 +554,15 @@ function loop(time: number): void {
   const c = context as CanvasRenderingContext2D;
   c.clearRect(0, 0, width, height);
   wind = breeze(time / 1000);
+  const cutoff = time - WIPE_LIFE;
+  while (wipeTrail.length && wipeTrail[0].t < cutoff) wipeTrail.shift();
+  wipeSegs = [];
+  for (let i = 0; i < wipeTrail.length; i++) {
+    const a = wipeTrail[i];
+    const b = wipeTrail[i + 1];
+    if (b && b.t - a.t < 350) wipeSegs.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+    else wipeSegs.push({ x1: a.x, y1: a.y, x2: a.x, y2: a.y });
+  }
   tilt.x += (aim.x - tilt.x) * 0.14;
   tilt.y += (aim.y - tilt.y) * 0.14;
   const strength = calm ? 0.55 : 0.85;
@@ -605,42 +660,43 @@ export function showWeather(next: SeasonId | null, night = false): void {
 }
 
 /** A tap pushes the weather near it away; the things pushed drift back into the wind. */
-export function gust(x: number, y: number, power = 1): void {
-  // One fixed wipe size, the same up, down and sideways. Every change below is
-  // SET to a target, never compounded, so a slow stroke and a fast flick wipe
-  // exactly the same lane: no thin start, no beaded patches further along.
-  const reach = 128;
-  particles.forEach((p) => {
-    if (p.kind === 'star') return;
-    const dx = p.x - x;
-    const dy = p.y - y;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > reach) return;
-    const falloff = 1 - d / reach;
-    if (p.kind === 'dew') {
-      if (d < 96) {
-        // Inside the wipe: smeared to one fixed smallness, then it regrows.
-        p.size = Math.min(p.size, Math.max(0.5, p.angle * 0.18));
-      } else {
-        // Just ahead of the finger, water beads up to one fixed plumpness.
-        p.size = Math.min(p.angle * 1.15, Math.max(p.size, p.angle * 0.9));
-      }
-      return;
+/** The nearest point of the finger's recent stroke, and how far away it is. */
+function wipeNear(x: number, y: number): { d: number; nx: number; ny: number } {
+  let best = Infinity;
+  let bx = x;
+  let by = y;
+  for (let i = 0; i < wipeSegs.length; i++) {
+    const s = wipeSegs[i];
+    const vx = s.x2 - s.x1;
+    const vy = s.y2 - s.y1;
+    const len = vx * vx + vy * vy;
+    let u = len ? ((x - s.x1) * vx + (y - s.y1) * vy) / len : 0;
+    u = Math.max(0, Math.min(1, u));
+    const px = s.x1 + vx * u;
+    const py = s.y1 + vy * u;
+    const dx = x - px;
+    const dy = y - py;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < best) {
+      best = d2;
+      bx = px;
+      by = py;
     }
-    if (p.kind === 'fog') {
-      // A lane wiped through mist stays clear a while, then re-forms slowly.
-      p.angle = Math.min(p.angle, 0.14 + 0.5 * (d / reach));
-      p.gx = Math.max(-120, Math.min(120, p.gx + (dx / (d || 1)) * 60 * power));
-      return;
-    }
-    // Light things and near things move further, equally in every direction.
-    // The push is approached, not added to, so fast and slow strokes match.
-    const force = (300 * power * falloff * falloff) / Math.max(0.6, p.z);
-    const pushX = Math.max(-260, Math.min(260, (dx / (d || 1)) * force));
-    const pushY = Math.max(-260, Math.min(260, (dy / (d || 1)) * force));
-    p.gx += (pushX - p.gx) * 0.65;
-    p.gy += (pushY - p.gy) * 0.65;
-  });
+  }
+  return { d: Math.sqrt(best), nx: bx, ny: by };
+}
+
+/** The finger has wiped here. The weather works out the lane from the shape
+ *  of the whole stroke, so a slow drag and a fast one clear exactly the same. */
+export function gust(x: number, y: number, _power = 1): void {
+  wipeTrail.push({ x, y, t: performance.now() });
+  if (wipeTrail.length > 160) wipeTrail.splice(0, wipeTrail.length - 160);
+}
+
+/** A new stroke starts clean, with no line joining it to the last one. */
+export function clearWipeTrail(): void {
+  wipeTrail.length = 0;
+  wipeSegs = [];
 }
 
 /** Fewer and fainter while a game is on. */

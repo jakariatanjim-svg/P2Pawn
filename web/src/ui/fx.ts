@@ -155,6 +155,7 @@ export function bit(o: Bit): void {
         c.fill();
       } else {
         if (o.look === 'butterfly') c.scale(0.25 + 0.75 * Math.abs(Math.sin(age * 16 + phase)), 1);
+        else if (o.look === 'dew') c.scale(1, 0.82); // a bead on glass keeps its flat dome, never a ball
         else {
           c.rotate(angle);
           c.scale(0.45 + 0.55 * Math.abs(Math.cos(age * 4 + phase)), 1); // tumbling
@@ -269,15 +270,13 @@ export function burst(season: SeasonId, x: number, y: number, power = 1): void {
       gravity: 560, drag: 1, spin: random(-8, 8),
     }));
   } else if (season === 'winter') {
-    // A tap shakes loose what is already on the glass: beads drop, flakes drift.
-    fling(x, y, many(10), 140, 30, () => ({
-      look: 'dew', size: random(4, 7), life: random(0.7, 1.2), gravity: 300, drag: 0.8, sway: 16, spin: random(-1, 1),
+    // A tap shakes loose what is already on the glass: a few small beads
+    // slide off and settle. Nothing white and round is thrown into the air.
+    fling(x, y, many(8), 120, 30, () => ({
+      look: 'dew', size: random(3, 5.5), life: random(0.6, 1.1), gravity: 260, drag: 0.8, sway: 12,
     }));
-    fling(x, y, many(8), 120, 20, () => ({
-      look: 'snow', size: random(4, 7), life: random(1.2, 2), gravity: 55, drag: 1.4, sway: 26, spin: random(-2, 2),
-    }));
-    fling(x, y, many(6), 90, 10, () => ({
-      look: 'spark', color: '#dff2ff', size: random(3, 6), life: random(0.4, 0.8), drag: 4,
+    fling(x, y, many(4), 80, 10, () => ({
+      look: 'spark', color: '#dff2ff', size: random(2.5, 4.5), life: random(0.35, 0.7), drag: 4,
     }));
   } else {
     for (let i = 0; i < many(6); i++) {

@@ -295,17 +295,34 @@ function hills(y: number, amp: number, color: string, seed: number, extra = ''):
 }
 
 function winter(): string {
-  // Snow falling in the scene itself, disappearing behind the hills.
+  // Snow falling in the scene itself, as real snow falls: mostly tiny flakes
+  // drifting down slow and swaying, a few larger ones tumbling faster, every
+  // one gone behind the hills instead of landing as a hard white dot.
   const next = seeded(91);
-  let snow = '';
-  for (let i = 0; i < 30; i++) {
+  let snow = '<defs><radialGradient id="w-flake"><stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/><stop offset="0.55" stop-color="#ffffff" stop-opacity="0.5"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient></defs>';
+  for (let i = 0; i < 56; i++) {
     const x = next() * 360;
-    const y = next() * 60;
-    const r = 1.2 + next() * 1.7;
-    const dur = 9 + next() * 6;
+    const y = next() * 90 - 24;
+    const big = next();
+    const r = 0.5 + big * big * 1.9;
+    const dur = 15 - big * 7 + next() * 3;
     const begin = (-(next() * dur)).toFixed(1);
-    const sway = next() * 10 - 5;
-    snow += `<g><animateTransform attributeName="transform" type="translate" values="0 0;${n(sway)} 215" dur="${n(dur)}s" begin="${begin}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0.85;0.85;0" keyTimes="0;0.12;0.88;1" dur="${n(dur)}s" begin="${begin}s" repeatCount="indefinite"/>${disc(x, y - 16, r, '#ffffff')}</g>`;
+    const swayA = 3 + next() * 9;
+    const swayB = -(2 + next() * 7);
+    const peak = (0.45 + big * 0.5).toFixed(2);
+    let flake = '';
+    if (r > 1.15 && next() < 0.55) {
+      let spokes = '';
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3 + next() * 0.3;
+        spokes += `M${n(x)} ${n(y)}L${n(x + Math.cos(a) * r * 1.9)} ${n(y + Math.sin(a) * r * 1.9)}`;
+      }
+      flake = `<path d="${spokes}" stroke="#ffffff" stroke-width="${n(r * 0.4)}" stroke-linecap="round" opacity="0.85"/>${disc(x, y, r * 0.55, '#ffffff')}`;
+    } else {
+      flake = disc(x, y, r, 'url(#w-flake)');
+    }
+    const tumble = r > 1.0 ? `<animateTransform attributeName="transform" type="rotate" values="0 ${n(x)} ${n(y)};${next() < 0.5 ? 360 : -360} ${n(x)} ${n(y)}" dur="${n(7 + next() * 8)}s" begin="${begin}s" repeatCount="indefinite"/>` : '';
+    snow += `<g><animateTransform attributeName="transform" type="translate" values="0 0;${n(swayA)} 118;${n(swayB)} 238" dur="${n(dur)}s" begin="${begin}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;${peak};${peak};0" keyTimes="0;0.1;0.9;1" dur="${n(dur)}s" begin="${begin}s" repeatCount="indefinite"/><g>${tumble}${flake}</g></g>`;
   }
   return (
     sky('w-sky', [[0, '#3b5676'], [0.62, '#a8bfd1'], [1, '#e0e8ee']]) +
