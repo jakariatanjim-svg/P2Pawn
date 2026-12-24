@@ -271,10 +271,10 @@ export function burst(season: SeasonId, x: number, y: number, power = 1): void {
   } else if (season === 'winter') {
     // A tap shakes loose what is already on the glass: beads drop, flakes drift.
     fling(x, y, many(10), 140, 30, () => ({
-      look: 'dew', size: random(6, 11), life: random(0.7, 1.2), gravity: 300, drag: 0.8, sway: 16, spin: random(-1, 1),
+      look: 'dew', size: random(4, 7), life: random(0.7, 1.2), gravity: 300, drag: 0.8, sway: 16, spin: random(-1, 1),
     }));
     fling(x, y, many(8), 120, 20, () => ({
-      look: 'snow', size: random(5, 9), life: random(1.2, 2), gravity: 55, drag: 1.4, sway: 26, spin: random(-2, 2),
+      look: 'snow', size: random(4, 7), life: random(1.2, 2), gravity: 55, drag: 1.4, sway: 26, spin: random(-2, 2),
     }));
     fling(x, y, many(6), 90, 10, () => ({
       look: 'spark', color: '#dff2ff', size: random(3, 6), life: random(0.4, 0.8), drag: 4,
