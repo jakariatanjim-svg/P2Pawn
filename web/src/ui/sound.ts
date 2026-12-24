@@ -18,9 +18,11 @@ export function audio(): AudioContext | null {
     const compressor = context.createDynamicsCompressor();
     compressor.threshold.value = -6;
     compressor.ratio.value = 4;
-    master = context.createGain();
-    master.gain.value = 1;
-    master.connect(compressor);
+    // context is any, so keep a typed local: master alone stays GainNode | null to tsc.
+    const bus: GainNode = context.createGain();
+    bus.gain.value = 1;
+    bus.connect(compressor);
+    master = bus;
     compressor.connect(context.destination);
   }
   if (context.state === 'suspended' && context.resume) context.resume();
