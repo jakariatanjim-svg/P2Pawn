@@ -187,6 +187,20 @@ export function sprite(kind: Kind): HTMLCanvasElement {
     });
     c.fillStyle = '#3b2618';
     c.fillRect(-1, -8, 2, 17);
+  } else if (kind === 'dew') {
+    // One bead of water on glass: bright core, soft edge, a pin of light.
+    const g = c.createRadialGradient(-3, -4, 1, 0, 0, 15);
+    g.addColorStop(0, 'rgba(255,255,255,0.85)');
+    g.addColorStop(0.35, 'rgba(210,235,250,0.35)');
+    g.addColorStop(1, 'rgba(200,230,250,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(0, 0, 15, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.9)';
+    c.beginPath();
+    c.arc(-4, -5, 2.2, 0, Math.PI * 2);
+    c.fill();
   } else {
     // A petal, or a dry leaf with its rib.
     const colors = kind === 'leaf' ? ['#8c5a1e', '#d0962f'] : kind === 'palash' ? ['#c92116', '#ff6a2c'] : ['#e0300f', '#ff8a2a'];
@@ -238,9 +252,11 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       p.y = random(height * 0.3, height);
       break;
     case 'dew':
-      p.vy = random(3, 8);
-      p.vx = random(-3, 3);
-      p.size = random(0.8, 1.9);
+      p.vy = 0;
+      p.vx = 0;
+      p.size = random(1.2, 2.6);
+      p.spin = random(0.1, 0.3); // how fast it grows on the glass
+      p.angle = p.size * random(1.8, 2.6) * p.z; // heavy enough at this size to slip
       break;
     case 'dust':
     case 'chaff':
@@ -278,7 +294,7 @@ function breeze(t: number): number {
 }
 
 function step(p: Particle, dt: number, t: number): void {
-  if (p.kind !== 'star' && p.kind !== 'ripple') {
+  if (p.kind !== 'star' && p.kind !== 'ripple' && p.kind !== 'dew') {
     p.x += (p.gx + wind * (SHARE[p.kind] || 1)) * dt;
     p.y += p.gy * dt;
     const ease = Math.exp(-dt * 2.2); // a push fades in about half a second
@@ -307,11 +323,16 @@ function step(p: Particle, dt: number, t: number): void {
       else if (p.x + p.size / 2 < 0) p.x += width + p.size;
       return;
     case 'dew':
-      p.x += (p.vx + Math.sin(t * 0.9 + p.phase) * 1.5) * dt;
-      p.y += p.vy * dt;
-      if (p.x < -6) p.x += width + 12;
-      else if (p.x > width + 6) p.x -= width + 12;
-      if (p.y > height + 4) spawn(p, false);
+      if (p.vy > 0) {
+        // Slipping: it gathers speed and meanders a little, like the real thing.
+        p.vy = Math.min(p.vy + 260 * dt, 150);
+        p.y += p.vy * dt;
+        p.x += Math.sin(p.y * 0.02 + p.phase) * 6 * dt;
+        if (p.y > height + 6) spawn(p, true);
+      } else {
+        p.size += p.spin * dt;
+        if (p.size >= p.angle && Math.random() < dt * 0.25) p.vy = 12;
+      }
       return;
     case 'dust':
     case 'chaff':
@@ -380,10 +401,24 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
       c.drawImage(sprite('fog'), p.x - p.size / 2, p.y - p.size * 0.16, p.size, p.size * 0.32);
       return;
     case 'dew':
+      c.save();
+      c.globalAlpha = 0.55 + 0.35 * Math.sin(t * 1.7 + p.phase);
+      if (p.vy > 0) {
+        c.strokeStyle = 'rgba(215,240,255,0.18)';
+        c.lineWidth = Math.max(1, p.size * 0.35);
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(p.x, p.y - p.vy * 0.22);
+        c.lineTo(p.x, p.y);
+        c.stroke();
+      }
+      c.drawImage(sprite('dew'), p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+      c.restore();
+      return;
     case 'dust':
     case 'chaff': {
       const glint = Math.max(0, Math.sin(t * 2 + p.phase));
-      const color = p.kind === 'dew' ? '232,244,255' : p.kind === 'dust' ? '255,212,150' : '255,208,104';
+      const color = p.kind === 'dust' ? '255,212,150' : '255,208,104';
       c.fillStyle = 'rgba(' + color + ',' + (0.2 + 0.45 * glint) + ')';
       c.beginPath();
       c.arc(p.x, p.y, p.size, 0, Math.PI * 2);
@@ -517,7 +552,7 @@ export function showWeather(next: SeasonId | null, night = false): void {
 export function gust(x: number, y: number, power = 1): void {
   const reach = 140 * power;
   particles.forEach((p) => {
-    if (p.kind === 'star') return;
+    if (p.kind === 'star' || p.kind === 'dew') return;
     const dx = p.x - x;
     const dy = p.y - y;
     const d = Math.sqrt(dx * dx + dy * dy);
@@ -525,8 +560,8 @@ export function gust(x: number, y: number, power = 1): void {
     const falloff = 1 - d / reach;
     // Light things and near things move further.
     const force = (300 * power * falloff * falloff) / Math.max(0.6, p.z);
-    p.gx += (dx / (d || 1)) * force;
-    p.gy += (dy / (d || 1)) * force * 0.6;
+    p.gx = Math.max(-280, Math.min(280, p.gx + (dx / (d || 1)) * force));
+    p.gy = Math.max(-220, Math.min(220, p.gy + (dy / (d || 1)) * force * 0.6));
   });
 }
 
