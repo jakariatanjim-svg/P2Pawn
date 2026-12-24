@@ -267,6 +267,9 @@ export function settingsScreen(): Screen {
   });
   paintEngine();
 
+  const engineSection = section('Computer engine', engineBox);
+  engineSection.id = 'settings-engine';
+
   const el = h(
     'div',
     { class: 'screen' },
@@ -397,7 +400,7 @@ export function settingsScreen(): Screen {
         ),
         h('p', { class: 'muted' }, 'Only for a look: these are forgotten when the app restarts.'),
       ),
-      section('Computer engine', engineBox),
+      engineSection,
       section(
         'About',
         h('p', { class: 'muted' }, 'P2Pawn ' + APP_VERSION + (APP_COMMIT ? ' (' + APP_COMMIT + ')' : '')),

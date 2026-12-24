@@ -98,6 +98,34 @@ export function toast(message: string): void {
   }, 3500);
 }
 
+/** A toast with a button on it, for when the message itself leads somewhere. */
+export function toastAction(message: string, label: string, run: () => void): void {
+  hideToast();
+  const el = h(
+    'div',
+    { class: 'toast', role: 'status' },
+    h('span', null, message),
+    h(
+      'button',
+      {
+        class: 'toast-btn',
+        type: 'button',
+        onclick: () => {
+          hideToast();
+          clearTimeout(toastTimer);
+          run();
+        },
+      },
+      label,
+    ),
+  );
+  document.body.appendChild(el);
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }, 8000);
+}
+
 export type ButtonStyle = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 export function button(

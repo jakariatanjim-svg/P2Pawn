@@ -409,6 +409,11 @@ img {
   color: var(--text);
 }
 
+/* An option that is not available yet, but still tappable for an explanation. */
+.chip.grey {
+  opacity: 0.45;
+}
+
 /* Piece sets: two cards to a row, each showing its own pieces. */
 .chips.sets .chip {
   flex: 1 1 40%;
@@ -1713,6 +1718,17 @@ input.code-input {
   text-align: center;
   -webkit-animation: rise 220ms var(--ease);
   animation: rise 220ms var(--ease);
+}
+
+.toast-btn {
+  margin-left: 10px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #14181e;
+  color: #f4f1ea;
+  font: inherit;
 }
 
 /* Chat with the other player, in the same sheet as the moves. */

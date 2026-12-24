@@ -14,7 +14,6 @@ import { surprisesOn, weatherOn } from '../app/effects.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
 import { ComputerController, savedComputerGame } from '../play/computer.ts';
 import { resolveLevel } from '../play/stockfish.ts';
-import { installedMaia } from '../app/platform.ts';
 import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
 import { forgetFriendGame, friendScreen, joinFriendScreen, resumeFriendGame, savedFriendGame } from './friend.ts';
@@ -140,7 +139,7 @@ export function homeScreen(): Screen {
           mode('phone', 'Same phone', 'Two players, one screen', newGameScreen, 'tile'),
           mode('globe', 'Play a friend', 'Send a code, play online', friendScreen, 'tile featured'),
         ),
-        mode('bot', 'Play computer', (installedMaia() ? 'MAIA' : 'Rodent IV') + ' — Newbie to Grandmaster', computerScreen),
+        mode('bot', 'Play computer', 'Rodent IV — Newbie to Grandmaster', computerScreen),
         mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),
         mode('swords', 'Lichess', 'Play with your lichess.org account', lichessScreen),
@@ -209,7 +208,7 @@ export function homeScreen(): Screen {
         : null,
       computer && computerLevel
         ? card(
-            (installedMaia() ? 'MAIA ' : 'Rodent IV ') + computerLevel.title + ' v ' + computer.name,
+            (computer.opponent === 'maia' ? 'MAIA ' : 'Rodent IV ') + computerLevel.title + ' v ' + computer.name,
             moveNumber(computer.game.moves),
             button(
               'Resume',
@@ -217,7 +216,13 @@ export function homeScreen(): Screen {
                 push(
                   gameScreen(
                     new ComputerController(
-                      { level: computerLevel, name: computer.name, me: computer.me, tc: computer.tc },
+                      {
+                        opponent: computer.opponent ?? 'rodent',
+                        level: computerLevel,
+                        name: computer.name,
+                        me: computer.me,
+                        tc: computer.tc,
+                      },
                       computer.game,
                     ),
                   ),
