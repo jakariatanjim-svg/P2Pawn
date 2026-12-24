@@ -203,42 +203,49 @@ export function sprite(kind: Kind): HTMLCanvasElement {
     c.arc(0, 0, 17, 0, Math.PI * 2);
     c.fill();
   } else if (kind === 'dew') {
-    // One bead of water on glass: a flattened dome, as its contact angle
-    // spreads it on the surface; a bright rim where light bends round the
-    // edge, a darker band just inside the bottom, one crescent of light.
-    c.scale(1, 0.78);
-    const g = c.createLinearGradient(0, -14, 0, 14);
-    g.addColorStop(0, 'rgba(255,255,255,0.30)');
-    g.addColorStop(0.45, 'rgba(205,232,250,0.10)');
-    g.addColorStop(0.8, 'rgba(150,200,235,0.22)');
-    g.addColorStop(1, 'rgba(115,175,222,0.45)');
+    // One drop of water, as a falling drop looks: a point at the top, a
+    // round belly at the bottom, light bending round the lower rim, a dark
+    // band just inside it, and one crescent of light on its shoulder.
+    const drop = new Path2D();
+    drop.moveTo(0, -16);
+    drop.bezierCurveTo(4.5, -8, 12, -2, 12, 4);
+    drop.bezierCurveTo(12, 11.5, 6.5, 16, 0, 16);
+    drop.bezierCurveTo(-6.5, 16, -12, 11.5, -12, 4);
+    drop.bezierCurveTo(-12, -2, -4.5, -8, 0, -16);
+    drop.closePath();
+    const g = c.createLinearGradient(0, -16, 0, 16);
+    g.addColorStop(0, 'rgba(255,255,255,0.32)');
+    g.addColorStop(0.5, 'rgba(205,232,250,0.12)');
+    g.addColorStop(0.85, 'rgba(150,200,235,0.26)');
+    g.addColorStop(1, 'rgba(115,175,222,0.50)');
     c.fillStyle = g;
-    c.beginPath();
-    c.arc(0, 0, 13.5, 0, Math.PI * 2);
-    c.fill();
+    c.fill(drop);
+    c.save();
+    c.clip(drop);
     c.strokeStyle = 'rgba(85,135,170,0.40)';
-    c.lineWidth = 2.6;
+    c.lineWidth = 2.4;
     c.beginPath();
-    c.arc(0, 0, 11.4, Math.PI * 0.16, Math.PI * 0.84);
+    c.arc(0, 4, 10.2, Math.PI * 0.16, Math.PI * 0.84);
     c.stroke();
-    c.strokeStyle = 'rgba(225,248,255,0.80)';
-    c.lineWidth = 1.5;
+    c.strokeStyle = 'rgba(225,248,255,0.85)';
+    c.lineWidth = 1.4;
     c.beginPath();
-    c.arc(0, 0, 12.9, Math.PI * 0.08, Math.PI * 0.92);
+    c.arc(0, 4, 11.3, Math.PI * 0.08, Math.PI * 0.92);
     c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.45)';
+    c.strokeStyle = 'rgba(255,255,255,0.50)';
     c.beginPath();
-    c.arc(0, 0, 12.9, Math.PI * 1.12, Math.PI * 1.88);
+    c.arc(0, 4, 11.3, Math.PI * 1.08, Math.PI * 1.52);
     c.stroke();
+    c.restore();
     c.strokeStyle = 'rgba(255,255,255,0.95)';
-    c.lineWidth = 2.1;
+    c.lineWidth = 2;
     c.lineCap = 'round';
     c.beginPath();
-    c.arc(-3.4, -3.4, 5.2, Math.PI * 1.05, Math.PI * 1.62);
+    c.arc(-3.6, -1.6, 4.8, Math.PI * 1.08, Math.PI * 1.62);
     c.stroke();
     c.fillStyle = 'rgba(255,255,255,0.95)';
     c.beginPath();
-    c.arc(-5.4, -6.2, 1.5, 0, Math.PI * 2);
+    c.arc(-5.2, -4.6, 1.4, 0, Math.PI * 2);
     c.fill();
   } else {
     // A petal, or a dry leaf with its rib.
@@ -296,7 +303,7 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       p.vx = 0;
       p.size = random(1.4, 3);
       p.spin = random(0.12, 0.34); // how fast it grows on the glass
-      p.angle = p.size * random(2, 3) * p.z; // its pinning limit: heavier than this, it slips
+      p.angle = Math.min(6.5, p.size * p.z * random(2, 2.8)); // its pinning limit: heavier than this, it slips
       p.path = [];
       break;
     case 'snow':
@@ -508,9 +515,9 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
           c.stroke();
         }
       }
-      const stretch = p.vy > 0 ? Math.min(1.5, 1 + p.vy * 0.0035) : 1 + 0.04 * Math.sin(t * 2.2 + p.phase);
-      const dewW = (p.size * 2.1) / Math.sqrt(stretch);
-      const dewH = p.size * 1.55 * stretch;
+      const stretch = p.vy > 0 ? Math.min(1.4, 1 + p.vy * 0.003) : 0.9 + 0.03 * Math.sin(t * 2.2 + p.phase);
+      const dewW = (p.size * 2.5) / Math.sqrt(stretch);
+      const dewH = p.size * 2.5 * stretch;
       c.drawImage(sprite('dew'), p.x - dewW / 2, p.y - dewH / 2, dewW, dewH);
       c.restore();
       return;
