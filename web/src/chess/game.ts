@@ -80,6 +80,10 @@ export class Game {
     return this.chess.board();
   }
 
+  fen(): string {
+    return this.chess.fen();
+  }
+
   moves(): Move[] {
     return this.list;
   }
