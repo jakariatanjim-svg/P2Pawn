@@ -12,6 +12,35 @@ interface VoiceOptions {
   onState: (state: VoiceState) => void;
 }
 
+/** A refusal that really means permission, not a microphone the phone could not open. */
+function refused(error: unknown): boolean {
+  const name = error && (error as { name?: string }).name;
+  return name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError';
+}
+
+function denied(): Error {
+  const error = new Error('Microphone denied');
+  error.name = 'NotAllowedError';
+  return error;
+}
+
+/**
+ * Opens the microphone. The processed stream is asked for first, because it is
+ * what a call wants; a phone that cannot route it still gets a plain capture
+ * rather than a refusal on screen.
+ */
+async function capture(): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
+  } catch (error) {
+    if (refused(error)) throw error;
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  }
+}
+
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
@@ -55,14 +84,14 @@ export class VoiceChat {
     this.setState('connecting');
     let stream: MediaStream;
     try {
-      if (!(await requestMicPermission())) throw new Error('Microphone denied');
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
-      });
+      if (!(await requestMicPermission())) throw denied();
+      stream = await capture();
     } catch (error) {
       this.starting = false;
-      if (!this.closed) this.setState('denied');
+      // Only a real refusal is called one; a microphone the phone could not
+      // open says so, so the player knows to try again instead of hunting
+      // through settings for a permission that is already given.
+      if (!this.closed) this.setState(refused(error) ? 'denied' : 'failed');
       return;
     }
     if (this.closed) {

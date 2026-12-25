@@ -12,6 +12,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Voice chat during a friend game. Asked for only when voice starts. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Chromium routes a WebRTC call through the communication audio device,
+         and refuses to start any capture without this one. It is granted at
+         install, so the player is never asked for it. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Installing the app's own updates. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
