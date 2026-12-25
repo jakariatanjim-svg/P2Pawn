@@ -2,7 +2,7 @@
 import type { FestivalId } from '../app/festivals.ts';
 import { fall } from './celebrate.ts';
 import { show, surprise, swell } from './events.ts';
-import { ABIR, bit, fling, pick, puff, random } from './fx.ts';
+import { ABIR, fling, pick, puff, random } from './fx.ts';
 import { disc, line, paddy, seeded, shape, type SkyTime } from './scene.ts';
 
 // ---------------- painted into the picture

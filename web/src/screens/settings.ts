@@ -2,7 +2,7 @@
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, group, header, section, toast, toggle } from '../ui/widgets.ts';
 import { pop, push, replace, type Screen } from '../app/router.ts';
-import { APP_COMMIT, APP_VERSION, installedMaia, isApp, onNative, openUrl } from '../app/platform.ts';
+import { APP_COMMIT, APP_VERSION, installedMaia, isApp, openUrl } from '../app/platform.ts';
 import {
   PIECE_SETS,
   presetDefaults,

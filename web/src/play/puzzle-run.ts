@@ -22,18 +22,11 @@ export class PuzzleRun {
   step = 0;
   done = false;
   puzzle: PuzzleData | null = null;
-  /** True while the stored answer is being played back as a demonstration. */
-  demo = false;
   pending = 0;
   private changed: () => void;
 
   constructor(changed: () => void) {
     this.changed = changed;
-  }
-
-  /** The side to move in the puzzle is the side that solves it. */
-  solver(): 'w' | 'b' {
-    return this.line.length && this.chess.turn() ? this.chess.turn() : 'w';
   }
 
   load(puzzle: PuzzleData): void {
@@ -44,7 +37,6 @@ export class PuzzleRun {
     this.line = puzzle.moves.split(' ');
     this.step = 0;
     this.done = false;
-    this.demo = false;
     this.changed();
   }
 
@@ -88,7 +80,6 @@ export class PuzzleRun {
 
   /** Plays the rest of the stored line, slowly, as a demonstration. */
   showSolution(): void {
-    this.demo = true;
     const stepOnce = () => {
       if (this.done || this.step >= this.line.length) {
         this.done = true;
