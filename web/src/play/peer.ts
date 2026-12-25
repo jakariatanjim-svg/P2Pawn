@@ -435,7 +435,9 @@ export class PeerController extends Emitter implements Controller {
       if (this.game.result && !state.result) return;
       if (state.moves.length < this.game.ply() && !state.result) return;
     }
-    this.load(message.g, this.hosting ? this.me : message.color, state);
+    // Our colour is ours: it comes from the host's start message, never from
+    // a state broadcast, so a reconnecting peer cannot turn the board around.
+    this.load(message.g, this.me, state);
   }
 
   private onPing(message: any): void {
