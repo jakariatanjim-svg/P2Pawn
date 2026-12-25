@@ -36,6 +36,8 @@ export interface Controller {
   /** Extra PGN headers that describe the game, such as the engine's
    *  strength, so a saved score says what it was played against. */
   pgnTags?(): { [name: string]: string };
+  /** Comments to place in the movetext, keyed by ply. */
+  pgnNotes?(): { [ply: number]: string };
   /** Called a few times a second while the game is on screen. */
   tick(): void;
   rematch(): void;

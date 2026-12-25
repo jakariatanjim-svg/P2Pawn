@@ -41,6 +41,9 @@ export interface SavedComputerGame {
   name: string;
   me: Color;
   tc: TimeControl | null;
+  /** Take-backs so far, so a resumed game still reports them. */
+  takeBacks?: number;
+  notes?: { [ply: number]: string };
   game: SavedGame;
 }
 
@@ -69,6 +72,9 @@ export class ComputerController extends Emitter implements Controller {
   private lastScore: number | null = null;
   private drawLine = '';
   private drawLineAt = 0;
+  /** Take-backs and engine stops, kept as PGN comments at the ply they happened. */
+  private notes: { [ply: number]: string } = {};
+  private takeBacks = 0;
 
   constructor(setup: ComputerSetup, saved?: SavedGame) {
     super();
@@ -79,6 +85,12 @@ export class ComputerController extends Emitter implements Controller {
     this.me = setup.me;
     this.botColor = other(setup.me);
     this.game = saved ? Game.restore(saved) : new Game(setup.tc);
+    if (saved) {
+      // A resumed game keeps the take-backs and stops already played.
+      const stored = savedComputerGame();
+      this.takeBacks = stored && stored.takeBacks ? stored.takeBacks : 0;
+      this.notes = stored && stored.notes ? stored.notes : {};
+    }
     if (saved && !saved.result && this.game.ply() > 0 && setup.tc) this.game.startClock(this.game.turn());
   }
 
@@ -149,6 +161,11 @@ export class ComputerController extends Emitter implements Controller {
     this.changed();
   }
 
+  /** Take-backs and anything that stopped the engine, as movetext comments. */
+  pgnNotes(): { [ply: number]: string } {
+    return this.notes;
+  }
+
   /** How strong the opponent was, in the saved PGN, so a score can be read. */
   pgnTags(): { [name: string]: string } {
     const level = this.setup.level;
@@ -174,6 +191,7 @@ export class ComputerController extends Emitter implements Controller {
       else tags.BlackElo = String(level.rating);
     }
     if (this.engineFailed) tags.EngineStopped = this.failReason || 'the engine stopped';
+    if (this.takeBacks) tags.TakeBacks = String(this.takeBacks);
     return tags;
   }
 
@@ -201,6 +219,8 @@ export class ComputerController extends Emitter implements Controller {
     this.me = this.setup.me;
     this.botColor = other(this.setup.me);
     this.game = new Game(this.setup.tc);
+    this.notes = {};
+    this.takeBacks = 0;
     this.lastScore = null;
     this.changed();
   }
@@ -219,6 +239,8 @@ export class ComputerController extends Emitter implements Controller {
     if (this.game.turn() === this.me && last && last.color === this.botColor) steps = 2;
     steps = Math.min(steps, this.game.ply());
     for (let i = 0; i < steps; i++) this.game.undo();
+    this.takeBacks += 1;
+    this.note(this.game.ply(), 'take-back: ' + (steps === 1 ? '1 move' : steps + ' moves') + ' undone');
     this.lastScore = null;
     this.changed();
   }
@@ -281,8 +303,14 @@ export class ComputerController extends Emitter implements Controller {
     this.engine.stop();
     this.engineFailed = true;
     this.failReason = reason;
+    this.note(this.game.ply(), 'engine stopped: ' + reason);
     this.engineNote = this.foe + ' stopped: ' + reason + '. The match is paused — no made-up moves are played.';
     this.emit();
+  }
+
+  private note(ply: number, text: string): void {
+    if (ply <= 0) return;
+    this.notes[ply] = this.notes[ply] ? this.notes[ply] + '; ' + text : text;
   }
 
   private reasonFor(error: any): string {
@@ -334,6 +362,8 @@ export class ComputerController extends Emitter implements Controller {
       name: this.setup.name,
       me: this.setup.me,
       tc: this.setup.tc,
+      takeBacks: this.takeBacks || undefined,
+      notes: Object.keys(this.notes).length ? this.notes : undefined,
       game: this.game.snapshot(),
     };
     writeJson(KEY, saved);

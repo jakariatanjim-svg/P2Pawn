@@ -217,7 +217,7 @@ export function homeScreen(): Screen {
         : null,
       computer && computerLevel
         ? card(
-            (computer.opponent === 'maia' ? 'MAIA ' : 'Rodent IV ') + computerLevel.title + ' v ' + computer.name,
+            (computer.opponent === 'maia' ? 'MAIA ' : 'Rodent IV ') + computerLevel.label + ' v ' + computer.name,
             moveNumber(computer.game.moves),
             button(
               'Resume',

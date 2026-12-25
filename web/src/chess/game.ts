@@ -256,7 +256,12 @@ export class Game {
   }
 
   /** The moves as PGN, with what shaped the game after the standard tags. */
-  pgn(white: string, black: string, tags: { [name: string]: string } = {}): string {
+  pgn(
+    white: string,
+    black: string,
+    tags: { [name: string]: string } = {},
+    notes: { [ply: number]: string } = {},
+  ): string {
     const result = !this.result ? '*' : this.result.winner === 'w' ? '1-0' : this.result.winner === 'b' ? '0-1' : '1/2-1/2';
     const date = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
     this.chess.setHeader('Event', 'P2Pawn game');
@@ -271,7 +276,7 @@ export class Game {
       const value = tags[name];
       if (value) this.chess.setHeader(name, value);
     });
-    return this.chess.pgn();
+    return withNotes(this.chess.pgn(), notes);
   }
 
   // ---------------- saving
@@ -303,6 +308,28 @@ export interface SavedGame {
 }
 
 /** How the game ended, in the words PGN uses. */
+/** Appends {notes} to the movetext right after the move they belong to. */
+function withNotes(pgn: string, notes: { [ply: number]: string }): string {
+  const plies = Object.keys(notes).filter((key) => notes[Number(key)] && Number(key) > 0);
+  if (!plies.length) return pgn;
+  const lines = pgn.split('\n');
+  let ply = 0;
+  return lines
+    .map((line) => {
+      const trimmed = line.trim();
+      if (trimmed === '' || line.startsWith('[')) return line;
+      const out: string[] = [];
+      trimmed.split(/\s+/).forEach((token) => {
+        out.push(token);
+        if (/^\d+\.+$/.test(token) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) return;
+        ply++;
+        if (notes[ply]) out.push('{' + notes[ply] + '}');
+      });
+      return out.join(' ');
+    })
+    .join('\n');
+}
+
 function terminationTag(result: Result): string {
   if (result.reason === 'timeout') return 'time forfeit';
   if (result.reason === 'abandonment' || result.reason === 'aborted') return 'abandoned';
