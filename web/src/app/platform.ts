@@ -207,6 +207,19 @@ export function openUrl(url: string): void {
   else window.open(url, '_blank');
 }
 
+/**
+ * The Android System WebView page in the Play Store. The friends library needs
+ * a newer one than Android 5 and 6 shipped, and searching the store for it by
+ * hand almost never finds it, so the button says where to go.
+ */
+export function openWebViewUpdate(): void {
+  const page = 'https://play.google.com/store/apps/details?id=com.google.android.webview';
+  // The app asks the store app first; the bridge falls back to the page itself
+  // on phones where the store is missing.
+  if (native) native.openUrl('market://details?id=com.google.android.webview');
+  else window.open(page, '_blank');
+}
+
 export function takeLaunchUrl(): string {
   return native ? native.takeLaunchUrl() : '';
 }

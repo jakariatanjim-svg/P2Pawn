@@ -3,7 +3,7 @@
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, confirmDialog, header, iconButton, openLayer, textInput, toast } from '../ui/widgets.ts';
 import { pop, push, type Screen } from '../app/router.ts';
-import { copyText, shareText } from '../app/platform.ts';
+import { copyText, openWebViewUpdate, shareText } from '../app/platform.ts';
 import {
   acceptRequest,
   cancelRequest,
@@ -49,6 +49,21 @@ export function friendsScreen(): Screen {
   let canSign = true;
   const idSpan = h('span', null, 'Getting your ID…');
   const idNote = h('p', { class: 'muted' }, '');
+  // A hidden row that only appears on a phone whose WebView is too old: one tap
+  // opens the store page for Android System WebView, since searching for it by
+  // name in the Play Store hardly ever finds it.
+  const updateRow = h(
+    'div',
+    { class: 'row center' },
+    button('Update WebView', openWebViewUpdate, 'primary', 'download'),
+  );
+  updateRow.style.display = 'none';
+
+  function needNewerWebView(): void {
+    canSign = false;
+    updateRow.style.display = 'flex';
+    setText(idNote, 'Friends need a newer Android System WebView on this phone.');
+  }
 
   function loadId(): void {
     setText(idSpan, 'Getting your ID…');
@@ -67,10 +82,7 @@ export function friendsScreen(): Screen {
   void friendsReady().then((ready) => {
     canSign = ready;
     if (ready) return;
-    setText(
-      idNote,
-      'Friends need a newer Android System WebView on this phone. Update it from the Play Store, open the app again, and this screen will work.',
-    );
+    needNewerWebView();
   });
 
   const addInput = textInput('', 'Paste a public ID', 2000);
@@ -89,11 +101,12 @@ export function friendsScreen(): Screen {
   function pairingExpired(reason: PairEnd): void {
     pairing = null;
     paintPairing();
-    toast(
-      reason === 'unavailable'
-        ? 'Friends need a newer Android System WebView — update it from the Play Store'
-        : 'Nobody joined — that code has expired',
-    );
+    if (reason === 'unavailable') {
+      needNewerWebView();
+      toast('Update Android System WebView, then try again');
+      return;
+    }
+    toast('Nobody joined — that code has expired');
   }
 
   function cancelPairing(): void {
@@ -389,6 +402,7 @@ export function friendsScreen(): Screen {
         h('small', null, 'Tap to copy'),
       ),
       idNote,
+      updateRow,
       h(
         'div',
         { class: 'row center' },
@@ -437,7 +451,8 @@ export function friendsScreen(): Screen {
               return;
             }
             if (!canSign) {
-              toast('Friends need a newer Android System WebView — update it first');
+              needNewerWebView();
+              toast('Update Android System WebView, then try again');
               return;
             }
             void sendFriendRequest(parsed).then((outcome) => {
