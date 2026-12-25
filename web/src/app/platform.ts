@@ -22,9 +22,6 @@ interface NativeBridge {
   localStop(): void;
   installUpdate(url: string): void;
   engineUrl(): string;
-  installedEngine(): string;
-  downloadEngine(jsUrl: string, wasmUrl: string, jsName: string, wasmName: string, version: string, total: number): void;
-  deleteEngine(): void;
   installedMaia(): string;
   downloadMaia(filesJson: string, version: string, total: number): void;
   deleteMaia(): void;
@@ -267,9 +264,9 @@ export function installUpdate(url: string): void {
 }
 
 /**
- * Where the Stockfish worker files live. In a browser they sit beside the
- * page; in the Android app the app itself serves them from loopback,
- * because a worker cannot load from the file origin the page uses.
+ * Where the engine worker files live. In a browser they sit beside the page;
+ * in the Android app the app itself serves them from loopback, because a
+ * worker cannot load from the file origin the page uses.
  */
 export function engineBaseUrl(): string {
   if (native && typeof native.engineUrl === 'function') {
@@ -280,32 +277,6 @@ export function engineBaseUrl(): string {
     }
   }
   return '';
-}
-
-export interface InstalledEngine {
-  version: string;
-  file: string;
-}
-
-/** The full Stockfish engine downloaded on this device, if any. */
-export function installedEngine(): InstalledEngine | null {
-  if (!native || typeof native.installedEngine !== 'function') return null;
-  try {
-    const parsed = JSON.parse(native.installedEngine() || '{}');
-    return parsed && parsed.version && parsed.file ? { version: String(parsed.version), file: String(parsed.file) } : null;
-  } catch (error) {
-    return null;
-  }
-}
-
-/** Downloads a full engine on the device, reporting progress on the engine channel. */
-export function downloadEngine(jsUrl: string, wasmUrl: string, jsName: string, wasmName: string, version: string, total: number): void {
-  if (native && typeof native.downloadEngine === 'function') native.downloadEngine(jsUrl, wasmUrl, jsName, wasmName, version, total);
-}
-
-/** Deletes only the downloaded full engine from this app's own storage. */
-export function deleteEngine(): void {
-  if (native && typeof native.deleteEngine === 'function') native.deleteEngine();
 }
 
 export interface InstalledMaia {

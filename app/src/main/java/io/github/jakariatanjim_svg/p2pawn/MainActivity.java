@@ -151,14 +151,6 @@ public class MainActivity extends Activity {
         return engines == null ? "" : engines.url();
     }
 
-    String engineVersion() {
-        return engines == null ? "" : engines.installedVersion();
-    }
-
-    String engineFile() {
-        return engines == null ? "" : engines.installedFile();
-    }
-
     String maiaVersion() {
         return engines == null ? "" : engines.installedMaiaVersion();
     }

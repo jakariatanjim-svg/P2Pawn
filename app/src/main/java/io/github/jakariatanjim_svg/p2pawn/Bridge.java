@@ -140,33 +140,10 @@ final class Bridge {
         }
     }
 
-    // Where the Stockfish worker files are served from on this phone.
+    // Where the engine worker files are served from on this phone.
     @JavascriptInterface
     public String engineUrl() {
         return activity.engineUrl();
-    }
-
-    // The downloaded full engine on this phone, if any, as JSON.
-    @JavascriptInterface
-    public String installedEngine() {
-        try {
-            return new JSONObject()
-                    .put("version", activity.engineVersion())
-                    .put("file", activity.engineFile())
-                    .toString();
-        } catch (JSONException impossible) {
-            throw new AssertionError(impossible);
-        }
-    }
-
-    @JavascriptInterface
-    public void downloadEngine(String jsUrl, String wasmUrl, String jsName, String wasmName, String version, long total) {
-        if (engines != null) engines.download(jsUrl, wasmUrl, jsName, wasmName, version, total);
-    }
-
-    @JavascriptInterface
-    public void deleteEngine() {
-        if (engines != null) engines.deleteInstalled();
     }
 
     // The downloaded MAIA engine on this phone, if any, as JSON.
