@@ -10,7 +10,7 @@
 // personality in place. It cannot hear a stop request while searching, so
 // stopping it ends its worker and the next search starts a new one.
 import { engineBaseUrl } from '../app/platform.ts';
-import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
+import type { EngineResult, ResolvedLevel } from './stockfish.ts';
 
 export const RODENT_FILE = 'rodent.js';
 /** The Rodent IV version built into the app. */
@@ -148,12 +148,6 @@ export class RodentEngine {
     window.clearTimeout(search.timer);
     const parts = line.split(/\s+/);
     let uci = parts.length > 1 ? parts[1] : '';
-    const level = search.level;
-    if (level.randomChance > 0 && Math.random() < level.randomChance) {
-      const avoidMate = level.elo !== null && level.elo < 600;
-      const random = randomLegalUci(search.fen, avoidMate);
-      if (random) uci = random;
-    }
     search.resolve({ uci, score: search.score });
   }
 

@@ -12,7 +12,7 @@
 import { Chess } from 'chess.js';
 import { engineBaseUrl } from '../app/platform.ts';
 import { fetchAssets, fetchTag } from '../app/releases.ts';
-import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
+import type { EngineResult, ResolvedLevel } from './stockfish.ts';
 
 /** Files the worker needs beside it, all served from the same folder. */
 export const MAIA_FILES = [
@@ -172,11 +172,6 @@ export class MaiaEngine {
                     uci = legal[i];
                   }
                 }
-              }
-              if (level.randomChance > 0 && Math.random() < level.randomChance) {
-                const avoidMate = level.elo !== null && level.elo < 600;
-                const random = randomLegalUci(fen, avoidMate);
-                if (random) uci = random;
               }
               const win = wdl[0] || 0;
               const loss = wdl[2] || 0;

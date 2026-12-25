@@ -1,15 +1,17 @@
 // A game against the computer on this phone. The opponent is chosen in the
 // setup screen — Rodent IV (built in) or MAIA (downloaded in Settings) —
 // and never picked automatically. The engine runs in a worker and is only
-// loaded when the computer first has to move. If the chosen engine cannot
-// run on this device at all, the computer plays simple
-// capturing-or-random moves instead of leaving the game stuck.
-import { Chess, type PieceSymbol, type Square } from 'chess.js';
+// loaded when the computer first has to move.
+//
+// The computer only ever plays moves the engine actually chose. If the engine
+// cannot start, crashes, or sends something illegal, the match is paused and
+// the reason is shown: a game against made-up moves would be a fake game.
+import { type PieceSymbol, type Square } from 'chess.js';
 import { Emitter, type Controller, type Notice, type Player } from './controller.ts';
 import { Game, other, type Color, type Result, type SavedGame, type TimeControl } from '../chess/game.ts';
 import { readJson, removeKey, writeJson } from '../app/store.ts';
 import { confirmDialog } from '../ui/widgets.ts';
-import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
+import type { EngineResult, ResolvedLevel } from './stockfish.ts';
 import { BUILT_IN_RODENT_VERSION, RodentEngine } from './rodent.ts';
 import { maiaRating, MaiaEngine } from './maia.ts';
 import { installedMaia } from '../app/platform.ts';
@@ -48,21 +50,6 @@ export function savedComputerGame(): SavedComputerGame | null {
   return readJson<SavedComputerGame | null>(KEY, null);
 }
 
-const CAPTURE_VALUES: { [type: string]: number } = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-
-/** Simple fallback when the engine cannot start: prefer a capture, else random. */
-function fallbackUci(fen: string): string | null {
-  const moves = new Chess(fen).moves({ verbose: true });
-  if (!moves.length) return null;
-  const captures = moves.filter((move) => move.captured);
-  if (captures.length && Math.random() < 0.7) {
-    captures.sort((a, b) => (CAPTURE_VALUES[b.captured || 'p'] || 0) - (CAPTURE_VALUES[a.captured || 'p'] || 0));
-    const move = captures[Math.floor(Math.random() * Math.min(3, captures.length))];
-    return move.from + move.to + (move.promotion || '');
-  }
-  return randomLegalUci(fen, false);
-}
-
 export class ComputerController extends Emitter implements Controller {
   readonly kind = 'bot' as const;
   title: string;
@@ -77,6 +64,7 @@ export class ComputerController extends Emitter implements Controller {
   private thinking = false;
   private closed = false;
   private engineFailed = false;
+  private failReason = '';
   private engineNote = '';
   private lastScore: number | null = null;
   private drawLine = '';
@@ -137,6 +125,7 @@ export class ComputerController extends Emitter implements Controller {
 
   status(): string {
     if (this.game.result) return '';
+    if (this.engineFailed) return this.foe + ' stopped — match paused';
     if (this.game.turn() === this.botColor && this.thinking) return this.foe + ' is thinking…';
     if (this.drawLine && Date.now() - this.drawLineAt < 6000) return this.drawLine;
     const turn = this.player(this.game.turn()).name + ' to move';
@@ -154,6 +143,7 @@ export class ComputerController extends Emitter implements Controller {
   /** The engine could not start: give it another go on the next move. */
   private retryEngine(): void {
     this.engineNote = '';
+    this.failReason = '';
     this.engineFailed = false;
     this.engine.terminate();
     this.changed();
@@ -179,17 +169,16 @@ export class ComputerController extends Emitter implements Controller {
       tags.EngineSkill = String(level.skill);
       tags.EngineThinkMs = String(level.movetime);
     }
-    tags.EngineRandomMoves = level.randomChance > 0 ? Math.round(level.randomChance * 100) + '%' : 'none';
     if (level.rating !== null) {
       if (this.botColor === 'w') tags.WhiteElo = String(level.rating);
       else tags.BlackElo = String(level.rating);
     }
-    if (this.engineNote) tags.EngineNote = 'the engine could not start; simple moves were played';
+    if (this.engineFailed) tags.EngineStopped = this.failReason || 'the engine stopped';
     return tags;
   }
 
   tick(): void {
-    if (this.closed || this.thinking || this.game.result) return;
+    if (this.closed || this.thinking || this.game.result || this.engineFailed) return;
     if (this.game.turn() !== this.botColor) return;
     this.thinking = true;
     this.emit();
@@ -206,6 +195,7 @@ export class ComputerController extends Emitter implements Controller {
     this.engine.stop();
     // A rematch is a new game: an engine that failed last time gets a chance.
     this.engineFailed = false;
+    this.failReason = '';
     this.engineNote = '';
     this.setup.me = other(this.setup.me);
     this.me = this.setup.me;
@@ -258,10 +248,6 @@ export class ComputerController extends Emitter implements Controller {
   private botMove(): void {
     const fen = this.game.fen();
     const history = this.game.uciList();
-    if (this.engineFailed) {
-      this.applyUci(fallbackUci(fen), fen);
-      return;
-    }
     this.engine.choose(fen, history, this.setup.level).then(
       (result) => {
         if (this.closed || this.game.result || this.game.turn() !== this.botColor) return;
@@ -271,14 +257,12 @@ export class ComputerController extends Emitter implements Controller {
           this.end({ winner: this.me, reason: 'resignation' });
           return;
         }
-        this.applyUci(result.uci, fen);
+        this.applyUci(result.uci);
       },
       (error) => {
         if (this.closed) return;
         if (error && error.message === 'engine cancelled') return;
-        this.engineFailed = true;
-        this.engineNote = this.foe + ' could not start on this phone, so it is playing simple moves.';
-        if (!this.game.result && this.game.turn() === this.botColor) this.applyUci(fallbackUci(fen), fen);
+        this.pause(this.reasonFor(error));
       },
     );
   }
@@ -291,23 +275,35 @@ export class ComputerController extends Emitter implements Controller {
     return -650;
   }
 
-  private applyUci(uci: string | null, fen: string): void {
+  /** Holds the match where it stands; nothing invents a move in its place. */
+  private pause(reason: string): void {
+    this.cancelTimer();
+    this.engine.stop();
+    this.engineFailed = true;
+    this.failReason = reason;
+    this.engineNote = this.foe + ' stopped: ' + reason + '. The match is paused — no made-up moves are played.';
+    this.emit();
+  }
+
+  private reasonFor(error: any): string {
+    const message = error && error.message ? String(error.message) : '';
+    if (message === 'engine timeout') return 'it took too long to answer';
+    if (message === 'engine worker failed') return 'it crashed';
+    if (message === 'engine unavailable') return 'it could not start on this phone';
+    if (message === 'MAIA is not installed') return 'MAIA is no longer installed';
+    return message ? 'it stopped (' + message + ')' : 'it stopped';
+  }
+
+  private applyUci(uci: string | null): void {
     if (this.closed || this.game.result || this.game.turn() !== this.botColor) return;
-    let played = false;
-    if (uci) {
-      played = !!this.game.play(uci.slice(0, 2) as Square, uci.slice(2, 4) as Square, (uci[4] as PieceSymbol) || undefined);
-    }
+    const played = uci
+      ? !!this.game.play(uci.slice(0, 2) as Square, uci.slice(2, 4) as Square, (uci[4] as PieceSymbol) || undefined)
+      : false;
     if (!played) {
-      const fallback = fallbackUci(fen);
-      if (fallback) {
-        played = !!this.game.play(
-          fallback.slice(0, 2) as Square,
-          fallback.slice(2, 4) as Square,
-          (fallback[4] as PieceSymbol) || undefined,
-        );
-      }
+      this.pause(uci ? 'it sent a move that is not legal here' : 'it sent no move');
+      return;
     }
-    if (played) this.changed();
+    this.changed();
   }
 
   private cancelTimer(): void {

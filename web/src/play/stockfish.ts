@@ -2,13 +2,10 @@
 // the built-in Rodent IV and the optional MAIA. The engine itself lives in
 // rodent.ts and maia.ts; this file only works out what a level means.
 //
-// Strength works in two bands. From 1350 up, the engine's own UCI_Elo
-// limiting does the work. Below that it cannot be limited enough, so a low
-// Skill Level is combined with deliberate random replacement moves in this
-// file — that is what keeps Newbie genuinely easy instead of merely shallow.
+// Strength comes from the engines themselves: UCI_Elo where the engine can be
+// limited that far, and else its own Skill Level. Nothing here fakes weakness
+// by playing a random move — a level must mean what it says.
 // The built-in Rodent stops at 800, so nothing under that is given a rating.
-import { Chess } from 'chess.js';
-
 export const ENGINE_ELO_MIN = 200;
 /** The highest the built-in engine can be told to play; it clamps above this. */
 export const ENGINE_ELO_MAX = 2800;
@@ -78,8 +75,6 @@ export interface ResolvedLevel {
   uciElo: number | null;
   skill: number;
   movetime: number;
-  /** Chance that a low-level engine move is replaced by a random legal one. */
-  randomChance: number;
   blurb: string;
 }
 
@@ -88,14 +83,14 @@ function resolve(presetId: string, customElo: number | null, elo: number | null,
   if (elo === null) {
     return {
       presetId, customElo, label, title, rating: null, elo: null,
-      uciElo: null, skill: 20, movetime: 1800, randomChance: 0, blurb,
+      uciElo: null, skill: 20, movetime: 1800, blurb,
     };
   }
   if (elo >= UCI_ELO_MIN) {
     const movetime = elo >= 2500 ? 1500 : elo >= 2000 ? 1000 : 700;
     return {
       presetId, customElo, label, title, rating: elo, elo,
-      uciElo: elo, skill: 20, movetime, randomChance: 0, blurb,
+      uciElo: elo, skill: 20, movetime, blurb,
     };
   }
   const t = Math.max(0, Math.min(1, (elo - ENGINE_ELO_MIN) / (UCI_ELO_MIN - ENGINE_ELO_MIN)));
@@ -108,10 +103,6 @@ function resolve(presetId: string, customElo: number | null, elo: number | null,
     uciElo: null,
     skill: Math.round(t * 10),
     movetime: 120 + Math.round(t * 480),
-    // A low skill level alone is not enough: the built-in Rodent cannot go
-    // under 800 Elo, so the bottom of the range leans on random replacements.
-    // Without them Newbie would play like a club player.
-    randomChance: Math.round(Math.pow(1 - t, 1.6) * 55) / 100,
     blurb,
   };
 }
@@ -134,20 +125,4 @@ export interface EngineResult {
   uci: string;
   /** Score for the side to move, in centipawns; mate scores are huge. */
   score: number | null;
-}
-
-export function randomLegalUci(fen: string, avoidMate: boolean): string | null {
-  const chess = new Chess(fen);
-  let moves = chess.moves({ verbose: true });
-  if (moves.length < 2) return moves.length ? moves[0].from + moves[0].to + (moves[0].promotion || '') : null;
-  if (avoidMate) {
-    const safe = moves.filter((move) => {
-      const probe = new Chess(fen);
-      probe.move({ from: move.from, to: move.to, promotion: move.promotion });
-      return !probe.isCheckmate();
-    });
-    if (safe.length) moves = safe;
-  }
-  const move = moves[Math.floor(Math.random() * moves.length)];
-  return move.from + move.to + (move.promotion || '');
 }
