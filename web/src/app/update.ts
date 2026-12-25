@@ -40,11 +40,17 @@ export function isNewer(candidate: string, current: string): boolean {
   return false;
 }
 
-/** A finished update kept on this device. A missing file is never kept. */
+/**
+ * A finished update kept on this device. A missing file is never kept, and an
+ * older version of the app did keep them, so an entry without a file is dropped
+ * rather than shown as preparing for ever.
+ */
 let cached: Cached | null = readJson<Cached | null>(KEY, null);
+if (cached && typeof cached.apk !== 'string') cached = null;
 
 function cachedRelease(): Release | null {
-  return cached && isNewer(cached.version, APP_VERSION) ? { version: cached.version, apk: cached.apk } : null;
+  if (!cached || !cached.apk) return null;
+  return isNewer(cached.version, APP_VERSION) ? { version: cached.version, apk: cached.apk } : null;
 }
 
 function forget(): void {
@@ -75,7 +81,7 @@ async function readRelease(): Promise<Release | null> {
     forget();
     return null;
   }
-  if (cached && cached.version === version) return { version, apk: cached.apk };
+  if (cached && cached.version === version && cached.apk) return { version, apk: cached.apk };
   const assets = await fetchAssets(REPO, tag);
   if (!assets) {
     // The list could not be read. This project's own file name is fixed by its
