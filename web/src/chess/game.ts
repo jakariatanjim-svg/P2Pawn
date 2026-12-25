@@ -255,14 +255,22 @@ export class Game {
     this.paused = null;
   }
 
-  pgn(white: string, black: string): string {
+  /** The moves as PGN, with what shaped the game after the standard tags. */
+  pgn(white: string, black: string, tags: { [name: string]: string } = {}): string {
     const result = !this.result ? '*' : this.result.winner === 'w' ? '1-0' : this.result.winner === 'b' ? '0-1' : '1/2-1/2';
     const date = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
     this.chess.setHeader('Event', 'P2Pawn game');
+    this.chess.setHeader('Site', 'P2Pawn');
     this.chess.setHeader('Date', date);
     this.chess.setHeader('White', white);
     this.chess.setHeader('Black', black);
     this.chess.setHeader('Result', result);
+    this.chess.setHeader('TimeControl', this.tc ? this.tc.base + '+' + this.tc.inc : '-');
+    if (this.result) this.chess.setHeader('Termination', terminationTag(this.result));
+    Object.keys(tags).forEach((name) => {
+      const value = tags[name];
+      if (value) this.chess.setHeader(name, value);
+    });
     return this.chess.pgn();
   }
 
@@ -292,6 +300,13 @@ export interface SavedGame {
   moves: string[];
   clocks: Clocks;
   result: Result | null;
+}
+
+/** How the game ended, in the words PGN uses. */
+function terminationTag(result: Result): string {
+  if (result.reason === 'timeout') return 'time forfeit';
+  if (result.reason === 'abandonment' || result.reason === 'aborted') return 'abandoned';
+  return 'normal';
 }
 
 export function formatClock(ms: number): string {

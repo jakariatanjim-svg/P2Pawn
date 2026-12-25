@@ -33,6 +33,9 @@ export interface Controller {
   status(): string;
   /** A question or message that needs attention, such as a draw offer. */
   notice(): Notice | null;
+  /** Extra PGN headers that describe the game, such as the engine's
+   *  strength, so a saved score says what it was played against. */
+  pgnTags?(): { [name: string]: string };
   /** Called a few times a second while the game is on screen. */
   tick(): void;
   rematch(): void;

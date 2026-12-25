@@ -342,7 +342,7 @@ export function gameScreen(ctl: Controller): Screen {
         color: move.color,
         uci: move.from + move.to + (move.promotion || ''),
       })),
-      pgn: game.pgn(ctl.player('w').name, ctl.player('b').name),
+      pgn: game.pgn(ctl.player('w').name, ctl.player('b').name, ctl.pgnTags ? ctl.pgnTags() : {}),
     });
   }
 
@@ -512,7 +512,7 @@ export function gameScreen(ctl: Controller): Screen {
           button(
             'Copy PGN',
             () => {
-              copyText(ctl.game.pgn(ctl.player('w').name, ctl.player('b').name));
+              copyText(ctl.game.pgn(ctl.player('w').name, ctl.player('b').name, ctl.pgnTags ? ctl.pgnTags() : {}));
               toast('PGN copied');
             },
             'ghost',
