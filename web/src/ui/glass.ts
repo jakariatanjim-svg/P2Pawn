@@ -129,291 +129,190 @@ function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill
   c.fill();
 }
 
-/** A soft spot made of flat rings, so it reads as breath rather than a gradient. */
-function breathSpot(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
-  for (let i = 0; i < 4; i++) disc(c, x, y, r * (1 - i * 0.2), color);
-}
-
-/** A fern of frost: a stem reaching inward, barbs off it, needles off those. */
-function dendrite(c: CanvasRenderingContext2D, x: number, y: number, a: number, len: number, weight: number): void {
-  const ex = x + Math.cos(a) * len;
-  const ey = y + Math.sin(a) * len;
-  c.lineWidth = weight;
-  c.beginPath();
-  c.moveTo(x, y);
-  c.lineTo(ex, ey);
-  [0.16, 0.3, 0.44, 0.58, 0.72, 0.85].forEach((t, step) => {
-    const px = x + (ex - x) * t;
-    const py = y + (ey - y) * t;
-    const barb = len * 0.32 * (1 - t * 0.55);
-    [0.8, -0.8].forEach((spread) => {
-      const bx = px + Math.cos(a + spread) * barb;
-      const by = py + Math.sin(a + spread) * barb;
-      c.moveTo(px, py);
-      c.lineTo(bx, by);
-      if (step < 4) {
-        // The tips of a barb carry their own smaller needles.
-        const tail = barb * 0.38;
-        const mx = px + (bx - px) * 0.56;
-        const my = py + (by - py) * 0.56;
-        c.moveTo(bx, by);
-        c.lineTo(bx + Math.cos(a + spread + 0.55) * tail, by + Math.sin(a + spread + 0.55) * tail);
-        c.moveTo(mx, my);
-        c.lineTo(mx + Math.cos(a + spread - 0.5) * tail, my + Math.sin(a + spread - 0.5) * tail);
-      }
+/** One frond of window frost: a rib reaching in from the frame, feathered on
+ *  both sides with needles, and every needle carrying its own fine hairs.
+ *  This is how the ice actually grows across cold glass. */
+function frond(c: CanvasRenderingContext2D, x: number, y: number, angle: number, len: number): void {
+  const segs: number[] = [];
+  // A long frond gets a coarser step, so the detail stays rich without the
+  // mount paying for tens of thousands of tiny strokes on an old phone.
+  const step = Math.max(2.2, len / 90);
+  for (let t = 2; t < len; t += step) {
+    // Needles are longest low on the frond and shrink toward its tip.
+    const grow = Math.pow(1 - t / len, 0.55);
+    const reach = len * 0.26 * grow + 2.2;
+    [1, -1].forEach((side) => {
+      const a = side * random(1.0, 1.28);
+      const ex = t + Math.cos(a) * reach;
+      const ey = Math.sin(a) * reach;
+      segs.push(t, 0, ex, ey);
+      const hair = reach * 0.42;
+      [0.34, 0.62].forEach((at) => {
+        const px = t + (ex - t) * at;
+        const py = ey * at;
+        segs.push(px, py, px + Math.cos(a + side * 0.85) * hair, py + Math.sin(a + side * 0.85) * hair);
+        segs.push(px, py, px + Math.cos(a - side * 0.5) * hair * 0.8, py + Math.sin(a - side * 0.5) * hair * 0.8);
+      });
     });
-  });
+  }
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle);
+  c.lineCap = 'round';
+  const draw = (): void => {
+    c.beginPath();
+    for (let i = 0; i < segs.length; i += 4) {
+      c.moveTo(segs[i], segs[i + 1]);
+      c.lineTo(segs[i + 2], segs[i + 3]);
+    }
+    c.stroke();
+  };
+  c.strokeStyle = 'rgba(198,226,246,0.2)'; // the soft body of the frond
+  c.lineWidth = 2.4;
+  draw();
+  c.strokeStyle = 'rgba(255,255,255,0.7)'; // the crystal itself
+  c.lineWidth = 0.7;
+  draw();
+  // The rib, brightest of all, that the needles hang from.
+  c.strokeStyle = 'rgba(255,255,255,0.85)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(len, 0);
   c.stroke();
+  c.restore();
 }
 
-/** A sheet of window ice: thick where the frame is, thin over the middle,
- *  with fern frost creeping in, plates that set one over another, bubbles
- *  trapped inside and hairline cracks waiting for a blow. */
+/** A sheet of window ice. Real frost is clear glass with crystals standing on
+ *  it, so the pane keeps only a breath of cold and the crystals do the work:
+ *  fronds climbing in from the frame, slabs of thicker ice, and hoar standing
+ *  along the edges. A milky wash over all of it only reads as fog. */
 function frostSheet(c: CanvasRenderingContext2D, width: number, height: number): void {
   const short = Math.min(width, height);
 
-  // The pane itself: water froze thin over the middle and thick at the frame.
-  const creep = c.createRadialGradient(width / 2, height / 2, short * 0.16, width / 2, height / 2, Math.max(width, height) * 0.84);
-  creep.addColorStop(0, 'rgba(196,234,249,0.27)');
-  creep.addColorStop(0.5, 'rgba(180,226,247,0.45)');
-  creep.addColorStop(1, 'rgba(228,247,255,0.76)');
-  c.fillStyle = creep;
+  c.fillStyle = 'rgba(206,236,251,0.09)';
   c.fillRect(0, 0, width, height);
 
-  // Plates of ice that set at different moments: each a slightly different
-  // blue, rimmed in white where one rides up over the next.
-  for (let i = 0; i < 15; i++) {
-    const px = random(0, width);
-    const py = random(0, height);
-    const r = random(short * 0.1, short * 0.3);
-    const sides = 5 + Math.floor(random(0, 4));
-    c.beginPath();
-    for (let k = 0; k <= sides; k++) {
-      const a = (k / sides) * Math.PI * 2 + random(-0.16, 0.16);
-      const rad = r * random(0.7, 1.12);
-      const qx = px + Math.cos(a) * rad;
-      const qy = py + Math.sin(a) * rad;
-      if (k === 0) c.moveTo(qx, qy);
-      else c.lineTo(qx, qy);
-    }
-    c.closePath();
-    c.fillStyle = 'rgba(255,255,255,' + random(0.05, 0.13).toFixed(3) + ')';
-    c.fill();
-    c.strokeStyle = 'rgba(255,255,255,' + random(0.16, 0.3).toFixed(3) + ')';
-    c.lineWidth = 1;
-    c.stroke();
-  }
-
-  // Crystals that set out of the melt water: hexagons, each with the lines
-  // where one plane of ice meets the next.
-  for (let i = 0; i < 9; i++) {
-    const cxp = random(0, width);
-    const cyp = random(0, height);
-    const cr = random(short * 0.07, short * 0.19);
-    c.save();
-    c.translate(cxp, cyp);
-    c.rotate(random(0, Math.PI));
-    c.beginPath();
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2;
-      const qx = Math.cos(a) * cr;
-      const qy = Math.sin(a) * cr * 0.86;
-      if (k === 0) c.moveTo(qx, qy);
-      else c.lineTo(qx, qy);
-    }
-    c.closePath();
-    c.fillStyle = 'rgba(236,250,255,' + random(0.06, 0.13).toFixed(3) + ')';
-    c.fill();
-    c.strokeStyle = 'rgba(255,255,255,' + random(0.26, 0.44).toFixed(3) + ')';
-    c.lineWidth = 0.9;
-    c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.22)';
-    c.lineWidth = 0.7;
-    for (let k = 0; k < 3; k++) {
-      const a = random(0, Math.PI * 2);
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.lineTo(Math.cos(a) * cr * 0.92, Math.sin(a) * cr * 0.8);
-      c.stroke();
-    }
-    c.restore();
-  }
-
-  // Milky pools where the frost grew fastest.
-  for (let i = 0; i < 30; i++) {
-    breathSpot(c, random(0, width), random(0, height), random(18, 62), 'rgba(255,255,255,0.055)');
-  }
-
-  // Frost gathers thickest in the corners, where the cold gets in first.
+  // The cold gets in at the frame first, and thickest in the corners.
   [[0, 0], [width, 0], [0, height], [width, height]].forEach(([cx, cy]) => {
-    const rg = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * 0.55);
-    rg.addColorStop(0, 'rgba(255,255,255,0.46)');
-    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    const rg = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * 0.6);
+    rg.addColorStop(0, 'rgba(232,248,255,0.34)');
+    rg.addColorStop(0.55, 'rgba(232,248,255,0.1)');
+    rg.addColorStop(1, 'rgba(232,248,255,0)');
     c.fillStyle = rg;
     c.fillRect(0, 0, width, height);
   });
 
-  // Rime along the frame: the ice is thickest there and stands in ridges.
-  for (let i = 0; i < 130; i++) {
-    const edge = Math.floor(random(0, 4));
-    const along = random(0, 1);
-    const out = random(0, 9);
-    const rr2 = random(2.4, 6.6);
-    let rx = 0;
-    let ry = 0;
-    if (edge === 0) {
-      rx = along * width;
-      ry = out;
-    } else if (edge === 1) {
-      rx = along * width;
-      ry = height - out;
-    } else if (edge === 2) {
-      rx = out;
-      ry = along * height;
-    } else {
-      rx = width - out;
-      ry = along * height;
-    }
-    c.strokeStyle = 'rgba(255,255,255,' + random(0.22, 0.45).toFixed(3) + ')';
-    c.lineWidth = random(0.6, 1.5);
-    c.beginPath();
-    c.arc(rx, ry, rr2, 0, Math.PI * 2);
-    c.stroke();
-  }
-
-  // The fern forest: short thick needles at the frame, long travellers deeper in.
-  const ferns: Array<[number, number, number, number]> = [];
-  const count = Math.round((width + height) / 7);
+  // Fronds climbing in from the frame, each reaching for the warm middle.
+  const count = 13;
   for (let i = 0; i < count; i++) {
-    const edge = Math.floor(random(0, 4));
-    const along = random(0, 1);
-    const lean = random(-0.62, 0.62);
-    const deep = random(0, 1) < 0.28;
-    const len = deep ? random(short * 0.3, short * 0.72) : random(14, short * 0.34);
-    if (edge === 0) ferns.push([along * width, random(-2, 3), Math.PI / 2 + lean, len]);
-    else if (edge === 1) ferns.push([along * width, height + random(-3, 2), -Math.PI / 2 + lean, len]);
-    else if (edge === 2) ferns.push([random(-2, 3), along * height, lean, len]);
-    else ferns.push([width + random(-3, 2), along * height, Math.PI + lean, len]);
+    const edge = i % 4;
+    const along = (i + random(0.15, 0.85)) / count;
+    const lean = random(-0.6, 0.6);
+    const len = random(short * 0.5, short * 1.2);
+    if (edge === 0) frond(c, along * width, -1, Math.PI / 2 + lean, len);
+    else if (edge === 1) frond(c, along * width, height + 1, -Math.PI / 2 + lean, len);
+    else if (edge === 2) frond(c, -1, along * height, lean, len);
+    else frond(c, width + 1, along * height, Math.PI + lean, len);
   }
-  c.lineCap = 'round';
-  c.strokeStyle = 'rgba(255,255,255,0.13)'; // the soft body of each fern
-  ferns.forEach(([x, y, a, len]) => dendrite(c, x, y, a, len, 2.6));
-  c.strokeStyle = 'rgba(255,255,255,0.62)'; // and the bright spine over it
-  ferns.forEach(([x, y, a, len]) => dendrite(c, x, y, a, len, 0.8));
 
-  // A softer second growth: fine needles lying along the frame.
-  c.strokeStyle = 'rgba(255,255,255,0.3)';
-  c.lineWidth = 0.7;
-  for (let i = 0; i < 160; i++) {
+  // A few that started on a scratch in the glass and grow every way.
+  for (let i = 0; i < 3; i++) {
+    const x = random(width * 0.28, width * 0.72);
+    const y = random(height * 0.3, height * 0.7);
+    const arms = 3 + Math.floor(random(0, 3));
+    for (let k = 0; k < arms; k++) {
+      frond(c, x, y, (k / arms) * Math.PI * 2 + random(-0.35, 0.35), random(short * 0.22, short * 0.5));
+    }
+  }
+
+  // Slabs of thicker ice between the fronds, cut through with the lines where
+  // one plane of the crystal meets the next.
+  for (let i = 0; i < 8; i++) {
+    const px = random(0, width);
+    const py = random(0, height);
+    const r = random(short * 0.12, short * 0.3);
+    const sides = 4 + Math.floor(random(0, 3));
+    const pts: Array<[number, number]> = [];
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2 + random(-0.25, 0.25);
+      const rr = r * random(0.6, 1.15);
+      pts.push([px + Math.cos(a) * rr, py + Math.sin(a) * rr]);
+    }
+    c.beginPath();
+    pts.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
+    c.closePath();
+    c.fillStyle = 'rgba(228,246,255,0.09)';
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.34)';
+    c.lineWidth = 0.9;
+    c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.16)';
+    c.lineWidth = 0.6;
+    for (let k = 0; k < 2; k++) {
+      c.beginPath();
+      c.moveTo(pts[k][0], pts[k][1]);
+      c.lineTo(px, py);
+      c.stroke();
+    }
+  }
+
+  // Hoar frost standing on the frame: short spikes, all leaning inward.
+  c.lineCap = 'round';
+  for (let i = 0; i < 150; i++) {
     const edge = Math.floor(random(0, 4));
     const along = random(0, 1);
-    const depth = random(2, 26);
-    const skew = random(-0.5, 0.5);
+    const reach = random(2, 7);
     let x = 0;
     let y = 0;
     let a = 0;
-    if (edge === 0) { x = along * width; y = depth; a = Math.PI / 2 + skew; }
-    else if (edge === 1) { x = along * width; y = height - depth; a = -Math.PI / 2 + skew; }
-    else if (edge === 2) { x = depth; y = along * height; a = skew; }
-    else { x = width - depth; y = along * height; a = Math.PI + skew; }
-    const len = random(4, 16);
+    if (edge === 0) {
+      x = along * width;
+      y = random(0, 3);
+      a = Math.PI / 2;
+    } else if (edge === 1) {
+      x = along * width;
+      y = height - random(0, 3);
+      a = -Math.PI / 2;
+    } else if (edge === 2) {
+      x = random(0, 3);
+      y = along * height;
+      a = 0;
+    } else {
+      x = width - random(0, 3);
+      y = along * height;
+      a = Math.PI;
+    }
+    c.strokeStyle = 'rgba(255,255,255,' + random(0.3, 0.62).toFixed(3) + ')';
+    c.lineWidth = random(0.4, 0.9);
     c.beginPath();
     c.moveTo(x, y);
-    c.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+    c.lineTo(x + Math.cos(a + random(-0.5, 0.5)) * reach, y + Math.sin(a + random(-0.5, 0.5)) * reach);
     c.stroke();
   }
 
-  // Bubbles held in the ice: a pale body with a cold rim.
-  for (let i = 0; i < 110; i++) {
-    const bx = random(0, width);
-    const by = random(0, height);
-    const br = random(0.5, 2.6);
-    disc(c, bx, by, br, 'rgba(255,255,255,0.34)');
-    c.strokeStyle = 'rgba(112,176,214,0.3)';
-    c.lineWidth = 0.6;
-    c.beginPath();
-    c.arc(bx, by, br, 0, Math.PI * 2);
-    c.stroke();
+  // Air trapped in the ice, and glints where a crystal edge catches the light.
+  for (let i = 0; i < 40; i++) {
+    disc(c, random(0, width), random(0, height), random(0.6, 2), 'rgba(255,255,255,0.28)');
   }
-
-  // Grain: the frost is made of specks, and without them the pane reads as fog.
-  for (let i = 0; i < 900; i++) {
+  c.strokeStyle = 'rgba(255,255,255,0.7)';
+  c.lineWidth = 0.8;
+  for (let i = 0; i < 18; i++) {
     const gx = random(0, width);
     const gy = random(0, height);
-    const gr = random(0.3, 1.15);
-    c.fillStyle = random(0, 1) < 0.3 ? 'rgba(214,240,255,0.5)' : 'rgba(255,255,255,0.32)';
+    const gr = random(1.2, 3);
     c.beginPath();
-    c.arc(gx, gy, gr, 0, Math.PI * 2);
-    c.fill();
-  }
-
-  // Deep water under the surface: soft darker blooms the light falls into.
-  for (let i = 0; i < 14; i++) {
-    const bx = random(0, width);
-    const by = random(0, height);
-    const br = random(40, short * 0.5);
-    const bg = c.createRadialGradient(bx, by, 0, bx, by, br);
-    bg.addColorStop(0, 'rgba(64,140,200,0.14)');
-    bg.addColorStop(1, 'rgba(64,140,200,0)');
-    c.fillStyle = bg;
-    c.fillRect(bx - br, by - br, br * 2, br * 2);
-  }
-
-  // Frozen drip trails running down.
-  c.strokeStyle = 'rgba(255,255,255,0.16)';
-  for (let i = 0; i < 10; i++) {
-    const dx0 = random(0, width);
-    const dy0 = random(0, height * 0.5);
-    c.lineWidth = random(1.2, 2.6);
-    c.beginPath();
-    c.moveTo(dx0, dy0);
-    c.lineTo(dx0 + random(-3, 3), dy0 + random(30, 90));
-    c.stroke();
-  }
-
-  // Hairline cracks already in the sheet, waiting for a blow.
-  for (let i = 0; i < 8; i++) {
-    let px = random(0, width);
-    let py = random(0, height);
-    let a = random(0, Math.PI * 2);
-    c.strokeStyle = 'rgba(255,255,255,0.24)';
-    c.lineWidth = 0.7;
-    c.beginPath();
-    c.moveTo(px, py);
-    for (let k = 0; k < 6; k++) {
-      a += random(-0.38, 0.38);
-      px += Math.cos(a) * random(8, 22);
-      py += Math.sin(a) * random(8, 22);
-      c.lineTo(px, py);
-    }
-    c.stroke();
-    c.strokeStyle = 'rgba(96,158,196,0.22)'; // the shadow side of the same crack
-    c.lineWidth = 0.5;
-    c.beginPath();
-    c.moveTo(px + 1, py + 1);
-    c.lineTo(px + 1 + Math.cos(a) * 3, py + 1 + Math.sin(a) * 3);
-    c.stroke();
-  }
-
-  // Glints where the light catches the surface.
-  c.strokeStyle = 'rgba(255,255,255,0.72)';
-  c.lineWidth = 0.9;
-  for (let i = 0; i < 26; i++) {
-    const gx2 = random(0, width);
-    const gy2 = random(0, height);
-    const gr = random(1.4, 3.8);
-    c.beginPath();
-    c.moveTo(gx2 - gr, gy2);
-    c.lineTo(gx2 + gr, gy2);
-    c.moveTo(gx2, gy2 - gr);
-    c.lineTo(gx2, gy2 + gr);
+    c.moveTo(gx - gr, gy);
+    c.lineTo(gx + gr, gy);
+    c.moveTo(gx, gy - gr);
+    c.lineTo(gx, gy + gr);
     c.stroke();
   }
 
   // A cold vignette darkening toward the frame.
-  const vg = c.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.75);
+  const vg = c.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.4, width / 2, height / 2, Math.max(width, height) * 0.78);
   vg.addColorStop(0, 'rgba(25,80,135,0)');
-  vg.addColorStop(1, 'rgba(25,80,135,0.2)');
+  vg.addColorStop(1, 'rgba(25,80,135,0.16)');
   c.fillStyle = vg;
   c.fillRect(0, 0, width, height);
 }
@@ -1801,139 +1700,138 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.closePath();
     c.fill();
 
-    // The head is a block of steel seen broadside, the way it hangs from the
-    // haft: wide across and narrower along the haft, so the great face with
-    // its engraving is what the eye gets. The two faces that strike are turned
-    // away, above and below, and only their bevelled edges show.
+    // The head hangs from the haft with its long, flat side toward you: the
+    // broad face is wide across and shallow along the haft, and the two small
+    // square faces you would strike with are turned edge-on, above and below.
     c.save();
     c.shadowColor = 'rgba(8,18,28,0.5)';
     c.shadowBlur = 10;
     c.shadowOffsetX = 2;
     c.shadowOffsetY = 5;
-    const steel = c.createLinearGradient(0, -22, 0, 22);
+    const steel = c.createLinearGradient(0, -26, 0, 26);
     steel.addColorStop(0, '#e3ecf4');
-    steel.addColorStop(0.28, '#a9b7c4');
+    steel.addColorStop(0.3, '#a9b7c4');
     steel.addColorStop(0.62, '#68757f');
     steel.addColorStop(1, '#2f3944');
     c.fillStyle = steel;
     c.beginPath();
-    c.moveTo(50, -21);
-    c.lineTo(74, -21);
-    c.lineTo(77, -18);
-    c.lineTo(77, 18);
-    c.lineTo(74, 21);
-    c.lineTo(50, 21);
-    c.lineTo(47, 18);
-    c.lineTo(47, -18);
+    c.moveTo(49, -25);
+    c.lineTo(69, -25);
+    c.lineTo(72, -22);
+    c.lineTo(72, 22);
+    c.lineTo(69, 25);
+    c.lineTo(49, 25);
+    c.lineTo(46, 22);
+    c.lineTo(46, -22);
     c.closePath();
     c.fill();
     c.restore();
 
-    // Bevelled edges of the two striking faces: fine steel, a bright lip where
-    // the light catches the turn, and a dark seam where it falls away.
-    const bevel = c.createLinearGradient(0, -21, 0, -15);
-    bevel.addColorStop(0, '#f2f8fd');
-    bevel.addColorStop(1, '#9aa9b6');
+    // The two striking faces, seen almost edge-on: a narrow band each, bright
+    // where the light catches the turn, dark where it falls away.
+    const bevel = c.createLinearGradient(0, -25, 0, -20.5);
+    bevel.addColorStop(0, '#f4fafe');
+    bevel.addColorStop(1, '#93a3b1');
     c.fillStyle = bevel;
     c.beginPath();
-    c.moveTo(50, -21);
-    c.lineTo(74, -21);
-    c.lineTo(75.5, -16.5);
-    c.lineTo(48.5, -16.5);
+    c.moveTo(49, -25);
+    c.lineTo(69, -25);
+    c.lineTo(70.5, -20.5);
+    c.lineTo(47.5, -20.5);
     c.closePath();
     c.fill();
-    const bevelLow = c.createLinearGradient(0, 15, 0, 21);
-    bevelLow.addColorStop(0, '#8d9daa');
-    bevelLow.addColorStop(1, '#39434e');
+    const bevelLow = c.createLinearGradient(0, 20.5, 0, 25);
+    bevelLow.addColorStop(0, '#8797a5');
+    bevelLow.addColorStop(1, '#333d48');
     c.fillStyle = bevelLow;
     c.beginPath();
-    c.moveTo(48.5, 16.5);
-    c.lineTo(75.5, 16.5);
-    c.lineTo(74, 21);
-    c.lineTo(50, 21);
+    c.moveTo(47.5, 20.5);
+    c.lineTo(70.5, 20.5);
+    c.lineTo(69, 25);
+    c.lineTo(49, 25);
     c.closePath();
     c.fill();
-    c.strokeStyle = 'rgba(14,22,30,0.55)';
+    c.strokeStyle = 'rgba(14,22,30,0.5)';
     c.lineWidth = 1;
     c.beginPath();
-    c.moveTo(48.5, -16.5);
-    c.lineTo(75.5, -16.5);
-    c.moveTo(48.5, 16.5);
-    c.lineTo(75.5, 16.5);
+    c.moveTo(47.5, -20.5);
+    c.lineTo(70.5, -20.5);
+    c.moveTo(47.5, 20.5);
+    c.lineTo(70.5, 20.5);
     c.stroke();
 
     // The broad face: a raised border cut with knotwork around a plain plate.
-    const facePlate = c.createLinearGradient(0, -16, 0, 16);
-    facePlate.addColorStop(0, 'rgba(150,164,178,0.55)');
-    facePlate.addColorStop(0.5, 'rgba(96,110,124,0.4)');
-    facePlate.addColorStop(1, 'rgba(52,64,76,0.5)');
+    const facePlate = c.createLinearGradient(0, -20, 0, 20);
+    facePlate.addColorStop(0, 'rgba(152,166,180,0.5)');
+    facePlate.addColorStop(0.5, 'rgba(98,112,126,0.38)');
+    facePlate.addColorStop(1, 'rgba(52,64,76,0.46)');
     c.fillStyle = facePlate;
-    c.fillRect(48.5, -16.5, 27, 33);
+    c.fillRect(47.5, -20.5, 23, 41);
 
-    // The knotwork runs along the middle of each border strip.
+    // Knotwork runs along the middle of each border strip.
     const knot = (shift: number, color: string, weight: number) => {
       c.strokeStyle = color;
       c.lineWidth = weight;
-      [-15.2, 15.2].forEach((ky) => {
+      [-19, 19].forEach((ky) => {
         for (let k = 0; k < 5; k++) {
-          const kx = 51 + k * 5.2 + shift;
+          const kx = 51 + k * 3.6 + shift;
           c.beginPath();
-          c.moveTo(kx, ky + 1.4);
-          c.bezierCurveTo(kx + 1.4, ky - 1.6, kx + 3.4, ky + 1.6, kx + 4.6, ky - 0.5);
+          c.moveTo(kx, ky + 1.2);
+          c.bezierCurveTo(kx + 1.2, ky - 1.3, kx + 2.6, ky + 1.3, kx + 3.6, ky - 0.4);
           c.stroke();
         }
       });
-      [49.8, 74.2].forEach((kx) => {
-        for (let k = 0; k < 5; k++) {
-          const ky = -12 + k * 6 + shift;
+      [49, 69].forEach((kx) => {
+        for (let k = 0; k < 7; k++) {
+          const ky = -16 + k * 5.4 + shift;
           c.beginPath();
-          c.moveTo(kx - 0.9, ky);
-          c.bezierCurveTo(kx + 1.1, ky + 1.4, kx - 1.1, ky + 3, kx + 0.9, ky + 4);
+          c.moveTo(kx - 0.7, ky);
+          c.bezierCurveTo(kx + 0.9, ky + 1.2, kx - 0.9, ky + 2.6, kx + 0.7, ky + 3.6);
           c.stroke();
         }
       });
     };
-    knot(0.7, 'rgba(16,24,32,0.45)', 1.4);
-    knot(0, 'rgba(236,245,253,0.42)', 1);
+    knot(0.6, 'rgba(16,24,32,0.42)', 1.3);
+    knot(0, 'rgba(238,246,253,0.4)', 0.9);
 
     // The plate itself: plain, brushed, and darker than its border.
-    const plate = c.createLinearGradient(0, -13, 0, 13);
-    plate.addColorStop(0, 'rgba(74,86,99,0.85)');
+    const plate = c.createLinearGradient(0, -17, 0, 17);
+    plate.addColorStop(0, 'rgba(76,88,101,0.85)');
     plate.addColorStop(0.45, 'rgba(56,68,80,0.8)');
-    plate.addColorStop(1, 'rgba(34,44,55,0.85)');
+    plate.addColorStop(1, 'rgba(33,43,54,0.86)');
     c.fillStyle = plate;
-    c.fillRect(51.5, -13.5, 21, 27);
+    c.fillRect(50.5, -17.5, 17, 35);
     c.strokeStyle = 'rgba(20,28,36,0.4)';
     c.lineWidth = 0.9;
-    c.strokeRect(51.5, -13.5, 21, 27);
-    c.strokeStyle = 'rgba(226,238,250,0.16)';
+    c.strokeRect(50.5, -17.5, 17, 35);
+    c.strokeStyle = 'rgba(226,238,250,0.15)';
     c.lineWidth = 0.7;
-    for (let by = -11.5; by < 12; by += 2.4) {
+    for (let by = -15.5; by < 16; by += 2.4) {
       c.beginPath();
-      c.moveTo(52.5, by);
-      c.lineTo(71.5, by);
+      c.moveTo(51.5, by);
+      c.lineTo(66.5, by);
       c.stroke();
     }
 
-    // Polished edges: the top-left catches the light, the rest stays quiet.
+    // Polished edges: the left one catches the light, the rest stays quiet.
     c.strokeStyle = 'rgba(255,255,255,0.5)';
     c.lineWidth = 1.1;
     c.beginPath();
-    c.moveTo(47, -16);
-    c.lineTo(47, 16);
-    c.moveTo(50, -21);
-    c.lineTo(74, -21);
+    c.moveTo(46, -21);
+    c.lineTo(46, 21);
+    c.moveTo(49, -25);
+    c.lineTo(69, -25);
     c.stroke();
 
     // The far side of the block, turned away and dark.
     c.fillStyle = 'rgba(24,34,44,0.4)';
     c.beginPath();
-    c.moveTo(74, -21);
-    c.lineTo(77, -18);
-    c.lineTo(77, 18);
-    c.lineTo(74, 21);
-    c.lineTo(72.5, 21);
-    c.lineTo(72.5, -21);
+    c.moveTo(69, -25);
+    c.lineTo(72, -22);
+    c.lineTo(72, 22);
+    c.lineTo(69, 25);
+    c.lineTo(67.5, 25);
+    c.lineTo(67.5, -25);
     c.closePath();
     c.fill();
     c.restore();
