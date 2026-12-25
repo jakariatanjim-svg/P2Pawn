@@ -1,5 +1,5 @@
 // The board screen, shared by every way of playing.
-import type { PieceSymbol } from 'chess.js';
+import type { PieceSymbol, Square } from 'chess.js';
 import type { Controller } from '../play/controller.ts';
 import { PeerController } from '../play/peer.ts';
 import { VoiceChat, type VoiceState } from '../play/voice.ts';
@@ -21,13 +21,14 @@ import {
 import { playSound } from '../ui/sound.ts';
 import { calmWeather } from '../ui/weather.ts';
 import { burst, clearFx, puff } from '../ui/fx.ts';
-import { celebrate, checkFlare, clash, sweat } from '../ui/celebrate.ts';
+import { arrive, castle, celebrate, checkFlare, clash, rise, sweat } from '../ui/celebrate.ts';
 import { boardFxOn, syncAmbience } from '../app/effects.ts';
 import { calmAmbience } from '../ui/ambience.ts';
 import { currentSeason } from '../app/season.ts';
 import { home, pop, type Screen } from '../app/router.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
 import { copyText, keepScreenOn } from '../app/platform.ts';
+import { saveMatch } from '../app/history.ts';
 
 const VALUES: { [type: string]: number } = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const ORDER = 'pnbrq';
@@ -192,16 +193,34 @@ export function gameScreen(ctl: Controller): Screen {
     else ctl.undo();
   }
 
-  /** The player who just gave check looks pleased: glasses slide on for a
-   *  moment, and a small grin of motion. Fun, short, and gone. */
-  function flashGlasses(color: Color): void {
+  /** The player who has just given check bobs once, pleased with himself. */
+  function cheer(color: Color): void {
     if (!boardFxOn()) return;
     const bar = color === bottomColor() ? bottom : top;
     bar.avatar.classList.remove('pleased');
     // Reading a layout value restarts the animation if it is already running.
     void bar.avatar.offsetWidth;
     bar.avatar.classList.add('pleased');
-    window.setTimeout(() => bar.avatar.classList.remove('pleased'), 2100);
+    window.setTimeout(() => bar.avatar.classList.remove('pleased'), 1000);
+  }
+
+  /** What the piece on a square is, if there is one. */
+  function pieceAt(square: Square): { type: string } | null {
+    const rows = ctl.game.board();
+    const file = square.charCodeAt(0) - 97;
+    const rank = Number(square[1]) - 1;
+    const row = rows[7 - rank];
+    return row ? (row[file] as { type: string } | null) : null;
+  }
+
+  /** A knight checks round the corner, a pawn from next door, a slider in a
+   *  straight line — and each gets the thread that matches. */
+  function checkShape(from: Square, to: Square): 'straight' | 'knight' | 'close' {
+    const piece = pieceAt(to);
+    if (piece && piece.type === 'n') return 'knight';
+    const gapX = Math.abs(from.charCodeAt(0) - to.charCodeAt(0));
+    const gapY = Math.abs(Number(from[1]) - Number(to[1]));
+    return Math.max(gapX, gapY) <= 1 ? 'close' : 'straight';
   }
 
   function actionButton(label: string, name: IconName, run: () => void, disabled = false): HTMLElement {
@@ -283,6 +302,24 @@ export function gameScreen(ctl: Controller): Screen {
       resultLayer.close();
       resultLayer = null;
     }
+  }
+
+  /** One finished game, kept on the phone so it can be looked over or sent on. */
+  function saveFinished(game: Controller['game']): void {
+    const result = game.result;
+    if (!result || game.ply() < 1) return;
+    const score = result.winner === 'w' ? '1-0' : result.winner === 'b' ? '0-1' : '1/2-1/2';
+    const why = result.reason.replace(/-/g, ' ');
+    saveMatch({
+      mode: ctl.title,
+      white: ctl.player('w').name,
+      black: ctl.player('b').name,
+      result: score,
+      detail: why.charAt(0).toUpperCase() + why.slice(1),
+      plies: game.ply(),
+      moves: game.moves().map((move) => ({ san: move.san, color: move.color })),
+      pgn: game.pgn(ctl.player('w').name, ctl.player('b').name),
+    });
   }
 
   function resultLine(text: { title: string; detail: string }): string {
@@ -529,6 +566,13 @@ export function gameScreen(ctl: Controller): Screen {
     if (ply === lastPly + 1 && last) {
       const check = game.checkSquare();
       playSound(check ? 'check' : last.captured ? 'capture' : 'move', last.piece);
+      // A move from the other phone gets a cool ring, so the eye finds it.
+      if (boardFxOn() && peer && last.color !== ctl.me) {
+        setTimeout(() => {
+          const at = board.centerOf(last.to);
+          arrive(at);
+        }, 150);
+      }
       // A quiet puff of the season's dust where a piece lands.
       if (boardFxOn() && !last.captured) {
         setTimeout(() => {
@@ -537,7 +581,8 @@ export function gameScreen(ctl: Controller): Screen {
         }, 150);
       }
       // After the piece has slid into place.
-      if (boardFxOn() && (check || last.captured)) {
+      const castled = !!last.flags && (last.flags.indexOf('k') >= 0 || last.flags.indexOf('q') >= 0);
+      if (boardFxOn() && (check || last.captured || last.promotion || castled)) {
         setTimeout(() => {
           // The square the move came from, so the blow has a direction.
           const from = board.centerOf(last.from);
@@ -545,20 +590,34 @@ export function gameScreen(ctl: Controller): Screen {
             const at = board.centerOf(last.to);
             burst(currentSeason().id, at.x, at.y, 0.55);
             // The blow carries through the square, and the board takes it.
-            clash(from, at, currentSeason().palette.dark);
+            // A queen landing hits harder than a pawn: weight from the piece taken.
+            clash(from, at, currentSeason().palette.dark, 0.6 + VALUES[last.captured] / 4);
             board.el.classList.remove('hit');
             void board.el.offsetWidth;
             board.el.classList.add('hit');
             window.setTimeout(() => board.el.classList.remove('hit'), 300);
           }
+          if (castled) {
+            // King and rook cross the back rank; two arcs, one quiet sweep.
+            const rank = last.color === 'w' ? '1' : '8';
+            const kingside = last.flags.indexOf('k') >= 0;
+            castle(
+              board.centerOf(last.from),
+              board.centerOf(last.to),
+              board.centerOf(((kingside ? 'h' : 'a') + rank) as Square),
+              board.centerOf(((kingside ? 'f' : 'd') + rank) as Square),
+            );
+          }
+          if (last.promotion) rise(board.centerOf(last.to));
           if (check) {
             const king = board.centerOf(check);
             // The thread that links the checking piece to the king says why.
-            checkFlare(from, king);
-            // The king breaks into a sweat; the one who checked him smirks
-            // behind a pair of glasses that arrive for a moment.
+            checkFlare(from, king, checkShape(last.from, last.to));
+            // The king breaks into a sweat, and the piece that gave check puts
+            // on a pair of glasses for a moment.
             sweat(king.x, king.y);
-            flashGlasses(other(game.turn()));
+            board.spectacles(last.to);
+            cheer(other(game.turn()));
           }
         }, 150);
       }
@@ -567,6 +626,8 @@ export function gameScreen(ctl: Controller): Screen {
     const over = !!game.result;
     if (over && !hadResult) {
       playSound('end');
+      // The game is over, so it goes into history with its moves and its PGN.
+      saveFinished(game);
       showResult();
       // Checkmate: the losing king tips over.
       if (game.result && game.result.reason === 'checkmate' && game.result.winner) {

@@ -2346,46 +2346,61 @@ input.code-input {
 
 /* ------------------------------------------------- the fun of a move */
 
-/* The player who has just given check puts on a pair of glasses for a moment
-   and grins: two lenses, a bridge between them, and a small delighted shake. */
+/* The player who has just given check bobs once, pleased with himself. The
+   glasses belong on the piece that gave check, not on a face in the bar. */
 .avatar.pleased {
   -webkit-animation: cheer 900ms var(--ease);
   animation: cheer 900ms var(--ease);
-  background-image: -webkit-linear-gradient(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95));
-  background-image: linear-gradient(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95));
-  background-size: 9px 2px;
-  background-position: center 50%;
-  background-repeat: no-repeat;
 }
 
-.avatar.pleased:before,
-.avatar.pleased:after {
-  content: "";
+/* A pair of spectacles slides down onto the checking piece, glittering, then
+   goes. Two lenses and a bridge, sized to the square, not to the screen. */
+.specs {
   position: absolute;
-  top: 50%;
-  width: 13px;
-  height: 13px;
-  margin-top: -7px;
+  top: 24%;
+  left: 4%;
+  width: 92%;
+  height: 42%;
+  z-index: 2;
+  pointer-events: none;
+  -webkit-animation: specs-in 280ms var(--ease), specs-out 420ms 1.8s var(--ease) forwards;
+  animation: specs-in 280ms var(--ease), specs-out 420ms 1.8s var(--ease) forwards;
+}
+
+.specs .lens {
+  position: absolute;
+  top: 0;
+  width: 34%;
+  height: 80%;
   border: 2px solid rgba(255, 255, 255, 0.95);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
-  -webkit-animation: glasses-in 260ms var(--ease);
-  animation: glasses-in 260ms var(--ease);
+  background: -webkit-linear-gradient(150deg, rgba(255, 255, 255, 0.4), rgba(120, 180, 220, 0.12));
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.4), rgba(120, 180, 220, 0.12));
+  box-shadow: 0 0 8px rgba(170, 225, 255, 0.6), inset 0 0 6px rgba(255, 255, 255, 0.4);
 }
 
-.avatar.pleased:before {
-  left: 3px;
+.specs .lens.left {
+  left: 5%;
 }
 
-.avatar.pleased:after {
-  right: 3px;
+.specs .lens.right {
+  right: 5%;
 }
 
-@-webkit-keyframes glasses-in {
+.specs .bridge {
+  position: absolute;
+  top: 34%;
+  left: 40%;
+  width: 20%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 5px rgba(170, 225, 255, 0.7);
+}
+
+@-webkit-keyframes specs-in {
   from {
     opacity: 0;
-    -webkit-transform: translateY(-14px) scale(0.7);
+    -webkit-transform: translateY(-34%) scale(0.7);
   }
   to {
     opacity: 1;
@@ -2393,14 +2408,28 @@ input.code-input {
   }
 }
 
-@keyframes glasses-in {
+@keyframes specs-in {
   from {
     opacity: 0;
-    transform: translateY(-14px) scale(0.7);
+    transform: translateY(-34%) scale(0.7);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@-webkit-keyframes specs-out {
+  to {
+    opacity: 0;
+    -webkit-transform: translateY(-10%) scale(0.94);
+  }
+}
+
+@keyframes specs-out {
+  to {
+    opacity: 0;
+    transform: translateY(-10%) scale(0.94);
   }
 }
 
@@ -2796,4 +2825,139 @@ input.code-input {
   -webkit-flex: 1;
   flex: 1;
   margin-right: 8px;
+}
+
+/* --------------------------------------------------------------- history */
+
+.matches {
+  display: block;
+}
+
+.icon-btn.on {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.match-row {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+}
+
+.match-row.picked {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: var(--raised);
+}
+
+.match-main {
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+
+.match-line {
+  font-size: 15px;
+}
+
+.match-meta {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.match-result {
+  flex: none;
+  margin-left: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.match-result.draw {
+  color: var(--text-2);
+}
+
+/* The tick that fills when a match is picked. */
+.tick {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+}
+
+.tick.on {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.tick.on:after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  width: 4px;
+  height: 9px;
+  border: solid #10161d;
+  border-width: 0 2px 2px 0;
+  -webkit-transform: rotate(45deg);
+  transform: rotate(45deg);
+}
+
+.pick-bar {
+  display: none;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 8px 16px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--sheet);
+}
+
+.pick-count {
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.pick-bar .btn + .btn {
+  margin-left: 8px;
+}
+
+.pgn {
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text-2);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-wrap: break-word;
 }

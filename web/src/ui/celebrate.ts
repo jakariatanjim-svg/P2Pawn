@@ -24,7 +24,11 @@ function curve(
 /** Check, told as a fact rather than a ring of sparks: a lit thread runs from
  *  the piece that gives it to the king that has it, a ring gathers on the king
  *  and lets go, and the square breathes out a few motes. */
-export function checkFlare(from: { x: number; y: number } | null, king: { x: number; y: number }): void {
+export function checkFlare(
+  from: { x: number; y: number } | null,
+  king: { x: number; y: number },
+  shape: 'straight' | 'knight' | 'close' = 'straight',
+): void {
   const start = from || { x: king.x, y: king.y };
   const dx = king.x - start.x;
   const dy = king.y - start.y;
@@ -34,7 +38,23 @@ export function checkFlare(from: { x: number; y: number } | null, king: { x: num
     x: (start.x + king.x) / 2 - (dy / len) * bow,
     y: (start.y + king.y) / 2 + (dx / len) * bow,
   };
+  // A knight does not attack along a line, so its thread goes round the corner
+  // the way it moved. A pawn or king checking from next door needs no thread.
+  const corner = shape === 'knight' ? { x: king.x, y: start.y } : null;
   const total = 1.1;
+  const threadPoint = (p: number): { x: number; y: number } => {
+    if (!corner) return curve(start, control, king, p);
+    // Two legs: out of the from-square, turn at the corner, in to the king.
+    const legA = Math.hypot(corner.x - start.x, corner.y - start.y);
+    const legB = Math.hypot(king.x - corner.x, king.y - corner.y);
+    const along = p * (legA + legB);
+    if (along <= legA) {
+      const k = legA ? along / legA : 0;
+      return { x: start.x + (corner.x - start.x) * k, y: start.y + (corner.y - start.y) * k };
+    }
+    const k = legB ? (along - legA) / legB : 0;
+    return { x: corner.x + (king.x - corner.x) * k, y: corner.y + (king.y - corner.y) * k };
+  };
 
   show(total, (c, t) => {
     const leave = Math.max(0, Math.min(1, (total - t) / 0.4));
@@ -57,8 +77,7 @@ export function checkFlare(from: { x: number; y: number } | null, king: { x: num
         c.lineWidth = width;
         c.beginPath();
         for (let i = 0; i <= steps; i++) {
-          const p = (i / steps) * drawn;
-          const at = curve(start, control, king, p);
+          const at = threadPoint((i / steps) * drawn);
           if (i === 0) c.moveTo(at.x, at.y);
           else c.lineTo(at.x, at.y);
         }
@@ -67,7 +86,7 @@ export function checkFlare(from: { x: number; y: number } | null, king: { x: num
       // A bead of light running to the king once the line is whole.
       if (t > 0.3) {
         const bead = Math.min(1, (t - 0.3) / 0.34);
-        const at = curve(start, control, king, bead);
+        const at = threadPoint(bead);
         c.fillStyle = 'rgba(96,20,18,' + 0.4 * leave + ')';
         c.beginPath();
         c.arc(at.x, at.y, 7 - bead * 1.8, 0, Math.PI * 2);
@@ -82,7 +101,7 @@ export function checkFlare(from: { x: number; y: number } | null, king: { x: num
     // The ring: it gathers onto the king, then snaps outward and thins away.
     if (t < 0.42) {
       const p = easeOut(t / 0.3);
-      const ring = (46 - 28 * p) * (1 + 0);
+      const ring = (shape === 'close' ? 56 : 46) - 28 * p;
       const alpha = p * (1 - Math.max(0, (t - 0.3) / 0.12));
       c.strokeStyle = 'rgba(60,12,12,' + 0.45 * alpha + ')';
       c.lineWidth = 6;
@@ -179,7 +198,12 @@ export function sweat(x: number, y: number): void {
 
 /** A capture: the blow carries through the square it lands on, so the sparks
  *  fly on past it, the steel crosses, and the season's dust settles. */
-export function clash(from: { x: number; y: number }, to: { x: number; y: number }, dust: string): void {
+export function clash(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  dust: string,
+  power = 1,
+): void {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dist = Math.max(1, Math.hypot(dx, dy));
@@ -188,11 +212,12 @@ export function clash(from: { x: number; y: number }, to: { x: number; y: number
   const angle = Math.atan2(uy, ux);
 
   // Sparks: mostly onward, a few thrown back off the edge.
-  for (let i = 0; i < 18; i++) {
-    const back = i > 14;
+  const sparks = Math.round(12 + 8 * power);
+  for (let i = 0; i < sparks; i++) {
+    const back = i > sparks - 4;
     const spread = random(-0.8, 0.8);
     const dir = back ? angle + Math.PI + spread : angle + spread;
-    const speed = random(120, 330) * (1 - Math.abs(spread) * 0.35) * (back ? 0.6 : 1);
+    const speed = random(120, 330) * (0.7 + 0.3 * power) * (1 - Math.abs(spread) * 0.35) * (back ? 0.6 : 1);
     bit({
       look: 'spark',
       color: pick(['#ffb020', '#ff8a2a', '#fff0c0']),
@@ -264,7 +289,7 @@ export function clash(from: { x: number; y: number }, to: { x: number; y: number
       c.strokeStyle = 'rgba(52,26,10,' + 0.45 * (1 - k) + ')';
       c.lineWidth = 5 * (1 - k) + 2;
       c.beginPath();
-      c.arc(to.x, to.y, reach, 0, Math.PI * 2);
+      c.arc(to.x, to.y, reach * (0.8 + 0.2 * power), 0, Math.PI * 2);
       c.stroke();
       c.strokeStyle = 'rgba(255,200,110,' + 0.95 * (1 - k) + ')';
       c.lineWidth = 3 * (1 - k) + 0.8;
@@ -372,4 +397,93 @@ export function celebrate(season: SeasonId): void {
     }
     fall(70, () => ({ look: 'marigold', size: random(13, 20) }));
   }
+}
+
+/** Castling: the king steps aside and the rook comes round, two arcs that cross
+ *  the space between them. The whole thing is one quiet sweep, not a bang. */
+export function castle(
+  kingFrom: { x: number; y: number },
+  kingTo: { x: number; y: number },
+  rookFrom: { x: number; y: number },
+  rookTo: { x: number; y: number },
+): void {
+  show(0.62, (c, t) => {
+    const p = easeOut(t / 0.42);
+    const fade = Math.max(0, Math.min(1, (0.62 - t) / 0.26));
+    const arc = (
+      a: { x: number; y: number },
+      b: { x: number; y: number },
+      lift: number,
+      alpha: number,
+    ): void => {
+      c.strokeStyle = 'rgba(36,28,14,' + 0.3 * alpha + ')';
+      c.lineWidth = 7;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - lift, b.x, b.y);
+      c.stroke();
+      c.strokeStyle = 'rgba(255,236,190,' + 0.85 * alpha + ')';
+      c.lineWidth = 2.2;
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - lift, b.x, b.y);
+      c.stroke();
+    };
+    // a ghost of each piece's crossing, brightening as it travels
+    arc(kingFrom, kingTo, 26 * p, 0.85 * fade);
+    arc(rookFrom, rookTo, 34 * p, 0.75 * fade);
+  });
+}
+
+/** Promotion: a column of light rises out of the square while the new piece
+ *  takes its place. The pawn is gone, something larger has arrived. */
+export function rise(at: { x: number; y: number }): void {
+  show(0.85, (c, t) => {
+    const grow = easeOut(Math.min(1, t / 0.32));
+    const fade = Math.max(0, Math.min(1, (0.85 - t) / 0.4));
+    const height = 30 + grow * 44;
+    const wide = 12 + grow * 10;
+    const beam = c.createLinearGradient(at.x, at.y + 8, at.x, at.y + 8 - height);
+    beam.addColorStop(0, 'rgba(255,226,150,' + 0.5 * fade + ')');
+    beam.addColorStop(0.5, 'rgba(255,246,214,' + 0.34 * fade + ')');
+    beam.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = beam;
+    c.beginPath();
+    c.moveTo(at.x - wide, at.y + 8);
+    c.lineTo(at.x - wide * 0.45, at.y + 8 - height);
+    c.lineTo(at.x + wide * 0.45, at.y + 8 - height);
+    c.lineTo(at.x + wide, at.y + 8);
+    c.closePath();
+    c.fill();
+    // motes climbing the column
+    c.fillStyle = 'rgba(255,240,190,' + 0.75 * fade + ')';
+    for (let i = 0; i < 7; i++) {
+      const k = (t * 0.9 + i / 7) % 1;
+      const x = at.x + Math.sin(i * 2.1) * wide * 0.5;
+      const y = at.y + 6 - k * height;
+      c.beginPath();
+      c.arc(x, y, 1.7 - k, 0, Math.PI * 2);
+      c.fill();
+    }
+  });
+}
+
+/** A move arriving from the other phone: a cool ring opens quietly on the
+ *  square it landed on. No bang — it is information, not an event. */
+export function arrive(at: { x: number; y: number }): void {
+  show(0.72, (c, t) => {
+    const k = Math.min(1, t / 0.72);
+    const fade = 1 - k;
+    const reach = 12 + 34 * easeOut(k);
+    c.strokeStyle = 'rgba(18,38,58,' + 0.26 * fade + ')';
+    c.lineWidth = 6 * fade + 1.5;
+    c.beginPath();
+    c.arc(at.x, at.y, reach, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = 'rgba(152,220,255,' + 0.85 * fade + ')';
+    c.lineWidth = 2.6 * fade + 0.6;
+    c.beginPath();
+    c.arc(at.x, at.y, reach, 0, Math.PI * 2);
+    c.stroke();
+  });
 }

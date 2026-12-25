@@ -18,6 +18,7 @@ import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
 import { forgetFriendGame, friendScreen, joinFriendScreen, resumeFriendGame, savedFriendGame } from './friend.ts';
 import { friendsScreen } from './friends.ts';
+import { historyScreen } from './history.ts';
 import { consumeInvite, friendList, pendingInvites, startFriends } from '../net/friends.ts';
 import { nearbyScreen } from './nearby.ts';
 import { lichessScreen } from './lichess.ts';
@@ -148,6 +149,7 @@ export function homeScreen(): Screen {
         ),
         mode('bot', 'Play computer', 'Rodent IV — Newbie to Grandmaster', computerScreen),
         mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
+        mode('list', 'History', 'Finished games, with their PGN', historyScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),
         mode('swords', 'Lichess', 'Play with your lichess.org account', lichessScreen),
       ),
