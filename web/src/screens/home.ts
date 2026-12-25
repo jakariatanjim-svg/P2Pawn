@@ -24,6 +24,7 @@ import { nearbyScreen } from './nearby.ts';
 import { lichessScreen } from './lichess.ts';
 import { computerScreen } from './computer.ts';
 import { puzzlesScreen } from './puzzles.ts';
+import { learnScreen } from './learn.ts';
 import { settingsScreen } from './settings.ts';
 
 /** A way to play: a row with an arrow, or a tile when `kind` says so. */
@@ -150,6 +151,7 @@ export function homeScreen(): Screen {
         ),
         mode('bot', 'Play computer', 'Rodent IV — 800 to 2800 Elo, or set your own', computerScreen),
         mode('puzzle', 'Puzzles', '900+ from Lichess, easiest first', puzzlesScreen),
+        mode('learn', 'Learn puzzles', 'Thirteen ideas, one at a time', learnScreen),
         mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
         mode('list', 'History', 'Finished games, with their PGN', historyScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),

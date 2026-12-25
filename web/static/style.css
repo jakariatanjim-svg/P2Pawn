@@ -3158,3 +3158,56 @@ input.code-input {
   justify-content: center;
   flex-wrap: wrap;
 }
+
+/* Learn: a numbered list of ideas, each one opening a board. */
+.lesson {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  margin: 0 0 10px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.7);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lesson-no {
+  flex: 0 0 30px;
+  height: 30px;
+  line-height: 30px;
+  margin-right: 12px;
+  border-radius: 50%;
+  text-align: center;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.lesson-text {
+  flex: 1 1 auto;
+  line-height: 1.35;
+}
+
+.lesson-text strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.lesson-count {
+  flex: 0 0 auto;
+  margin-left: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+
+.lesson-title {
+  margin: 4px 0 6px;
+}
+
+.learn-page .board {
+  margin: 8px auto;
+}
