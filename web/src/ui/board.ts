@@ -262,6 +262,24 @@ export class BoardView {
     }
   }
 
+  /** The piece that has just given check puts on a pair of glasses for a
+   *  moment — on the board where the move happened, not on a player's face. */
+  spectacles(square: Square): void {
+    if (!motionOn()) return;
+    const cell = this.cells[this.indexOf(square)];
+    const specs = h(
+      'span',
+      { class: 'specs' },
+      h('i', { class: 'lens left' }),
+      h('i', { class: 'lens right' }),
+      h('b', { class: 'bridge' }),
+    );
+    cell.el.appendChild(specs);
+    window.setTimeout(() => {
+      if (specs.parentNode) specs.parentNode.removeChild(specs);
+    }, 2200);
+  }
+
   /** The king in check shakes once; it does not keep moving. */
   private nudge(square: Square): void {
     const img = this.cells[this.indexOf(square)].img;
