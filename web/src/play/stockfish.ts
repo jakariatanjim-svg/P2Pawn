@@ -3,11 +3,11 @@
 // the web build; on Android the app serves them to the worker itself (see
 // EngineServer.java), in a browser they are plain static files.
 //
-// Strength works in two bands. From 1350 up, Stockfish's own UCI_Elo
-// limiting does the work. Below that, Stockfish cannot be limited enough,
-// so a low Skill Level is combined with deliberate random replacement moves
-// in this file — that is what keeps Newbie genuinely easy instead of merely
-// shallow.
+// Strength works in two bands. From 1350 up, the engine's own UCI_Elo
+// limiting does the work. Below that it cannot be limited enough, so a low
+// Skill Level is combined with deliberate random replacement moves in this
+// file — that is what keeps Newbie genuinely easy instead of merely shallow.
+// The built-in Rodent stops at 800, so nothing under that is given a rating.
 import { Chess } from 'chess.js';
 import { APP_VERSION, engineBaseUrl, http, installedEngine } from '../app/platform.ts';
 
@@ -15,8 +15,11 @@ export const ENGINE_FILE = 'stockfish-19-lite-single.js';
 /** The version built into the app; downloaded full engines can be newer. */
 export const BUILT_IN_ENGINE_VERSION = '19.0.2';
 export const ENGINE_ELO_MIN = 200;
-export const ENGINE_ELO_MAX = 2850;
+/** The highest the built-in engine can be told to play; it clamps above this. */
+export const ENGINE_ELO_MAX = 2800;
 const UCI_ELO_MIN = 1350;
+/** The built-in Rodent cannot be limited under this, whatever a preset says. */
+const RODENT_ELO_MIN = 800;
 
 export interface LevelPreset {
   id: string;
@@ -27,8 +30,8 @@ export interface LevelPreset {
 }
 
 export const LEVEL_PRESETS: LevelPreset[] = [
-  { id: 'newbie', label: 'Newbie', elo: 200, blurb: 'Extra easy — misses pieces and blunders often. Made to learn against.' },
-  { id: 'beginner', label: 'Beginner', elo: 400, blurb: 'Very easy chess with gentle mistakes.' },
+  { id: 'newbie', label: 'Newbie', elo: 200, blurb: 'Extra easy — poor moves on purpose, made to learn against.' },
+  { id: 'beginner', label: 'Beginner', elo: 400, blurb: 'Very easy, with frequent weak moves.' },
   { id: 'novice', label: 'Novice', elo: 600, blurb: 'Still learning the basics, with fewer free pieces.' },
   { id: 'improving', label: 'Improving', elo: 800, blurb: 'A casual game that punishes bigger mistakes.' },
   { id: 'intermediate', label: 'Intermediate', elo: 1000, blurb: 'Solid club-night chess without deep calculation.' },
@@ -102,7 +105,11 @@ function resolve(presetId: string, customElo: number | null, elo: number | null,
   }
   const t = Math.max(0, Math.min(1, (elo - ENGINE_ELO_MIN) / (UCI_ELO_MIN - ENGINE_ELO_MIN)));
   return {
-    presetId, customElo, label, title, rating: elo, elo,
+    presetId, customElo, label, title,
+    // Rodent's own limiting stops at 800, so no rating is claimed below it:
+    // the rest of the weakness is deliberate poor moves, not a rating.
+    rating: elo >= RODENT_ELO_MIN ? elo : null,
+    elo,
     uciElo: null,
     skill: Math.round(t * 10),
     movetime: 120 + Math.round(t * 480),

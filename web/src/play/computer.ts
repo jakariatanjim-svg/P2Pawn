@@ -170,7 +170,8 @@ export class ComputerController extends Emitter implements Controller {
     };
     const installed = maia ? installedMaia() : null;
     tags.EngineVersion = maia ? (installed ? installed.version : 'unknown') : BUILT_IN_RODENT_VERSION;
-    if (level.rating === null) tags.EngineStrength = 'Maximum, with no limiting';
+    if (level.elo === null) tags.EngineStrength = 'Maximum, with no limiting';
+    else if (level.rating === null) tags.EngineStrength = 'Under 800, weakened with poor moves';
     else tags.EngineStrength = level.rating + ' Elo';
     if (maia) tags.EngineRating = maiaRating(level) + ' (human-like)';
     else if (level.elo !== null) tags.EngineRating = Math.max(800, Math.min(2800, level.elo)) + ' (UCI_Elo)';

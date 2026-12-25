@@ -45,7 +45,12 @@ export function computerScreen(): Screen {
   const detail = h('p', { class: 'computer-detail' });
   function paintDetail(): void {
     const level = resolveLevel(presetId, customElo);
-    const strength = level.rating === null ? 'Maximum strength' : level.rating + ' Elo';
+    const strength =
+      level.elo === null
+        ? 'Maximum strength'
+        : level.rating === null
+          ? 'Under 800 Elo, made weaker on purpose'
+          : level.rating + ' Elo';
     setText(detail, level.title + ' · ' + strength + ' — ' + level.blurb);
   }
 
