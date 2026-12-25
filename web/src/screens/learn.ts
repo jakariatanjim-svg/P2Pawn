@@ -116,6 +116,8 @@ export function learnScreen(): Screen {
   let lesson: Lesson | null = null;
   let examples: PuzzleData[] = [];
   let at = 0;
+  /** Lessons that have examples, easiest first, worked out from the pack. */
+  let order: Lesson[] = LESSONS.slice();
 
   const run = new PuzzleRun(() => paintBoard());
   const board = new BoardView({
@@ -134,6 +136,23 @@ export function learnScreen(): Screen {
   const actions = h('div', { class: 'row' });
   const body = h('div', null);
   const head = header('Learn puzzles', () => (lesson ? backToList() : pop()));
+
+  /**
+   * The examples a lesson uses: the easiest four of its theme, and never a
+   * puzzle above 1100 unless the whole theme lives up there. A lesson that
+   * starts with a 1600 puzzle teaches despair, not chess.
+   */
+  function examplesFor(theme: string): PuzzleData[] {
+    const pool = all.filter((puzzle) => puzzle.theme === theme);
+    const easy = pool.filter((puzzle) => puzzle.rating <= 1100);
+    return (easy.length >= 3 ? easy : pool).slice(0, EXAMPLES);
+  }
+
+  function difficultyOf(lesson: Lesson): number {
+    const list = examplesFor(lesson.theme);
+    if (!list.length) return 9999;
+    return list.reduce((sum, puzzle) => sum + puzzle.rating, 0) / list.length;
+  }
 
   function solvedIn(theme: string): number {
     return all.filter((puzzle) => puzzle.theme === theme && progress.solved[puzzle.id]).length;
@@ -161,7 +180,7 @@ export function learnScreen(): Screen {
       turned: null,
       showTargets: true,
     });
-    setText(status, (at + 1) + ' of ' + examples.length + ' · ' + lesson.title);
+    setText(status, (at + 1) + ' of ' + examples.length + ' · rated ' + run.puzzle!.rating + ' · ' + lesson.title);
     layout();
   }
 
@@ -232,7 +251,7 @@ export function learnScreen(): Screen {
         'Thirteen ideas, one at a time. Each lesson says the idea in a line, then puts it on the board: try it, ask for a hint, or watch the answer play itself out.',
       ),
     ];
-    LESSONS.forEach((item, index) => {
+    order.forEach((item, index) => {
       const total = all.filter((puzzle) => puzzle.theme === item.theme).length;
       if (!total) return;
       const learned = solvedIn(item.theme);
@@ -244,7 +263,7 @@ export function learnScreen(): Screen {
             class: 'card lesson',
             onclick: () => {
               lesson = item;
-              examples = all.filter((puzzle) => puzzle.theme === item.theme).slice(0, EXAMPLES);
+              examples = examplesFor(item.theme);
               paintAll();
               open(0);
             },
@@ -295,6 +314,9 @@ export function learnScreen(): Screen {
     .then((response) => (response.ok ? response.json() : null))
     .then((data: { puzzles?: PuzzleData[] } | null) => {
       all = (data && data.puzzles) || [];
+      order = LESSONS.filter((item) => all.some((puzzle) => puzzle.theme === item.theme)).sort(
+        (a, b) => difficultyOf(a) - difficultyOf(b),
+      );
       paintAll();
     })
     .catch(() => fill(body, [h('p', { class: 'muted' }, 'The puzzle pack could not be read.')]));
