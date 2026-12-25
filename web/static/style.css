@@ -373,6 +373,9 @@ img {
 }
 
 .icon-btn {
+  position: relative;
+  display: -webkit-box;
+  display: -webkit-flex;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2233,4 +2236,353 @@ input.code-input {
   0% { transform: translateY(0) scale(1); }
   35% { transform: translateY(3px) scale(0.995); }
   100% { transform: translateY(0) scale(1); }
+}
+
+/* ----------------------------------------------------------- friends tabs */
+
+/* One surface, three tabs: people, requests, and the ways to add someone. */
+.tabs {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  margin: 8px 0 16px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.tab {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.tab.on {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--edge), 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.tab-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.tab.on .tab-count {
+  background: var(--text);
+  color: #10161d;
+}
+
+.panel-title {
+  margin: 24px 0 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.panel > .panel-title:first-child {
+  margin-top: 0;
+}
+
+/* A friend: who they are on one line, what you can do with them on the next. */
+.friend-row {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.face {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-right: 12px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--text-2);
+  font-family: var(--serif);
+  font-size: 16px;
+}
+
+.face.on {
+  border-color: rgba(126, 214, 165, 0.55);
+  box-shadow: 0 0 0 2px rgba(126, 214, 165, 0.16);
+  color: var(--text);
+}
+
+.friend-who {
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+
+.friend-who strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.friend-who .muted {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.friend-status {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.friend-status.on {
+  color: #7ed6a5;
+}
+
+.friend-acts {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-flex-basis: 100%;
+  flex-basis: 100%;
+  margin-top: 8px;
+  padding-left: 52px;
+}
+
+.friend-acts > * {
+  margin: 0 6px 4px 0;
+}
+
+/* ----------------------------------------------------------- messages */
+
+.inbox {
+  display: block;
+}
+
+.inbox-row {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+}
+
+.inbox-main {
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+
+.inbox-name {
+  font-size: 15px;
+}
+
+.inbox-row.unread .inbox-name {
+  font-weight: 600;
+}
+
+.inbox-line {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-meta {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-box-align: end;
+  -webkit-align-items: flex-end;
+  align-items: flex-end;
+  margin-left: 8px;
+}
+
+.inbox-time {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.badge {
+  margin-top: 4px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--text);
+  color: #10161d;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.dot-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* A thread: the conversation fills the screen, the composer sits under it. */
+.thread-screen {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+
+.thread-page {
+  padding-bottom: 8px;
+}
+
+.thread {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  padding: 8px 0 16px;
+}
+
+.bubble {
+  -webkit-align-self: flex-start;
+  align-self: flex-start;
+  max-width: 82%;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 16px 4px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.bubble.mine {
+  -webkit-align-self: flex-end;
+  align-self: flex-end;
+  border-color: var(--edge);
+  border-radius: 16px 16px 4px 16px;
+  background: var(--raised);
+}
+
+.bubble-text {
+  display: block;
+  font-size: 15px;
+  line-height: 1.4;
+  word-wrap: break-word;
+  word-break: break-word;
+}
+
+.bubble-time {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.bubble.mine .bubble-time {
+  text-align: right;
+}
+
+.composer {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 8px 16px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--sheet);
+}
+
+.composer input {
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+  margin-right: 8px;
 }

@@ -213,7 +213,7 @@ export function gameScreen(ctl: Controller): Screen {
   function renderActions(): void {
     const over = !!ctl.game.result;
     // Rebuild only on change, so a tap is never lost to a redraw.
-    const key = over + ctl.resignLabel() + unreadChat + voiceState + ctl.canUndo();
+    const key = over + ctl.resignLabel() + unreadChat + voiceState + ctl.canUndo() + (peer ? '' : 's');
     if (key === actionsKey) return;
     actionsKey = key;
     fill(
@@ -226,7 +226,10 @@ export function gameScreen(ctl: Controller): Screen {
         : [
             actionButton(ctl.resignLabel(), 'flag', () => ctl.resign()),
             actionButton('Draw', 'handshake', () => ctl.draw()),
-            ctl.canUndo() ? actionButton('Take back', 'undo', takeBack) : null,
+            // Between two phones the row is already full, and the asking belongs
+            // beside the moves (see Moves › Take back); on a shared phone it
+            // earns its own button.
+            !peer && ctl.canUndo() ? actionButton('Undo', 'undo', takeBack) : null,
           ],
       peer
         ? actionButton(
