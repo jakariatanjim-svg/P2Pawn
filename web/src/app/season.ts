@@ -195,6 +195,10 @@ export function applySeason(): void {
     settings.tilt;
   if (key === shown) return;
   shown = key;
+  // The boot screen is still up on the first pass: give it the season's ground,
+  // so the hand-over from the native splash is one colour into another.
+  const boot = document.getElementById('boot');
+  if (boot) boot.style.background = season.palette.sky;
   if (!style) {
     style = document.createElement('style');
     document.head.appendChild(style);

@@ -30,4 +30,43 @@
         <item name="android:statusBarColor">@color/background</item>
         <item name="android:navigationBarColor">@color/background</item>
     </style>
+
+    <!-- Android 11 and older draw no splash of their own: the window background
+         is what the player sees until the page paints. MainActivity picks one of
+         these from today's date, so the colour is the season of the day. -->
+    <style name="AppTheme.SplashSummer" parent="AppTheme.Plain">
+        <item name="android:windowBackground">@color/splash_summer</item>
+        <item name="android:statusBarColor">@color/splash_summer</item>
+        <item name="android:navigationBarColor">@color/splash_summer</item>
+    </style>
+
+    <style name="AppTheme.SplashMonsoon" parent="AppTheme.Plain">
+        <item name="android:windowBackground">@color/splash_monsoon</item>
+        <item name="android:statusBarColor">@color/splash_monsoon</item>
+        <item name="android:navigationBarColor">@color/splash_monsoon</item>
+    </style>
+
+    <style name="AppTheme.SplashAutumn" parent="AppTheme.Plain">
+        <item name="android:windowBackground">@color/splash_autumn</item>
+        <item name="android:statusBarColor">@color/splash_autumn</item>
+        <item name="android:navigationBarColor">@color/splash_autumn</item>
+    </style>
+
+    <style name="AppTheme.SplashLateAutumn" parent="AppTheme.Plain">
+        <item name="android:windowBackground">@color/splash_late_autumn</item>
+        <item name="android:statusBarColor">@color/splash_late_autumn</item>
+        <item name="android:navigationBarColor">@color/splash_late_autumn</item>
+    </style>
+
+    <style name="AppTheme.SplashWinter" parent="AppTheme.Plain">
+        <item name="android:windowBackground">@color/splash_winter</item>
+        <item name="android:statusBarColor">@color/splash_winter</item>
+        <item name="android:navigationBarColor">@color/splash_winter</item>
+    </style>
+
+    <style name="AppTheme.SplashSpring" parent="AppTheme.Plain">
+        <item name="android:windowBackground">@color/splash_spring</item>
+        <item name="android:statusBarColor">@color/splash_spring</item>
+        <item name="android:navigationBarColor">@color/splash_spring</item>
+    </style>
 </resources>

@@ -25,6 +25,7 @@ import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.IOException;
+import java.util.Calendar;
 
 /** The app is one WebView showing assets/web, built from the web/ folder. */
 public class MainActivity extends Activity {
@@ -47,10 +48,13 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         setTheme(splashTheme());
         super.onCreate(state);
+        // The season's own dark ground behind the page, so the bright splash
+        // hands over to it without a flash of neutral black.
+        int ground = Color.parseColor(skyColour(seasonToday()));
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(15, 19, 24));
+        root.setBackgroundColor(ground);
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(15, 19, 24));
+        web.setBackgroundColor(ground);
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         root.addView(web);
         setContentView(root);
@@ -159,9 +163,40 @@ public class MainActivity extends Activity {
         return engines == null ? "" : engines.installedMaiaVersion();
     }
 
-    /** The splash shown while the app starts follows the season of the icon. */
+    /**
+     * The season of the phone's own date, by the revised Bangla calendar: the
+     * same six seasons, with the same boundaries, that web/src/app/season.ts
+     * uses. Splash and app therefore never disagree about the month.
+     */
+    private static String seasonToday() {
+        Calendar now = Calendar.getInstance();
+        int today = (now.get(Calendar.MONTH) + 1) * 100 + now.get(Calendar.DAY_OF_MONTH);
+        if (today >= 1216 || today < 214) return "winter"; // 16 Dec – 13 Feb
+        if (today < 414) return "spring"; // 14 Feb – 13 Apr
+        if (today < 615) return "summer"; // 14 Apr – 14 Jun
+        if (today < 816) return "monsoon"; // 15 Jun – 15 Aug
+        if (today < 1017) return "autumn"; // 16 Aug – 16 Oct
+        return "late-autumn"; // 17 Oct – 15 Dec
+    }
+
+    /** The dark ground each season tints its pages with (web/src/app/season.ts). */
+    private static String skyColour(String season) {
+        if ("summer".equals(season)) return "#3b2018";
+        if ("monsoon".equals(season)) return "#132c37";
+        if ("autumn".equals(season)) return "#172d4a";
+        if ("late-autumn".equals(season)) return "#36270f";
+        if ("spring".equals(season)) return "#35202a";
+        return "#1c2f43"; // winter
+    }
+
+    /**
+     * The splash shown while the app starts. It follows today's date, not the
+     * season the launcher icon was last set to: the icon can only change while
+     * the app is running, so a season that turned over in between used to leave
+     * the splash showing the old one.
+     */
     private int splashTheme() {
-        String season = getSharedPreferences("season-icon", MODE_PRIVATE).getString("shown", "spring");
+        String season = seasonToday();
         if ("summer".equals(season)) return R.style.AppTheme_SplashSummer;
         if ("monsoon".equals(season)) return R.style.AppTheme_SplashMonsoon;
         if ("autumn".equals(season)) return R.style.AppTheme_SplashAutumn;
