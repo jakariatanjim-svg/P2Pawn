@@ -362,7 +362,6 @@ export function settingsScreen(): Screen {
   return {
     el,
     destroy() {
-      offEngine();
       name.value(); // save what was typed
     },
   };

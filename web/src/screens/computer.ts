@@ -70,7 +70,8 @@ export function computerScreen(): Screen {
     paintDetail();
   });
   const customReadout = h('p', { class: 'muted' });
-  const customField = field('Set Elo (' + ENGINE_ELO_MIN + '–' + ENGINE_ELO_MAX + ')', h('div', null, customSlider, customReadout));
+  const customField = field('Set Elo (' + ENGINE_ELO_MIN + '–' + ENGINE_ELO_MAX + ')', customSlider);
+  customField.appendChild(customReadout);
   customField.style.display = presetId === 'custom' ? '' : 'none';
 
   const levelOptions = LEVEL_PRESETS.map((preset) => ({ label: preset.label, value: preset.id }));
