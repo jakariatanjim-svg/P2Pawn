@@ -39,6 +39,7 @@ export interface PeerSession {
 
 export class PeerController extends Emitter implements Controller {
   readonly title: string;
+  readonly kind = 'friend' as const;
   readonly canRematch = true;
   game: Game;
   me: Color;

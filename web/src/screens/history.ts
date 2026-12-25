@@ -5,6 +5,9 @@ import { button, confirmDialog, header, iconButton, toast } from '../ui/widgets.
 import { pop, push, type Screen } from '../app/router.ts';
 import { copyText, shareText } from '../app/platform.ts';
 import { deleteMatches, findMatch, matchList, type SavedMatch } from '../app/history.ts';
+import { gameScreen } from './game.ts';
+import { ReplayController } from '../play/replay.ts';
+import { chips } from '../ui/widgets.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -72,6 +75,9 @@ export function matchScreen(id: string): Screen {
           'copy',
         ),
         button('Share', () => shareText(pgn), 'secondary', 'share'),
+        match.moves.every((move) => move.uci)
+          ? button('Replay', () => push(gameScreen(new ReplayController(match))), 'secondary', 'rematch')
+          : null,
       ),
     ),
     h('section', { class: 'section' }, h('h2', null, 'Moves'), movesTable(match)),
@@ -109,10 +115,40 @@ export function matchScreen(id: string): Screen {
   };
 }
 
+type Filter = 'all' | 'won' | 'lost' | 'draw' | 'bot' | 'friend';
+
+const FILTERS: Array<{ label: string; value: Filter }> = [
+  { label: 'All', value: 'all' },
+  { label: 'Won', value: 'won' },
+  { label: 'Lost', value: 'lost' },
+  { label: 'Draws', value: 'draw' },
+  { label: 'Bots', value: 'bot' },
+  { label: 'Friends', value: 'friend' },
+];
+
+/** Did I win this one? Only known for games with two sides. */
+function iWon(match: SavedMatch): boolean | null {
+  if (!match.mine || match.result === '1/2-1/2') return null;
+  const mineWasWhite = match.mine === 'w';
+  return (match.result === '1-0') === mineWasWhite;
+}
+
+function keeps(match: SavedMatch, filter: Filter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'bot') return match.kind === 'bot';
+  if (filter === 'friend') return match.kind === 'friend';
+  const won = iWon(match);
+  if (filter === 'draw') return match.result === '1/2-1/2';
+  if (filter === 'won') return won === true;
+  return won === false;
+}
+
 export function historyScreen(): Screen {
   let picking = false;
+  let filter: Filter = 'all';
   const chosen: string[] = [];
   const listBox = h('div', { class: 'matches' });
+  const filterBar = h('div', { class: 'filter-wrap' });
   const pickBar = h('div', { class: 'pick-bar' });
   const pickButton = iconButton('list', 'Select matches', () => {
     picking = !picking;
@@ -132,7 +168,25 @@ export function historyScreen(): Screen {
   }
 
   function render(): void {
-    const matches = matchList();
+    fill(
+      filterBar,
+      chips(
+        FILTERS,
+        filter,
+        (value: Filter) => {
+          filter = value;
+          chosen.length = 0;
+          render();
+        },
+      ),
+    );
+    const all = matchList();
+    const matches = all.filter((match) => keeps(match, filter));
+    // Chosen ids that the filter has hidden must not be deleted by accident.
+    const visible = matches.map((match) => match.id);
+    for (let i = chosen.length - 1; i >= 0; i--) {
+      if (visible.indexOf(chosen[i]) < 0) chosen.splice(i, 1);
+    }
     pickButton.classList.toggle('on', picking);
     fill(
       listBox,
@@ -169,11 +223,17 @@ export function historyScreen(): Screen {
             h(
               'p',
               { class: 'muted' },
-              'No finished games yet. Play one through — to the end, or by resigning — and it will be kept here with its PGN.',
+              filter === 'all'
+                ? 'No finished games yet. Play one through — to the end, or by resigning — and it will be kept here with its PGN.'
+                : 'Nothing here for that filter yet.',
             ),
           ],
     );
 
+    hint.textContent =
+      filter === 'all'
+        ? 'Every game that reached an end, newest first. Tap one for its moves and PGN; tap Select to clear several.'
+        : 'Filtered: ' + (FILTERS.find((item) => item.value === filter) || FILTERS[0]).label.toLowerCase() + '. Tap a match for its moves, or Select to clear several.';
     pickBar.style.display = picking ? 'flex' : 'none';
     if (!picking) return;
     fill(
@@ -227,10 +287,12 @@ export function historyScreen(): Screen {
     );
   }
 
+  const hint = h('p', { class: 'muted' }, 'Every game that reached an end, newest first. Tap one for its moves and PGN; tap Select to clear several.');
+
   const body = h(
     'div',
     null,
-    h('section', { class: 'section' }, h('p', { class: 'muted' }, 'Every game that reached an end, newest first. Tap one for its moves and PGN; tap Select to clear several.'), listBox),
+    h('section', { class: 'section' }, hint, filterBar, listBox),
   );
 
   return {

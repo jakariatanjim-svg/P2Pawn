@@ -93,6 +93,20 @@ function sway(degrees: number, x: number, y: number, seconds: number): string {
   return `<animateTransform attributeName="transform" type="rotate" values="${-degrees} ${x} ${y};${degrees} ${x} ${y};${-degrees} ${x} ${y}" dur="${seconds}s" repeatCount="indefinite"/>`;
 }
 
+/** Birds crossing the sky, drawn as ticks in the picture's own line weight and
+ *  carried along slowly, so the scene is never quite still. */
+function birds(x: number, y: number, count: number, color: string, seed: number, dir = 1, opacity = 0.8): string {
+  const next = seeded(seed);
+  let d = '';
+  for (let i = 0; i < count; i++) {
+    const bx = x + dir * (i * 13 + next() * 7);
+    const by = y + (i % 2 ? -1 : 1) * i * 3.2 + next() * 3;
+    const s = 1 + next() * 0.8;
+    d += `M${n(bx)} ${n(by)} q${n(3.2 * s)} ${n(-3.4 * s)} ${n(6.4 * s)} 0 q${n(3.2 * s)} ${n(-3.4 * s)} ${n(6.4 * s)} 0 `;
+  }
+  return `<g>${drift(dir * 22, 24 + count)}${line(d, color, 1.5, `opacity="${opacity}"`)}</g>`;
+}
+
 function stars(): string {
   const next = seeded(97);
   let out = '';
@@ -329,6 +343,9 @@ function winter(): string {
     sun('w-halo', 266, 62, 54, '#fff0c8', 15, '#fff5d8') +
     cloud(40, 42, 1.5, '#e8eef4', 0.85, drift(14, 31)) +
     cloud(238, 26, 1.1, '#dfe8f0', 0.8, drift(-11, 37)) +
+    // Winter visitors: dark against the pale sky, a loose line of them.
+    birds(64, 44, 5, '#3d5470', 311, 1, 0.85) +
+    birds(238, 62, 3, '#4a6180', 407, -1, 0.7) +
     snow +
     hills(110, 20, '#b9cbd9', 31, 'opacity="0.85"') +
     treeline(124, '#92a8bb', 3, 'opacity="0.75"') +

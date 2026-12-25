@@ -6,6 +6,8 @@ import { readJson, writeJson } from './store.ts';
 export interface MatchMove {
   san: string;
   color: 'w' | 'b';
+  /** The move in coordinates, so a replay can rebuild the exact position. */
+  uci?: string;
 }
 
 export interface SavedMatch {
@@ -19,6 +21,10 @@ export interface SavedMatch {
   result: string;
   /** Why it ended: checkmate, resignation, timeout… */
   detail: string;
+  /** Which side I played, when the game had sides. Null on a shared phone. */
+  mine?: 'w' | 'b' | null;
+  /** Friend, bot, or two players on one phone. */
+  kind?: 'local' | 'friend' | 'bot' | 'other';
   plies: number;
   moves: MatchMove[];
   pgn: string;

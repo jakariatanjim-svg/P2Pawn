@@ -23,6 +23,7 @@ export function savedSameGame(): SavedSameGame | null {
 
 export class SamePhoneController extends Emitter implements Controller {
   readonly title = 'Same phone';
+  readonly kind = 'local' as const;
   readonly me = null;
   readonly canRematch = true;
   game: Game;
