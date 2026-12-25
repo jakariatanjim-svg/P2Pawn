@@ -121,7 +121,7 @@ export class BoardView {
 
   constructor(actions: BoardActions) {
     this.actions = actions;
-    this.grid = h('div', { class: 'grid' });
+    this.grid = h('div', { class: 'grid', role: 'group', 'aria-label': 'Chess board' });
     this.ghost = h('img', { class: 'ghost', alt: '' });
     this.ghost.style.display = 'none';
     this.el = h('div', { class: 'board' }, this.grid, this.ghost);
