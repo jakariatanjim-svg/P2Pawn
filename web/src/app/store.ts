@@ -59,20 +59,34 @@ export interface Settings {
 
 /**
  * What this device starts with. A modern phone opens with every effect on. An
- * older one opens quiet, with all of them off, and nothing is taken away: every
- * switch works on every phone, so the player turns on whatever it can carry.
+ * older one — the Galaxy J7 family, or anything before Android 7 — used to open
+ * with every effect off, which read as "this phone gets nothing". It now opens
+ * with the cheap half on (board puffs, celebrations, glide, screen fades) and
+ * only the expensive half waiting: the painted sky, its motion, the window
+ * glass and the tilt. Every switch stays available either way.
  */
 export function presetDefaults() {
-  const full = devicePreset() === 'normal';
+  if (devicePreset() === 'normal') {
+    return {
+      weather: true,
+      sceneMotion: true,
+      windowGlass: true,
+      tilt: true,
+      surprises: true,
+      boardFx: true,
+      screenFx: true,
+      moveAnim: true,
+    };
+  }
   return {
-    weather: full,
-    sceneMotion: full,
-    windowGlass: full,
-    tilt: full,
-    surprises: full,
-    boardFx: full,
-    screenFx: full,
-    moveAnim: full,
+    weather: false,
+    sceneMotion: false,
+    windowGlass: false,
+    tilt: false,
+    surprises: true,
+    boardFx: true,
+    screenFx: true,
+    moveAnim: true,
   };
 }
 
