@@ -223,11 +223,14 @@ export class BoardView {
     const color: Color = move.color === 'w' ? 'b' : 'w';
     const img = h('img', { src: pieceUrl(color, move.captured), alt: '' });
     if (this.state && this.state.turned === color) img.style.transform = 'rotate(180deg)';
-    const ghost = h('div', { class: 'vanish' }, img);
+    // The piece does not blink out: it is cut, tips over and comes apart, so
+    // the eye follows it off the square instead of just missing it.
+    const ghost = h('div', { class: 'vanish' }, img, h('span', { class: 'slash' }));
+    for (let i = 0; i < 3; i++) ghost.appendChild(h('span', { class: 'shard s' + i }));
     this.cells[this.indexOf(at)].el.appendChild(ghost);
     window.setTimeout(() => {
       if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
-    }, 260);
+    }, 460);
   }
 
   /** A promoted pawn gets one ring around its new square. */
