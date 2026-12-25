@@ -335,7 +335,7 @@ export class BoardView {
       else if (queued && (queued.from === at.square || queued.to === at.square)) name += ' pre';
       else if (state.check === at.square) name += ' check';
       else if (last) name += ' last';
-      if (this.pre && this.preList.indexOf(at.square) >= 0) name += ' pre-dot';
+      if (state.showTargets && this.pre && this.preList.indexOf(at.square) >= 0) name += ' pre-dot';
       if (state.showTargets) {
         for (let t = 0; t < this.targets.length; t++) {
           if (this.targets[t].to === at.square) {
