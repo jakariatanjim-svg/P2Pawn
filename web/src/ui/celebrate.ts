@@ -11,6 +11,61 @@ export function checkFlare(x: number, y: number): void {
   }));
 }
 
+/** A checked king sweats. Three drops bead at the crown, swell, then run
+ *  down the square — the small human panic of being one move from mate. */
+export function sweat(x: number, y: number): void {
+  const drops = [
+    { dx: -12, dy: -15, delay: 0.04, run: 34 },
+    { dx: 1, dy: -19, delay: 0.2, run: 42 },
+    { dx: 13, dy: -13, delay: 0.34, run: 30 },
+  ];
+  show(1.5, (c, t) => {
+    drops.forEach((drop) => {
+      const k = Math.max(0, Math.min(1, (t - drop.delay) / 1.05));
+      if (k <= 0) return;
+      const r = 2.7 * Math.min(1, k * 7);
+      const dx = drop.dx + Math.sin(k * 8 + drop.dx) * 1.5;
+      const dy = drop.dy + k * drop.run;
+      c.globalAlpha = Math.max(0, Math.min(1, 1 - Math.max(0, k - 0.72) / 0.28));
+      c.fillStyle = 'rgba(154,208,240,0.95)';
+      c.beginPath();
+      c.moveTo(x + dx, y + dy - r * 1.8);
+      c.quadraticCurveTo(x + dx + r, y + dy - r * 0.1, x + dx, y + dy + r);
+      c.quadraticCurveTo(x + dx - r, y + dy - r * 0.1, x + dx, y + dy - r * 1.8);
+      c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.9)';
+      c.beginPath();
+      c.arc(x + dx - r * 0.28, y + dy - r * 0.22, Math.max(0.4, r * 0.25), 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = 1;
+    });
+  });
+}
+
+/** Steel on steel: a hard ring and a spray of sparks where a piece is taken. */
+export function clash(x: number, y: number): void {
+  show(0.55, (c, t) => {
+    const k = Math.min(1, t / 0.55);
+    const fade = 1 - k;
+    c.strokeStyle = 'rgba(255,247,222,' + (0.85 * fade).toFixed(3) + ')';
+    c.lineWidth = 3 * fade + 0.6;
+    c.beginPath();
+    c.arc(x, y, 12 + k * 52, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = 'rgba(255,226,160,' + (0.7 * fade).toFixed(3) + ')';
+    c.lineWidth = 1.4;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.35;
+      const r0 = 11 + k * 26;
+      const r1 = r0 + 11 * fade;
+      c.beginPath();
+      c.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+      c.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      c.stroke();
+    }
+  });
+}
+
 /** Things falling from the top of the screen for a few seconds. */
 export function fall(count: number, make: () => Pick<Bit, 'look' | 'size' | 'color'>): void {
   for (let i = 0; i < count; i++) {

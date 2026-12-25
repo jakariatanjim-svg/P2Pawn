@@ -64,6 +64,8 @@ export class PeerController extends Emitter implements Controller {
   private peerLeft = false;
   private drawIn = false;
   private drawOut = false;
+  private takeIn = false;
+  private takeOut = false;
   private rematchIn = false;
   private rematchOut = false;
   private timer = 0;
@@ -150,6 +152,18 @@ export class PeerController extends Emitter implements Controller {
   }
 
   notice(): Notice | null {
+    if (this.takeIn && !this.game.result) {
+      return {
+        text: this.peerName + ' asks to take back their last move',
+        actions: [
+          { label: 'Decline', run: () => this.answerTakeBack(false) },
+          { label: 'Accept', primary: true, run: () => this.answerTakeBack(true) },
+        ],
+      };
+    }
+    if (this.takeOut && !this.game.result) {
+      return { text: 'Take-back asked · waiting for ' + this.peerName, actions: [] };
+    }
     if (this.drawIn && !this.game.result) {
       return {
         text: this.peerName + ' offers a draw',
@@ -209,11 +223,31 @@ export class PeerController extends Emitter implements Controller {
     return this.hosting;
   }
 
+  /** A take-back is the opponent's to grant, so undo is never silent here. */
   canUndo(): boolean {
-    return false;
+    return this.started && !this.game.result && this.game.ply() > 0 && !this.takeOut;
   }
 
-  undo(): void {}
+  undo(): void {
+    this.requestUndo();
+  }
+
+  /** Ask the other phone for one move back. Nothing moves until they agree. */
+  requestUndo(): void {
+    if (!this.started || this.game.result || this.takeOut) return;
+    if (this.game.ply() < 1) return;
+    this.takeOut = true;
+    this.post({ t: 'takeback' });
+    this.emit();
+  }
+
+  private answerTakeBack(accept: boolean): void {
+    if (!this.takeIn) return;
+    this.takeIn = false;
+    this.post({ t: 'takeback', d: accept ? 'ok' : 'no' });
+    if (accept && this.game.undo()) toast('Move taken back');
+    this.emit();
+  }
 
   leaveWarning(): string | null {
     return this.started && !this.game.result && !this.peerLeft ? 'Leaving resigns the game.' : null;
@@ -322,6 +356,18 @@ export class PeerController extends Emitter implements Controller {
     else if (message.t === 'resign') this.end({ winner: this.me, reason: 'resignation' });
     else if (message.t === 'flag') this.end(this.game.timeoutResult(other(this.me)));
     else if (message.t === 'draw') this.onDraw(message.a);
+    else if (message.t === 'takeback') {
+      if (!message.d) {
+        // They want one move back: nothing happens unless I say yes.
+        this.takeIn = true;
+      } else if (message.d === 'ok' && this.takeOut) {
+        this.takeOut = false;
+        if (this.game.undo()) toast('Move taken back');
+      } else if (message.d === 'no') {
+        this.takeOut = false;
+        toast(this.peerName + ' said no to the take-back');
+      }
+    }
     else if (message.t === 'rematch') {
       this.rematchIn = true;
       if (this.hosting && this.rematchOut) this.newRound();
@@ -373,6 +419,7 @@ export class PeerController extends Emitter implements Controller {
     this.game = Game.restore(state);
     if (!this.game.result && this.game.ply() > 0 && state.tc) this.game.startClock(this.game.turn());
     this.drawIn = this.drawOut = this.rematchIn = this.rematchOut = false;
+    this.takeIn = this.takeOut = false;
   }
 
   private sendState(): void {

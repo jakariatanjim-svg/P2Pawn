@@ -1257,8 +1257,15 @@ input.code-input {
 }
 
 .avatar {
+  position: relative;
+  display: -webkit-box;
+  display: -webkit-flex;
   display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
   align-items: center;
+  -webkit-box-pack: center;
+  -webkit-justify-content: center;
   justify-content: center;
   flex: none;
   width: 40px;
@@ -2134,4 +2141,96 @@ input.code-input {
 
 ::selection {
   background: rgba(255, 255, 255, 0.22);
+}
+
+/* ------------------------------------------------- the fun of a move */
+
+/* The player who has just given check puts on a pair of glasses for a moment
+   and grins: two lenses, a bridge between them, and a small delighted shake. */
+.avatar.pleased {
+  -webkit-animation: cheer 900ms var(--ease);
+  animation: cheer 900ms var(--ease);
+  background-image: -webkit-linear-gradient(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95));
+  background-image: linear-gradient(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.95));
+  background-size: 9px 2px;
+  background-position: center 50%;
+  background-repeat: no-repeat;
+}
+
+.avatar.pleased:before,
+.avatar.pleased:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  margin-top: -7px;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+  -webkit-animation: glasses-in 260ms var(--ease);
+  animation: glasses-in 260ms var(--ease);
+}
+
+.avatar.pleased:before {
+  left: 3px;
+}
+
+.avatar.pleased:after {
+  right: 3px;
+}
+
+@-webkit-keyframes glasses-in {
+  from {
+    opacity: 0;
+    -webkit-transform: translateY(-14px) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    -webkit-transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes glasses-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@-webkit-keyframes cheer {
+  0% { -webkit-transform: rotate(0deg) scale(1); }
+  30% { -webkit-transform: rotate(-7deg) scale(1.08); }
+  60% { -webkit-transform: rotate(5deg) scale(1.04); }
+  100% { -webkit-transform: rotate(0deg) scale(1); }
+}
+
+@keyframes cheer {
+  0% { transform: rotate(0deg) scale(1); }
+  30% { transform: rotate(-7deg) scale(1.08); }
+  60% { transform: rotate(5deg) scale(1.04); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+/* A capture lands with weight: the board takes the blow and settles. */
+.board.hit {
+  -webkit-animation: board-hit 220ms var(--ease);
+  animation: board-hit 220ms var(--ease);
+}
+
+@-webkit-keyframes board-hit {
+  0% { -webkit-transform: translateY(0) scale(1); }
+  35% { -webkit-transform: translateY(3px) scale(0.995); }
+  100% { -webkit-transform: translateY(0) scale(1); }
+}
+
+@keyframes board-hit {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(3px) scale(0.995); }
+  100% { transform: translateY(0) scale(1); }
 }
