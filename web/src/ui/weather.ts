@@ -13,7 +13,7 @@ const RECIPES: { [id in SeasonId]: Array<[number, Kind]> } = {
   monsoon: [[80, 'rain'], [9, 'ripple']],
   autumn: [[16, 'fluff'], [7, 'shiuli']],
   'late-autumn': [[3, 'fog'], [28, 'chaff'], [7, 'leaf']],
-  winter: [[6, 'fog'], [28, 'dew']],
+  winter: [[6, 'fog'], [26, 'snow']],
   spring: [[10, 'palash'], [8, 'marigold'], [2, 'butterfly']],
 };
 
@@ -197,13 +197,40 @@ export function sprite(kind: Kind): HTMLCanvasElement {
     c.fillStyle = '#3b2618';
     c.fillRect(-1, -8, 2, 17);
   } else if (kind === 'snow') {
+    // A flake: six arms, each with a pair of barbs, over the faintest halo.
+    // At the size a flake falls at, the halo alone reads as a dot of rain.
     const g = c.createRadialGradient(0, 0, 1, 0, 0, 17);
-    g.addColorStop(0, 'rgba(255,255,255,0.95)');
-    g.addColorStop(0.7, 'rgba(248,252,255,0.55)');
+    g.addColorStop(0, 'rgba(255,255,255,0.34)');
+    g.addColorStop(0.62, 'rgba(248,252,255,0.12)');
     g.addColorStop(1, 'rgba(248,252,255,0)');
     c.fillStyle = g;
     c.beginPath();
     c.arc(0, 0, 17, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.92)';
+    c.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      c.save();
+      c.rotate((i * Math.PI) / 3);
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(0, -16);
+      c.stroke();
+      c.lineWidth = 1;
+      [-9.5, -13].forEach((at) => {
+        c.beginPath();
+        c.moveTo(0, at);
+        c.lineTo(3.4, at - 3.4);
+        c.moveTo(0, at);
+        c.lineTo(-3.4, at - 3.4);
+        c.stroke();
+      });
+      c.restore();
+    }
+    c.fillStyle = 'rgba(255,255,255,0.95)';
+    c.beginPath();
+    c.arc(0, 0, 1.8, 0, Math.PI * 2);
     c.fill();
   } else if (kind === 'dew') {
     // One drop of water, as a falling drop looks: a point at the top, a
@@ -310,9 +337,11 @@ function spawn(p: Particle, anywhere: boolean): Particle {
       p.path = [];
       break;
     case 'snow':
-      p.size = random(2.5, 5);
-      p.vy = random(16, 34);
+      p.size = random(2.6, 5.4);
+      p.vy = random(14, 30);
       p.vx = random(-6, 6);
+      p.angle = random(0, Math.PI * 2);
+      p.spin = random(-1.4, 1.4);
       break;
     case 'dust':
     case 'chaff':
@@ -535,9 +564,14 @@ function draw(c: CanvasRenderingContext2D, p: Particle, t: number): void {
       c.fill();
       return;
     }
-    case 'snow':
-      c.drawImage(sprite('snow'), p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+    case 'snow': {
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(p.angle);
+      c.drawImage(sprite('snow'), -p.size, -p.size, p.size * 2, p.size * 2);
+      c.restore();
       return;
+    }
     default: {
       c.save();
       c.translate(p.x, p.y);
