@@ -53,6 +53,8 @@ function playerBar(): PlayerBar {
 
 export function gameScreen(ctl: Controller): Screen {
   let flipped = false;
+  /** A move prepared while the opponent thinks; cleared as soon as it is played. */
+  let premove: { from: Square; to: Square } | null = null;
   let lastPly = ctl.game.ply();
   let entered = false;
   let hadResult = !!ctl.game.result;
@@ -104,6 +106,20 @@ export function gameScreen(ctl: Controller): Screen {
     },
     targets: (square) => ctl.game.targets(square),
     move: (from, to, promotion) => ctl.move(from, to, promotion),
+    canPrePick: (square) => {
+      const mine = ctl.me;
+      if (!mine || ctl.game.result) return false;
+      if (ctl.game.turn() === mine) return false;
+      return ctl.game.pieceColor(square) === mine;
+    },
+    premove: (from, to) => {
+      premove = { from, to };
+      render();
+    },
+    clearPremove: () => {
+      premove = null;
+      render();
+    },
   });
 
   const top = playerBar();
@@ -189,8 +205,23 @@ export function gameScreen(ctl: Controller): Screen {
   /** Between two phones this asks the opponent; on a shared phone it asks the
    *  table. Either way, one move comes back and never two. */
   function takeBack(): void {
+    premove = null;
     if (ctl.requestUndo) ctl.requestUndo();
     else ctl.undo();
+  }
+
+  /** Plays a queued move the moment the turn is ours — if it is still legal. */
+  function playPremove(): void {
+    const queued = premove;
+    if (!queued) return;
+    const mine = ctl.me;
+    if (!mine || ctl.game.result || ctl.game.turn() !== mine) return;
+    premove = null;
+    if (!ctl.canMove(mine)) return;
+    const targets = ctl.game.targets(queued.from);
+    const legal = targets.filter((target) => target.to === queued.to)[0];
+    if (!legal) return; // the opponent's move broke it: it simply goes away
+    ctl.move(queued.from, queued.to, legal.promotion ? 'q' : undefined);
   }
 
   /** The player who has just given check bobs once, pleased with himself. */
@@ -611,6 +642,7 @@ export function gameScreen(ctl: Controller): Screen {
   }
 
   function render(): void {
+    playPremove();
     const game = ctl.game;
     const ply = game.ply();
     const down = bottomColor();
@@ -624,6 +656,7 @@ export function gameScreen(ctl: Controller): Screen {
       check: game.checkSquare(),
       turned: face ? other(down) : null,
       showTargets: settings.legalMoves,
+      premove,
     });
     // A new game opens with the pieces settling in; a rematch plays it again.
     if (!entered) {

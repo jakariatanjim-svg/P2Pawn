@@ -31,12 +31,19 @@ export interface BoardState {
   /** Pieces of this colour are drawn upside down, for the player sitting opposite. */
   turned: Color | null;
   showTargets: boolean;
+  /** A move queued for the player's next turn, marked on the board. */
+  premove?: { from: Square; to: Square } | null;
 }
 
 export interface BoardActions {
   canPick(square: Square): boolean;
   targets(square: Square): Target[];
   move(from: Square, to: Square, promotion?: PieceSymbol): void;
+  /** True while the opponent is to move and this is one of our own pieces. */
+  canPrePick?(square: Square): boolean;
+  /** Queues a move for our next turn; the game screen plays or drops it. */
+  premove?(from: Square, to: Square): void;
+  clearPremove?(): void;
 }
 
 export function pieceUrl(color: Color, type: PieceSymbol, set: PieceSet = settings.pieces): string {
@@ -96,6 +103,8 @@ export class BoardView {
   private state: BoardState | null = null;
   private selected: Square | null = null;
   private targets: Target[] = [];
+  /** The current selection is a queued move, not a move that can be played yet. */
+  private pre = false;
   private drag: Drag | null = null;
   private picker: HTMLDivElement | null = null;
   private size = 0;
@@ -163,7 +172,8 @@ export class BoardView {
     this.state = state;
     if (previous && previous.ply !== state.ply) this.closePicker();
     if (this.selected) {
-      if (this.actions.canPick(this.selected)) this.targets = this.actions.targets(this.selected);
+      if (this.pre) this.targets = [];
+      else if (this.actions.canPick(this.selected)) this.targets = this.actions.targets(this.selected);
       else this.clearSelection();
     }
     this.paint();
@@ -316,7 +326,9 @@ export class BoardView {
       const piece = state.rows[7 - at.rank][at.file];
       const last = state.lastMove && (state.lastMove.from === at.square || state.lastMove.to === at.square);
       let name = 'sq ' + ((at.file + at.rank) % 2 === 0 ? 'dark' : 'light');
+      const queued = state.premove;
       if (this.selected === at.square) name += ' selected';
+      else if (queued && (queued.from === at.square || queued.to === at.square)) name += ' pre';
       else if (state.check === at.square) name += ' check';
       else if (last) name += ' last';
       if (state.showTargets) {
@@ -410,8 +422,16 @@ export class BoardView {
   clearSelection(): void {
     this.selected = null;
     this.targets = [];
+    this.pre = false;
     this.drag = null;
     this.ghost.style.display = 'none';
+  }
+
+  /** Hands a prepared move to the game screen and clears the board for it. */
+  private queuePremove(from: Square, to: Square): void {
+    this.clearSelection();
+    if (this.actions.premove) this.actions.premove(from, to);
+    this.paint();
   }
 
   private tryMove(from: Square, to: Square): void {
@@ -474,12 +494,27 @@ export class BoardView {
     if (this.picker) return;
     const square = this.squareAt(x, y);
     if (!square) return;
-    if (this.selected && square !== this.selected && this.isTarget(square)) {
-      this.tryMove(this.selected, square);
+    if (this.selected && square !== this.selected && (this.pre || this.isTarget(square))) {
+      if (this.pre) this.queuePremove(this.selected, square);
+      else this.tryMove(this.selected, square);
     } else if (this.actions.canPick(square)) {
       const wasSelected = this.selected === square;
       this.drag = { from: square, x, y, moved: false, wasSelected };
       this.select(square);
+    } else if (this.actions.canPrePick && this.actions.canPrePick(square)) {
+      // The opponent is to move: a piece and a square can still be prepared,
+      // and it is played only if it makes sense once the turn comes back.
+      if (this.pre && this.selected === square) {
+        this.clearSelection();
+        if (this.actions.clearPremove) this.actions.clearPremove();
+        this.paint();
+        return;
+      }
+      this.drag = { from: square, x, y, moved: false, wasSelected: this.selected === square };
+      this.pre = true;
+      this.selected = square;
+      this.targets = [];
+      this.paint();
     } else {
       this.select(null);
     }
@@ -510,14 +545,19 @@ export class BoardView {
     this.drag = null;
     this.ghost.style.display = 'none';
     const square = this.squareAt(x, y);
-    if (drag.moved && square && square !== drag.from && this.isTarget(square)) {
-      this.skipAnimation = true;
-      this.tryMove(drag.from, square);
-    } else if (!drag.moved && drag.wasSelected) {
-      this.select(null);
-    } else {
-      this.paint();
+    if (drag.moved && square && square !== drag.from) {
+      if (this.pre) {
+        this.queuePremove(drag.from, square);
+        return;
+      }
+      if (this.isTarget(square)) {
+        this.skipAnimation = true;
+        this.tryMove(drag.from, square);
+        return;
+      }
     }
+    if (!drag.moved && drag.wasSelected) this.select(null);
+    else this.paint();
   }
 
   private listen(): void {
