@@ -103,8 +103,15 @@ body {
   right: 10px;
   bottom: 10px;
   z-index: 2;
+  display: -webkit-box;
+  display: -webkit-flex;
   display: flex;
-  gap: 8px;
+}
+
+/* No flex gap: the WebView on Android 5 ignores it, and the two tools would
+   stand shoulder to shoulder. */
+.glass-tool + .glass-tool {
+  margin-left: 8px;
 }
 
 .glass-tool {
@@ -823,6 +830,33 @@ summary {
 
 .dots i.on {
   width: 18px;
+}
+
+/* The season's six dots live in the top-left corner of the picture, in their
+   own chip, so the window's tools can keep the bottom-right to themselves. */
+.season-track {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(6, 14, 22, 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.season-track .dots i {
+  margin-left: 6px;
+}
+
+.season-track .dots i:first-child {
+  margin-left: 0;
 }
 
 .modes {
