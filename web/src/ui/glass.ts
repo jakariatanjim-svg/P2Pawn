@@ -129,190 +129,152 @@ function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill
   c.fill();
 }
 
-/** One frond of window frost: a rib reaching in from the frame, feathered on
- *  both sides with needles, and every needle carrying its own fine hairs.
- *  This is how the ice actually grows across cold glass. */
-function frond(c: CanvasRenderingContext2D, x: number, y: number, angle: number, len: number): void {
-  const segs: number[] = [];
-  // A long frond gets a coarser step, so the detail stays rich without the
-  // mount paying for tens of thousands of tiny strokes on an old phone.
-  const step = Math.max(2.2, len / 90);
-  for (let t = 2; t < len; t += step) {
-    // Needles are longest low on the frond and shrink toward its tip.
-    const grow = Math.pow(1 - t / len, 0.55);
-    const reach = len * 0.26 * grow + 2.2;
-    [1, -1].forEach((side) => {
-      const a = side * random(1.0, 1.28);
-      const ex = t + Math.cos(a) * reach;
-      const ey = Math.sin(a) * reach;
-      segs.push(t, 0, ex, ey);
-      const hair = reach * 0.42;
-      [0.34, 0.62].forEach((at) => {
-        const px = t + (ex - t) * at;
-        const py = ey * at;
-        segs.push(px, py, px + Math.cos(a + side * 0.85) * hair, py + Math.sin(a + side * 0.85) * hair);
-        segs.push(px, py, px + Math.cos(a - side * 0.5) * hair * 0.8, py + Math.sin(a - side * 0.5) * hair * 0.8);
-      });
-    });
-  }
-  c.save();
-  c.translate(x, y);
-  c.rotate(angle);
-  c.lineCap = 'round';
-  const draw = (): void => {
-    c.beginPath();
-    for (let i = 0; i < segs.length; i += 4) {
-      c.moveTo(segs[i], segs[i + 1]);
-      c.lineTo(segs[i + 2], segs[i + 3]);
-    }
-    c.stroke();
-  };
-  c.strokeStyle = 'rgba(198,226,246,0.2)'; // the soft body of the frond
-  c.lineWidth = 2.4;
-  draw();
-  c.strokeStyle = 'rgba(255,255,255,0.7)'; // the crystal itself
-  c.lineWidth = 0.7;
-  draw();
-  // The rib, brightest of all, that the needles hang from.
-  c.strokeStyle = 'rgba(255,255,255,0.85)';
-  c.lineWidth = 1.5;
+/** Strokes a pile of line segments in one go. */
+function strokeSegs(c: CanvasRenderingContext2D, segs: number[]): void {
+  if (!segs.length) return;
   c.beginPath();
-  c.moveTo(0, 0);
-  c.lineTo(len, 0);
+  for (let i = 0; i < segs.length; i += 4) {
+    c.moveTo(segs[i], segs[i + 1]);
+    c.lineTo(segs[i + 2], segs[i + 3]);
+  }
   c.stroke();
-  c.restore();
 }
 
-/** A sheet of window ice. Real frost is clear glass with crystals standing on
- *  it, so the pane keeps only a breath of cold and the crystals do the work:
- *  fronds climbing in from the frame, slabs of thicker ice, and hoar standing
- *  along the edges. A milky wash over all of it only reads as fog. */
+/** Frost grows as a tree, not as a smear: a rib wanders out across the glass,
+ *  side branches leave it at about sixty degrees — the angle ice keeps — and
+ *  each of those branches again, until the last generation is nothing but
+ *  needles. Segments are filed by depth so every generation is stroked at its
+ *  own weight. Branching is capped: at three children a level, four levels is
+ *  already a few thousand lines, which is as much as an old phone wants. */
+function growFrost(limbs: number[][], x: number, y: number, angle: number, len: number, depth: number): void {
+  const bucket = limbs[depth] || (limbs[depth] = []);
+  const steps = 9;
+  const step = len / steps;
+  let a = angle;
+  let px = x;
+  let py = y;
+  for (let i = 0; i < steps; i++) {
+    a += random(-0.12, 0.12); // a rib on glass is never quite straight
+    const nx = px + Math.cos(a) * step;
+    const ny = py + Math.sin(a) * step;
+    bucket.push(px, py, nx, ny);
+    if (depth === 0) {
+      // The last generation feathers over: three needles off every twig.
+      [1, -1].forEach((side) => {
+        for (let k = 0; k < 3; k++) {
+          const bar = random(4.5, 9) * (1 - (i / steps) * 0.4);
+          const ba = a + side * (0.85 + k * 0.28);
+          bucket.push(nx, ny, nx + Math.cos(ba) * bar, ny + Math.sin(ba) * bar);
+        }
+      });
+    }
+    px = nx;
+    py = ny;
+  }
+  if (depth > 0) {
+    for (let k = 0; k < 3; k++) {
+      const at = 0.25 + (0.65 * (k + 1)) / 4;
+      const side = k % 2 ? 1 : -1;
+      growFrost(
+        limbs,
+        x + Math.cos(a) * len * at,
+        y + Math.sin(a) * len * at,
+        a + side * random(0.85, 1.15),
+        len * random(0.58, 0.68),
+        depth - 1,
+      );
+    }
+  }
+}
+
+/** A sheet of window ice. Frost is a crystal, so it is grown the way the real
+ *  thing grows: three ferns reaching in from the frame, rime gathering as grit
+ *  along the coldest edges, plates of thicker ice, and water still held as
+ *  beads under the ice. The middle of the pane is left clear to see through —
+ *  that is what makes the rest read as frost rather than as fog. */
 function frostSheet(c: CanvasRenderingContext2D, width: number, height: number): void {
   const short = Math.min(width, height);
+  const seeds: Array<[number, number, number]> = [
+    [random(width * 0.02, width * 0.2), random(-2, 10), Math.PI / 2 + random(-0.4, 0.4)],
+    [width + 2, random(height * 0.2, height * 0.5), Math.PI + random(-0.3, 0.3)],
+    [random(width * 0.5, width * 0.7), height + 2, -Math.PI / 2 + random(-0.3, 0.3)],
+  ];
 
-  c.fillStyle = 'rgba(206,236,251,0.09)';
-  c.fillRect(0, 0, width, height);
-
-  // The cold gets in at the frame first, and thickest in the corners.
-  [[0, 0], [width, 0], [0, height], [width, height]].forEach(([cx, cy]) => {
-    const rg = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * 0.6);
-    rg.addColorStop(0, 'rgba(232,248,255,0.34)');
-    rg.addColorStop(0.55, 'rgba(232,248,255,0.1)');
-    rg.addColorStop(1, 'rgba(232,248,255,0)');
-    c.fillStyle = rg;
-    c.fillRect(0, 0, width, height);
+  const limbs: number[][] = [];
+  seeds.forEach(([sx, sy, sa]) => {
+    growFrost(limbs, sx, sy, sa, short * random(0.32, 0.42), 3);
   });
 
-  // Fronds climbing in from the frame, each reaching for the warm middle.
-  const count = 13;
-  for (let i = 0; i < count; i++) {
-    const edge = i % 4;
-    const along = (i + random(0.15, 0.85)) / count;
-    const lean = random(-0.6, 0.6);
-    const len = random(short * 0.5, short * 1.2);
-    if (edge === 0) frond(c, along * width, -1, Math.PI / 2 + lean, len);
-    else if (edge === 1) frond(c, along * width, height + 1, -Math.PI / 2 + lean, len);
-    else if (edge === 2) frond(c, -1, along * height, lean, len);
-    else frond(c, width + 1, along * height, Math.PI + lean, len);
-  }
-
-  // A few that started on a scratch in the glass and grow every way.
-  for (let i = 0; i < 3; i++) {
-    const x = random(width * 0.28, width * 0.72);
-    const y = random(height * 0.3, height * 0.7);
-    const arms = 3 + Math.floor(random(0, 3));
-    for (let k = 0; k < arms; k++) {
-      frond(c, x, y, (k / arms) * Math.PI * 2 + random(-0.35, 0.35), random(short * 0.22, short * 0.5));
-    }
-  }
-
-  // Slabs of thicker ice between the fronds, cut through with the lines where
-  // one plane of the crystal meets the next.
-  for (let i = 0; i < 8; i++) {
-    const px = random(0, width);
-    const py = random(0, height);
-    const r = random(short * 0.12, short * 0.3);
-    const sides = 4 + Math.floor(random(0, 3));
-    const pts: Array<[number, number]> = [];
-    for (let k = 0; k < sides; k++) {
-      const a = (k / sides) * Math.PI * 2 + random(-0.25, 0.25);
-      const rr = r * random(0.6, 1.15);
-      pts.push([px + Math.cos(a) * rr, py + Math.sin(a) * rr]);
-    }
-    c.beginPath();
-    pts.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
-    c.closePath();
-    c.fillStyle = 'rgba(228,246,255,0.09)';
-    c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.34)';
-    c.lineWidth = 0.9;
-    c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.16)';
-    c.lineWidth = 0.6;
-    for (let k = 0; k < 2; k++) {
-      c.beginPath();
-      c.moveTo(pts[k][0], pts[k][1]);
-      c.lineTo(px, py);
-      c.stroke();
-    }
-  }
-
-  // Hoar frost standing on the frame: short spikes, all leaning inward.
+  // Stroke each generation: thick and soft at the rib, fine and bright at the tips.
   c.lineCap = 'round';
-  for (let i = 0; i < 150; i++) {
+  for (let depth = limbs.length - 1; depth >= 0; depth--) {
+    const segs = limbs[depth];
+    if (!segs) continue;
+    const weight = Math.max(0.32, 1.15 - depth * 0.26);
+    const alpha = Math.min(0.8, 0.4 + depth * 0.13);
+    c.strokeStyle = 'rgba(200,230,248,' + (alpha * 0.4).toFixed(3) + ')';
+    c.lineWidth = weight * 2.4;
+    strokeSegs(c, segs);
+    c.strokeStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
+    c.lineWidth = weight;
+    strokeSegs(c, segs);
+  }
+
+  // Rime standing on the frame, where the cold gets in.
+  for (let i = 0; i < 420; i++) {
     const edge = Math.floor(random(0, 4));
     const along = random(0, 1);
-    const reach = random(2, 7);
+    const inward = random(0, 13);
     let x = 0;
     let y = 0;
-    let a = 0;
     if (edge === 0) {
       x = along * width;
-      y = random(0, 3);
-      a = Math.PI / 2;
+      y = inward;
     } else if (edge === 1) {
       x = along * width;
-      y = height - random(0, 3);
-      a = -Math.PI / 2;
+      y = height - inward;
     } else if (edge === 2) {
-      x = random(0, 3);
+      x = inward;
       y = along * height;
-      a = 0;
     } else {
-      x = width - random(0, 3);
+      x = width - inward;
       y = along * height;
-      a = Math.PI;
     }
-    c.strokeStyle = 'rgba(255,255,255,' + random(0.3, 0.62).toFixed(3) + ')';
-    c.lineWidth = random(0.4, 0.9);
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(x + Math.cos(a + random(-0.5, 0.5)) * reach, y + Math.sin(a + random(-0.5, 0.5)) * reach);
-    c.stroke();
+    disc(c, x, y, random(0.5, 1.6), 'rgba(255,255,255,' + random(0.25, 0.55).toFixed(3) + ')');
   }
 
-  // Air trapped in the ice, and glints where a crystal edge catches the light.
-  for (let i = 0; i < 40; i++) {
-    disc(c, random(0, width), random(0, height), random(0.6, 2), 'rgba(255,255,255,0.28)');
-  }
-  c.strokeStyle = 'rgba(255,255,255,0.7)';
-  c.lineWidth = 0.8;
-  for (let i = 0; i < 18; i++) {
-    const gx = random(0, width);
-    const gy = random(0, height);
-    const gr = random(1.2, 3);
-    c.beginPath();
-    c.moveTo(gx - gr, gy);
-    c.lineTo(gx + gr, gy);
-    c.moveTo(gx, gy - gr);
-    c.lineTo(gx, gy + gr);
-    c.stroke();
+  // A last scatter of grit, thinning away from the frame.
+  for (let i = 0; i < 260; i++) {
+    const x = random(0, width);
+    const y = random(0, height);
+    const toFrame = Math.min(x, y, width - x, height - y);
+    if (random(0, 1) > Math.max(0, 1 - toFrame / (short * 0.35))) continue;
+    disc(c, x, y, random(0.4, 1), 'rgba(255,255,255,' + random(0.2, 0.45).toFixed(3) + ')');
   }
 
-  // A cold vignette darkening toward the frame.
-  const vg = c.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.4, width / 2, height / 2, Math.max(width, height) * 0.78);
+  // Water caught under the ice: round beads, cold rim, one sharp catch of light.
+  for (let i = 0; i < 34; i++) {
+    const dx = random(0, width);
+    const dy = random(0, height);
+    const r = random(1.5, 4.6);
+    const g = c.createRadialGradient(dx - r * 0.32, dy - r * 0.36, 0, dx, dy, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.5)');
+    g.addColorStop(0.62, 'rgba(198,224,240,0.22)');
+    g.addColorStop(1, 'rgba(118,166,198,0.18)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(dx, dy, r, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = 'rgba(240,250,255,0.4)';
+    c.lineWidth = 0.5;
+    c.stroke();
+    disc(c, dx - r * 0.32, dy - r * 0.36, Math.max(0.45, r * 0.17), 'rgba(255,255,255,0.8)');
+  }
+
+  // A cold vignette, so the pane darkens toward its frame.
+  const vg = c.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.42, width / 2, height / 2, Math.max(width, height) * 0.8);
   vg.addColorStop(0, 'rgba(25,80,135,0)');
-  vg.addColorStop(1, 'rgba(25,80,135,0.16)');
+  vg.addColorStop(1, 'rgba(25,80,135,0.15)');
   c.fillStyle = vg;
   c.fillRect(0, 0, width, height);
 }
