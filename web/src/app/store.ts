@@ -50,6 +50,8 @@ export interface Settings {
   boardFx: boolean; // puffs, bursts and celebrations on the board
   screenFx: boolean; // transitions between screens
   moveAnim: boolean; // pieces glide when they move
+  // One switch for a phone that lags: every effect stops at once.
+  performance: boolean;
 }
 
 /** What this device is recommended to start with, by its preset. */
@@ -67,6 +69,7 @@ const DEFAULTS: Settings = {
   season: 'auto',
   seasonIcon: true,
   ambience: false,
+  performance: false,
   ...presetDefaults(),
 };
 
