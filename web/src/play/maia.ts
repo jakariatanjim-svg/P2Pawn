@@ -10,7 +10,8 @@
 // Releases come from GuilhemAI/maia3-web. Update in Settings simply
 // downloads the newest release's file set and replaces the old one.
 import { Chess } from 'chess.js';
-import { APP_VERSION, engineBaseUrl, http } from '../app/platform.ts';
+import { engineBaseUrl } from '../app/platform.ts';
+import { fetchAssets, fetchTag } from '../app/releases.ts';
 import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
 
 /** Files the worker needs beside it, all served from the same folder. */
@@ -57,41 +58,44 @@ export function compareMaiaVersions(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Finds the worker file set in a maia3-web GitHub release payload. */
-export function parseMaiaRelease(body: string): MaiaRelease | null {
-  let data: any;
-  try {
-    data = JSON.parse(body);
-  } catch (error) {
-    return null;
-  }
-  const version = String(data.tag_name || '');
-  if (!version) return null;
-  const wanted = new Set<string>([...MAIA_FILES, 'LICENSE']);
+/** The rating MAIA is asked to play at, worked out from the chosen level. */
+export function maiaRating(level: ResolvedLevel): number {
+  const elo = level.elo === null ? MAIA_RATING_MAX : level.elo;
+  return Math.max(MAIA_RATING_MIN, Math.min(MAIA_RATING_MAX, elo));
+}
+
+/** The repo MAIA comes from, and the files the worker needs beside it. */
+const MAIA_REPO = 'GuilhemAI/maia3-web';
+
+/** Picks the worker file set out of a release's file list. */
+export function parseMaiaAssets(
+  version: string,
+  assets: Array<{ name: string; url: string; size: number }>,
+): MaiaRelease | null {
   const byName: { [name: string]: MaiaFile } = {};
-  const assets = data.assets || [];
+  const wanted = new Set<string>([...MAIA_FILES, 'LICENSE']);
   for (let i = 0; i < assets.length; i++) {
-    const name = String(assets[i].name || '');
-    if (wanted.has(name)) {
-      byName[name] = { name, url: String(assets[i].browser_download_url || ''), size: Number(assets[i].size) || 0 };
-    }
+    const asset = assets[i];
+    if (wanted.has(asset.name) && asset.url) byName[asset.name] = { name: asset.name, url: asset.url, size: asset.size };
   }
   for (let i = 0; i < MAIA_FILES.length; i++) {
-    if (!byName[MAIA_FILES[i]] || !byName[MAIA_FILES[i]].url) return null;
+    if (!byName[MAIA_FILES[i]]) return null;
   }
   const files = MAIA_FILES.map((name) => byName[name]);
   if (byName['LICENSE']) files.push(byName['LICENSE']);
   return { version, files, size: files.reduce((sum, file) => sum + file.size, 0) };
 }
 
-/** Asks GitHub for the newest maia3-web release. Called only on demand. */
-export function fetchMaiaRelease(): Promise<MaiaRelease | null> {
-  return http('https://api.github.com/repos/GuilhemAI/maia3-web/releases/latest', {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'P2Pawn/' + APP_VERSION + ' (+https://github.com/jakariatanjim-svg/P2Pawn)',
-    },
-  }).done.then((response) => (response.status === 200 ? parseMaiaRelease(response.body) : null));
+/**
+ * Asks GitHub for the newest maia3-web release, without the REST API. Called
+ * only on demand, when the player asks for MAIA in Settings.
+ */
+export async function fetchMaiaRelease(): Promise<MaiaRelease | null> {
+  const tag = await fetchTag(MAIA_REPO);
+  if (!tag) return null;
+  const assets = await fetchAssets(MAIA_REPO, tag);
+  if (!assets) return null;
+  return parseMaiaAssets(tag, assets);
 }
 
 interface Pending {
@@ -136,10 +140,7 @@ export class MaiaEngine {
     const chess = new Chess(fen);
     const legal = chess.moves({ verbose: true }).map((move) => move.from + move.to + (move.promotion || ''));
     if (!legal.length) return Promise.reject(new Error('no legal moves'));
-    const rating = Math.max(
-      MAIA_RATING_MIN,
-      Math.min(MAIA_RATING_MAX, level.elo === null ? MAIA_RATING_MAX : level.elo),
-    );
+    const rating = maiaRating(level);
     return this.start().then(
       () =>
         new Promise<EngineResult>((resolve, reject) => {

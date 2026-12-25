@@ -1,16 +1,24 @@
-// In-app updates from this project's GitHub releases. The routine check reads
-// the release feed on github.com, so it never counts against the REST API
-// limit. The API is called only when the feed shows a newer release, and its
-// result is kept on this device. Android only installs an update signed with
-// the same key, so a tampered download is refused.
-import { APP_VERSION, http, installUpdate, isApp, onNative } from './platform.ts';
+// In-app updates from this project's GitHub releases. Nothing here touches the
+// REST API: its 60 requests an hour are counted against the public IP, which one
+// router or one carrier NAT shares with many people, so the quota is usually
+// spent before the app asks. The feed gives the newest tag and the release's own
+// file list gives the file, both without a quota. Android installs an update
+// only when it is signed with the same key, so a tampered download is refused.
+import { APP_VERSION, installUpdate, isApp, onNative } from './platform.ts';
 import { readJson, removeKey, writeJson } from './store.ts';
+import { downloadUrl, fetchAssets, fetchTag } from './releases.ts';
 import { fill, h, setText } from '../ui/dom.ts';
 import { button } from '../ui/widgets.ts';
 
-const FEED = 'https://github.com/jakariatanjim-svg/P2Pawn/releases.atom';
-const API = 'https://api.github.com/repos/jakariatanjim-svg/P2Pawn/releases/tags/';
+const REPO = 'jakariatanjim-svg/P2Pawn';
+const NAME = 'P2Pawn';
 const KEY = 'p2pawn.update.v1';
+const APK = /\.apk$/i;
+
+/** How this project's release workflow names its own file. */
+function apkName(version: string): string {
+  return NAME + '-' + version + '.apk';
+}
 
 export interface Release {
   version: string;
@@ -20,7 +28,7 @@ export interface Release {
 
 interface Cached {
   version: string;
-  apk: string | null;
+  apk: string;
 }
 
 export function isNewer(candidate: string, current: string): boolean {
@@ -32,75 +40,61 @@ export function isNewer(candidate: string, current: string): boolean {
   return false;
 }
 
+/** A finished update kept on this device. A missing file is never kept. */
 let cached: Cached | null = readJson<Cached | null>(KEY, null);
 
 function cachedRelease(): Release | null {
   return cached && isNewer(cached.version, APP_VERSION) ? { version: cached.version, apk: cached.apk } : null;
 }
 
-/** The version of the newest entry in a releases.atom feed. */
-function feedVersion(body: string): string | null {
-  const at = body.indexOf('<entry>');
-  if (at < 0) return null;
-  const entry = body.slice(at);
-  const match = /\/tag\/(v[0-9]+(?:\.[0-9]+){1,2})/.exec(entry);
-  return match ? match[1].replace(/^v/, '') : null;
+function forget(): void {
+  if (!cached) return;
+  cached = null;
+  removeKey(KEY);
 }
 
-function fetchApiRelease(version: string): Promise<Release> {
-  if (cached && cached.version === version) {
-    return Promise.resolve({ version: cached.version, apk: cached.apk });
+function remember(version: string, apk: string): void {
+  cached = { version, apk };
+  writeJson(KEY, cached);
+}
+
+function versionOf(tag: string): string {
+  return tag.replace(/^v/i, '');
+}
+
+/**
+ * One check: the feed for the newest version, then that release's file list for
+ * the download. Null means nothing known right now, which is what an automatic
+ * check reports silently; only a release that really has no file is "preparing".
+ */
+async function readRelease(): Promise<Release | null> {
+  const tag = await fetchTag(REPO);
+  if (!tag) return cachedRelease();
+  const version = versionOf(tag);
+  if (!isNewer(version, APP_VERSION)) {
+    forget();
+    return null;
   }
-  return http(API + 'v' + version, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'P2Pawn/' + APP_VERSION + ' (+https://github.com/jakariatanjim-svg/P2Pawn)',
-    },
-  }).done.then((response) => {
-    cached = { version, apk: null };
-    if (response.status === 200) {
-      try {
-        const data = JSON.parse(response.body);
-        const apk = (data.assets || []).filter((asset: any) => /\.apk$/i.test(asset.name))[0];
-        if (apk) cached.apk = apk.browser_download_url;
-      } catch (error) {
-        // Keep the version: it is simply not ready to download yet.
-      }
-    }
-    writeJson(KEY, cached);
-    return { version: cached.version, apk: cached.apk };
-  });
-}
-
-function fetchLatest(): Promise<Release | null> {
-  return http(FEED, { headers: { Accept: 'application/atom+xml' } }).done.then(
-    (response) => {
-      if (response.status !== 200) throw new Error('Feed did not answer');
-      const version = feedVersion(response.body);
-      if (!version) throw new Error('No version in feed');
-      if (!isNewer(version, APP_VERSION)) {
-        if (cached && !isNewer(cached.version, APP_VERSION)) {
-          cached = null;
-          removeKey(KEY);
-        }
-        return null;
-      }
-      return fetchApiRelease(version);
-    },
-    (error) => {
-      const ready = cachedRelease();
-      if (ready) return ready;
-      throw error;
-    },
-  );
+  if (cached && cached.version === version) return { version, apk: cached.apk };
+  const assets = await fetchAssets(REPO, tag);
+  if (!assets) {
+    // The list could not be read. This project's own file name is fixed by its
+    // release workflow, so the link can still be built, and a download that is
+    // not there yet says so plainly.
+    return { version, apk: downloadUrl(REPO, tag, apkName(version)) };
+  }
+  const apk = assets.filter((asset) => APK.test(asset.name))[0];
+  if (!apk) return { version, apk: null };
+  remember(version, apk.url);
+  return { version, apk: apk.url };
 }
 
 let check: Promise<Release | null> | null = null;
 let lastCheckAt = 0;
 
 /**
- * Asks the feed at most once a minute in this run, unless `again` is set.
- * Resolves to null when up to date.
+ * Asks GitHub at most once a minute in this run, unless `again` is set.
+ * Resolves to null when up to date, or when nothing is known.
  */
 export function findUpdate(again = false): Promise<Release | null> {
   if (!isApp) return Promise.resolve(null);
@@ -109,7 +103,7 @@ export function findUpdate(again = false): Promise<Release | null> {
     return check || Promise.resolve(cachedRelease());
   }
   lastCheckAt = now;
-  check = fetchLatest();
+  check = readRelease();
   check.catch(() => {
     check = null;
   });
@@ -118,11 +112,7 @@ export function findUpdate(again = false): Promise<Release | null> {
 
 export function updateCard(release: Release): HTMLElement {
   if (!release.apk) {
-    return h(
-      'div',
-      { class: 'card update' },
-      h('span', null, 'Version ' + release.version + ' is almost ready'),
-    );
+    return h('div', { class: 'card update' }, h('span', null, 'Version ' + release.version + ' is almost ready'));
   }
   const apk = release.apk;
   const text = h('span', null, 'Version ' + release.version + ' is ready');
