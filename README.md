@@ -25,12 +25,16 @@ Made to run on older Android phones too.
 | 📶 | **Nearby** over Wi-Fi, a hotspot or Bluetooth, with no internet at all. |
 | 📱 | **Same phone**: two players share one screen, face to face. |
 | ⚔️ | **Lichess**: play with your free [lichess.org](https://lichess.org) account. |
-| 🎓 | **Learn puzzles.** Thirteen ideas — the fork, the pin, the skewer, back-rank mate, discovered attack and the rest — each said in a line and then shown on the board. Try it yourself, ask for a hint, or watch the answer play out slowly. |
-| ⏭ | **Prepare your move.** While the opponent thinks, drag a piece where you mean to go: the move plays itself the moment it is your turn, and goes quietly away if their move made it impossible. Castling and promotion are prepared too. |
-| 🧩 | **900+ puzzles, offline.** Real positions from the Lichess puzzle database (CC0), sorted by rating from 600 upwards: mates in one and two, forks, pins, skewers, discovered attacks, hanging pieces and sacrifices. Each one names its theme and its rating, and every line was played out before it shipped. Progress is kept on the phone. |
 | 🤖 | **Computer**: play the built-in Rodent IV at any strength from 800 to 2800 Elo (or type your own number), or install the optional human-like MAIA engine from Settings → Engines. |
 
 Only Lichess needs an account.
+
+## Learn and practise
+
+| | |
+|:---:|:---|
+| 🎓 | **Learn puzzles.** Thirteen ideas — the fork, the pin, the skewer, back-rank mate, discovered attack and the rest — each said in a line and then shown on the board. Try it yourself, ask for a hint, or watch the answer play out slowly. The lessons run easiest first, and each one counts how far you have got. |
+| 🧩 | **900+ puzzles, offline.** Real positions from the Lichess puzzle database (CC0), sorted by rating from 600 upwards: mates in one and two, forks, pins, skewers, discovered attacks, hanging pieces and sacrifices. Each one names its theme and its rating, and every line was played out before it shipped. Progress is kept on the phone, and solved puzzles are skipped for you. |
 
 ## Features
 
@@ -40,6 +44,7 @@ Only Lichess needs an account.
 | 🕐 | **Chess clocks** for quick games or long ones, with draw offers, resignations and rematches. |
 | ↩️ | **Take a move back.** Ask for your last move back and it returns only when the other player agrees. One move, never two, on two phones or on a shared one. |
 | ♝ | **A clear board.** Your possible moves and the last move are highlighted, with a gentle spotlight on the game. |
+| ⏭ | **A move prepared.** While the opponent thinks, drag a piece where you mean to go: it plays itself the moment it is your turn, and goes quietly away if their move made it impossible. Castling and promotion are prepared too, and only the squares that piece could really reach light up. |
 | ♛ | **Everything in view.** Player names, captured pieces and the list of moves — and a game can be resumed if the app is closed. |
 | ⚔️ | **Checks you notice.** The piece that gives check puts on a pair of glasses for a moment, and a capture lands with weight. |
 | 🏁 | **Endings that differ.** A win, a loss or a draw each close on their own card, changed by the season, the result and the game itself. |
@@ -50,7 +55,7 @@ Only Lichess needs an account.
 | 👥 | **Friends and an inbox.** Add a friend by their public ID, accept requests and send invitations from the Friends tab, and let messages wait in an inbox while you are away. |
 | 🎙 | **Talk while you play.** In a game with a friend over the internet, a microphone button turns your voice on and off. |
 | 🔊 | **Warm piece sounds.** Every piece lands with its own wooden knock, from a deep king to a light pawn. |
-| 📱 | **Kind to older phones.** On the Galaxy J7 family and phones before Android 7, the app automatically runs lighter while keeping the same look and sounds. |
+| 📱 | **Kind to older phones.** Every effect starts off, so the app opens light anywhere. **Reset to device recommendation** in Settings then turns on what your phone can carry — everything on a modern one, the cheap half on an older one, and its own tune for the Galaxy J7 family — and the big celebrations are drawn smaller there too. |
 | ♟ | **Updates inside the app** whenever a new version comes out. |
 
 ## Requirements
@@ -104,6 +109,7 @@ The Lichess website needs a fairly new browser. In P2Pawn, choose **Use token** 
 |:---|:---|
 | Internet | Games over the internet, Lichess and updates |
 | Wi-Fi multicast, Bluetooth / nearby devices | Finding and connecting to the other phone |
+| Microphone | Talking to a friend during a game, and only after you press the mic button |
 | Install unknown apps | Installing P2Pawn's own updates |
 
 ## Credits
