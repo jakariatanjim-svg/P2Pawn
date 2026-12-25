@@ -25,7 +25,7 @@ Made to run on older Android phones too.
 | 📶 | **Nearby** over Wi-Fi, a hotspot or Bluetooth, with no internet at all. |
 | 📱 | **Same phone**: two players share one screen, face to face. |
 | ⚔️ | **Lichess**: play with your free [lichess.org](https://lichess.org) account. |
-| 🤖 | **Computer**: play the built-in Rodent IV from extra-easy Newbie to full-strength Maximum, set your own Elo, or download the optional human-like MAIA engine in Settings. |
+| 🤖 | **Computer**: play the built-in Rodent IV at any strength from 800 to 2800 Elo (or type your own number), or install the optional human-like MAIA engine from Settings → Engines. |
 
 Only Lichess needs an account.
 

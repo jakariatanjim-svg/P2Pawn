@@ -36,25 +36,6 @@ export const LEVEL_PRESETS: LevelPreset[] = [
   { id: 'maximum', label: 'Maximum', elo: null, blurb: 'Full strength, with no limiting at all.' },
 ];
 
-/** The chess title that belongs to a rating, from Newbie up to Grandmaster. */
-export function titleForElo(elo: number): string {
-  if (elo < 400) return 'Newbie';
-  if (elo < 600) return 'Beginner';
-  if (elo < 800) return 'Novice';
-  if (elo < 1000) return 'Improving';
-  if (elo < 1200) return 'Intermediate';
-  if (elo < 1400) return 'Club Player';
-  if (elo < 1600) return 'Advanced';
-  if (elo < 1800) return 'Expert';
-  if (elo < 2000) return 'Master';
-  if (elo < 2200) return 'National Master';
-  if (elo < 2300) return 'Candidate Master';
-  if (elo < 2400) return 'FIDE Master';
-  if (elo < 2500) return 'International Master';
-  if (elo < 2700) return 'Grandmaster';
-  return 'Super Grandmaster';
-}
-
 export function clampElo(value: number): number {
   if (!isFinite(value)) return 1200;
   return Math.max(ENGINE_ELO_MIN, Math.min(ENGINE_ELO_MAX, Math.round(value / 10) * 10));
@@ -64,7 +45,6 @@ export interface ResolvedLevel {
   presetId: string;
   customElo: number | null;
   label: string;
-  title: string;
   /** The rating shown to the player; null at maximum strength. */
   rating: number | null;
   elo: number | null;
@@ -75,10 +55,9 @@ export interface ResolvedLevel {
 }
 
 function resolve(presetId: string, customElo: number | null, elo: number | null, label: string, blurb: string): ResolvedLevel {
-  const title = elo === null ? 'Super grandmaster' : titleForElo(elo);
   if (elo === null) {
     return {
-      presetId, customElo, label, title, rating: null, elo: null,
+      presetId, customElo, label, rating: null, elo: null,
       uciElo: null, skill: 20, movetime: 1800, blurb,
     };
   }
@@ -86,7 +65,7 @@ function resolve(presetId: string, customElo: number | null, elo: number | null,
   // plays a random move in its place, so the number is what the player faces.
   const limit = Math.max(ENGINE_ELO_MIN, Math.min(ENGINE_ELO_MAX, elo));
   return {
-    presetId, customElo, label, title, rating: limit, elo,
+    presetId, customElo, label, rating: limit, elo,
     uciElo: limit,
     skill: 20,
     movetime: elo >= 2500 ? 1500 : elo >= 2000 ? 1000 : 700,

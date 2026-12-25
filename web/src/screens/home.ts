@@ -147,7 +147,7 @@ export function homeScreen(): Screen {
           mode('phone', 'Same phone', 'Two players, one screen', newGameScreen, 'tile'),
           mode('globe', 'Play a friend', 'Send a code, play online', friendScreen, 'tile featured'),
         ),
-        mode('bot', 'Play computer', 'Rodent IV — Newbie to Grandmaster', computerScreen),
+        mode('bot', 'Play computer', 'Rodent IV — 800 to 2800 Elo, or set your own', computerScreen),
         mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
         mode('list', 'History', 'Finished games, with their PGN', historyScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),
