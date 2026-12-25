@@ -75,6 +75,7 @@ await Promise.all([
   cp(path.join(source, 'static/pieces'), path.join(out, 'pieces'), { recursive: true }),
   cp(path.join(source, 'static/engine'), path.join(out, 'engine'), { recursive: true }),
   cp(path.join(source, 'static/fonts'), path.join(out, 'fonts'), { recursive: true }),
+  cp(path.join(source, 'static/puzzles'), path.join(out, 'puzzles'), { recursive: true }),
 ]);
 // Stamp the bundle with its own hash, so a new build is always a new URL and
 // no cached copy from an earlier build can be served in its place.

@@ -3133,3 +3133,28 @@ input.code-input {
   color: var(--text);
   font-weight: 500;
 }
+
+/* Puzzles: a board with one job, a goal line, and nothing else on screen. */
+.puzzle-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.puzzle-goal {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: var(--ink, inherit);
+}
+
+.puzzle .board {
+  margin: 2px auto;
+}
+
+.puzzle .row {
+  justify-content: center;
+  flex-wrap: wrap;
+}

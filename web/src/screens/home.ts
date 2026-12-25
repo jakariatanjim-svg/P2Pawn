@@ -23,6 +23,7 @@ import { consumeInvite, friendList, pendingInvites, startFriends } from '../net/
 import { nearbyScreen } from './nearby.ts';
 import { lichessScreen } from './lichess.ts';
 import { computerScreen } from './computer.ts';
+import { puzzlesScreen } from './puzzles.ts';
 import { settingsScreen } from './settings.ts';
 
 /** A way to play: a row with an arrow, or a tile when `kind` says so. */
@@ -148,6 +149,7 @@ export function homeScreen(): Screen {
           mode('globe', 'Play a friend', 'Send a code, play online', friendScreen, 'tile featured'),
         ),
         mode('bot', 'Play computer', 'Rodent IV — 800 to 2800 Elo, or set your own', computerScreen),
+        mode('puzzle', 'Puzzles', '500 checked positions, mates and wins', puzzlesScreen),
         mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
         mode('list', 'History', 'Finished games, with their PGN', historyScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),
