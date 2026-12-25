@@ -4,6 +4,7 @@
 // rate, and when the phone is clearly struggling it asks once — the answer is
 // the player's. The same switch is a button inside a game, so a game that
 // starts to lag never has to be abandoned to reach it.
+import { isCelebrating } from '../ui/celebrate.ts';
 import { confirmDialog } from '../ui/widgets.ts';
 import { applyScreenFx, applyPerformance } from './effects.ts';
 import { applySeason } from './season.ts';
@@ -49,7 +50,8 @@ export function watchLag(): void {
       frames = 0;
       since = now;
       const visible = !document.hidden && document.visibilityState === 'visible';
-      if (!asked && visible && !settings.performance && effectsShowing() && fps < 40) {
+      // A win is allowed to be the heaviest moment; never offer here.
+      if (!asked && visible && !settings.performance && effectsShowing() && !isCelebrating() && fps < 40) {
         asked = true;
         confirmDialog(
           'The phone is struggling',

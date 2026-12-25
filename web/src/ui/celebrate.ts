@@ -1,11 +1,27 @@
 // What the board does: light round a king in check, and a festival for a win.
 import type { SeasonId } from '../app/season.ts';
-import { downpour, lightning, show, swell } from './events.ts';
-import { ABIR, addActor, bit, burst, fling, later, pick, puff, random, ripple, screen, type Bit } from './fx.ts';
+import { devicePreset } from '../app/device.ts';
+import { downpour, lightning, show } from './events.ts';
+import { ABIR, addActor, bit, burst, fling, later, pick, puff, random, screen, type Bit } from './fx.ts';
 
 /** Easy out: fast off the mark, slow into place. Everything here is timed
  *  with it, because linear motion looks like a diagram, not a blow. */
 const easeOut = (p: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3);
+
+/** How much of the show this phone is asked for. The Galaxy J7 draws far
+ *  fewer pieces without the win looking any less like a win. */
+function scale(count: number): number {
+  const preset = devicePreset();
+  const factor = preset === 'j7' ? 0.42 : preset === 'light' ? 0.68 : 1;
+  return Math.max(2, Math.round(count * factor));
+}
+
+/** True while a win is being shown, so nothing else asks for attention. */
+let celebrating = false;
+
+export function isCelebrating(): boolean {
+  return celebrating;
+}
 
 /** A point along a quadratic curve, for the thread that links two squares. */
 function curve(
@@ -406,7 +422,7 @@ function shockwave(at: { x: number; y: number }, colors: string[]): void {
  *  of a weather app. */
 function winRays(at: { x: number; y: number }, colors: string[]): void {
   const length = 2.6;
-  const count = 20;
+  const count = scale(20);
   const reach = Math.hypot(screen.width, screen.height);
   show(length, (c, t) => {
     const fade = Math.min(1, t / 0.16) * Math.max(0, 1 - Math.max(0, t - 0.8) / 1.5);
@@ -503,7 +519,7 @@ function confetti(colors: string[], count: number): void {
 
 /** Gold sparks climbing out of the winning square, each with its own mind. */
 function sparkFountain(at: { x: number; y: number }, colors: string[]): void {
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < scale(24); i++) {
     const angle = -Math.PI / 2 + random(-0.9, 0.9);
     const speed = random(180, 420);
     bit({
@@ -527,28 +543,33 @@ export function celebrate(season: SeasonId, at?: { x: number; y: number }): void
   const colors = WIN_COLORS[season];
   // The win itself: light, rings, paper, sparks — the same in every season, so
   // it always reads as a win first and as a season second.
+  celebrating = true;
+  later(4.8, () => {
+    celebrating = false;
+  });
   winFlash();
   shockwave(center, colors);
   winRays(center, colors);
   sparkFountain(center, colors);
-  confetti(colors, 150);
+  confetti(colors, scale(150));
   // Then the season says its piece.
-  if (season === 'summer') fall(120, () => ({ look: 'krishnachura', size: random(12, 22) }));
+  if (season === 'summer') fall(scale(120), () => ({ look: 'krishnachura', size: random(12, 22) }));
   else if (season === 'monsoon') {
     lightning();
     later(1.3, lightning);
     downpour(4.5);
-  } else if (season === 'autumn') fall(100, () => ({ look: 'shiuli', size: random(14, 24) }));
-  else if (season === 'late-autumn') fall(180, () => ({ look: 'grain', size: random(8, 14), color: pick(['#ffe08a', '#f2c04a', '#d99a2b']) }));
+  } else if (season === 'autumn') fall(scale(100), () => ({ look: 'shiuli', size: random(14, 24) }));
+  else if (season === 'late-autumn')
+    fall(scale(180), () => ({ look: 'grain', size: random(8, 14), color: pick(['#ffe08a', '#f2c04a', '#d99a2b']) }));
   else if (season === 'winter') {
     // Snow throws itself away from the square, and glitter hangs in the cold.
     burst('winter', center.x, center.y, 1.4);
-    fall(90, () => ({ look: 'snow', size: random(9, 18), color: pick(['#ffffff', '#dff1ff', '#bfe6ff']) }));
+    fall(scale(90), () => ({ look: 'snow', size: random(9, 18), color: pick(['#ffffff', '#dff1ff', '#bfe6ff']) }));
   } else {
     for (let i = 0; i < 26; i++) {
       puff(random(20, width - 20), random(height * 0.08, height * 0.9), pick(ABIR), random(90, 170), random(0, 2.6));
     }
-    fall(70, () => ({ look: 'marigold', size: random(13, 20) }));
+    fall(scale(70), () => ({ look: 'marigold', size: random(13, 20) }));
   }
 }
 
