@@ -21,6 +21,7 @@ Made to run on older Android phones too.
 | | |
 |:---:|:---|
 | 🌍 | **Play a friend** over the internet: one phone shows a code, the other types it in. |
+| 👥 | **Friends** you add once by their public ID, then invite from the Friends tab whenever they are online. |
 | 📶 | **Nearby** over Wi-Fi, a hotspot or Bluetooth, with no internet at all. |
 | 📱 | **Same phone**: two players share one screen, face to face. |
 | ⚔️ | **Lichess**: play with your free [lichess.org](https://lichess.org) account. |
@@ -34,10 +35,17 @@ Only Lichess needs an account.
 |:---:|:---|
 | ♞ | **Real chess rules.** Only legal moves are allowed, with castling, en passant and promotion. Checkmate and draws are detected for you. |
 | 🕐 | **Chess clocks** for quick games or long ones, with draw offers, resignations and rematches. |
+| ↩️ | **Take a move back.** Ask for your last move back and it returns only when the other player agrees. One move, never two, on two phones or on a shared one. |
 | ♝ | **A clear board.** Your possible moves and the last move are highlighted, with a gentle spotlight on the game. |
 | ♛ | **Everything in view.** Player names, captured pieces and the list of moves — and a game can be resumed if the app is closed. |
-| 🌦 | **Six seasons of Bangladesh.** The app follows the Bangla calendar, so home and board take on the colours, weather and sounds of the season. Pin a season in Settings, or turn the effects off. |
-| 🎨 | **Four piece sets.** Choose Tatiana, Caliente, Modern or Classic in Settings. The app icon can follow the season too. |
+| ⚔️ | **Checks you notice.** The piece that gives check puts on a pair of glasses for a moment, and a capture lands with weight. |
+| 🏁 | **Endings that differ.** A win, a loss or a draw each close on their own card, changed by the season, the result and the game itself. |
+| 📜 | **A history that keeps everything.** Every finished game stays with its moves and its PGN. Filter to the ones you won, lost, drew, played against the computer or played with friends, replay any match move by move, copy the PGN, or clear old ones in a batch. |
+| 🌦 | **Six seasons of Bangladesh.** The app follows the Bangla calendar, so the home screen, the board and the splash you open it with wear the season's colours, weather and sounds. Pin a season in Settings, or turn the effects off. |
+| ❄️ | **Weather worth watching.** Snow falls through winter, frost creeps over the window, autumn leaves catch on the glass and birds cross the sky in their own patterns. Each effect has its own switch. |
+| 🎨 | **Four piece sets.** Choose Tatiana, Caliente, Modern or Classic in Settings, and let the icon follow the season too. |
+| 👥 | **Friends and an inbox.** Add a friend by their public ID, accept requests and send invitations from the Friends tab, and let messages wait in an inbox while you are away. |
+| 🎙 | **Talk while you play.** In a game with a friend over the internet, a microphone button turns your voice on and off. |
 | 🔊 | **Warm piece sounds.** Every piece lands with its own wooden knock, from a deep king to a light pawn. |
 | 📱 | **Kind to older phones.** On the Galaxy J7 family and phones before Android 7, the app automatically runs lighter while keeping the same look and sounds. |
 | ♟ | **Updates inside the app** whenever a new version comes out. |
