@@ -1,7 +1,7 @@
 // What the board does: light round a king in check, and a festival for a win.
 import type { SeasonId } from '../app/season.ts';
 import { downpour, lightning, show, swell } from './events.ts';
-import { ABIR, bit, burst, fling, later, pick, puff, random, ripple, screen, type Bit } from './fx.ts';
+import { ABIR, addActor, bit, burst, fling, later, pick, puff, random, ripple, screen, type Bit } from './fx.ts';
 
 /** Easy out: fast off the mark, slow into place. Everything here is timed
  *  with it, because linear motion looks like a diagram, not a blow. */
@@ -347,40 +347,192 @@ export function fall(count: number, make: () => Pick<Bit, 'look' | 'size' | 'col
 }
 
 /** Winter's win: the fog burns off and the sun comes up. */
-function sunrise(): void {
-  const length = 4.5;
+/** A hex colour at a given strength, for the gradients below. */
+function tint(hex: string, alpha: number): string {
+  const value = parseInt(hex.slice(1), 16);
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+}
+
+/** The season's own colours, plus gold — a win should look like the season and
+ *  like something valuable at the same time. */
+const WIN_COLORS: { [key in SeasonId]: string[] } = {
+  spring: ['#ff4f8b', '#ffd23f', '#8d5bd6', '#fff1c2'],
+  summer: ['#ff8a2b', '#ffd23f', '#e8443f', '#fff1c2'],
+  monsoon: ['#4fb3ff', '#a9e0ff', '#ffd23f', '#ffffff'],
+  autumn: ['#ff9a3c', '#ffd76a', '#d4552b', '#fff3d0'],
+  'late-autumn': ['#f2c04a', '#ffe08a', '#c98a1f', '#fff6dc'],
+  winter: ['#bfe6ff', '#ffffff', '#ffd98a', '#8fc7e8'],
+};
+
+/** The hit: one warm punch of light over the whole screen, gone in a breath. */
+function winFlash(): void {
+  const length = 1;
   show(length, (c, t) => {
+    const punch = t < 0.07 ? 1 : Math.max(0, 1 - (t - 0.07) / 0.5);
+    if (punch <= 0) return;
     const { width, height } = screen;
-    const up = Math.min(1, t / 2.2);
-    const y = height + 80 - up * height * 0.34;
-    const fade = swell(t, length, 0.7);
-    const g = c.createRadialGradient(width / 2, y, 0, width / 2, y, height * 0.75);
-    g.addColorStop(0, 'rgba(255,214,120,' + 0.7 * fade + ')');
-    g.addColorStop(0.45, 'rgba(255,150,80,' + 0.28 * fade + ')');
-    g.addColorStop(1, 'rgba(255,150,80,0)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, width, height);
-    c.fillStyle = 'rgba(255,232,170,' + 0.16 * fade + ')';
-    for (let i = 0; i < 14; i++) {
-      const angle = (i / 14) * Math.PI * 2 + t * 0.14;
-      c.beginPath();
-      c.moveTo(width / 2, y);
-      c.arc(width / 2, y, height, angle, angle + 0.13);
-      c.fill();
-    }
-    c.fillStyle = 'rgba(255,240,196,' + fade + ')';
-    c.beginPath();
-    c.arc(width / 2, y, 46, 0, Math.PI * 2);
-    c.fill();
-    // The last of the fog, thinning.
-    c.fillStyle = 'rgba(226,236,244,' + Math.max(0, 0.5 - t * 0.3) + ')';
+    const glow = c.createRadialGradient(width / 2, height * 0.42, 0, width / 2, height * 0.42, Math.max(width, height) * 0.9);
+    glow.addColorStop(0, 'rgba(255,248,222,' + 0.55 * punch + ')');
+    glow.addColorStop(0.45, 'rgba(255,214,150,' + 0.2 * punch + ')');
+    glow.addColorStop(1, 'rgba(255,214,150,0)');
+    c.fillStyle = glow;
     c.fillRect(0, 0, width, height);
   });
 }
 
-export function celebrate(season: SeasonId): void {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+/** Three rings leaving the winning square, wide apart, thinning as they go. */
+function shockwave(at: { x: number; y: number }, colors: string[]): void {
+  const length = 1.7;
+  const reach = Math.hypot(screen.width, screen.height) * 0.62;
+  show(length, (c, t) => {
+    for (let ring = 0; ring < 3; ring++) {
+      const age = t - ring * 0.17;
+      if (age <= 0 || age > 1.2) continue;
+      const p = easeOut(age / 1.2);
+      const alpha = Math.pow(1 - age / 1.2, 1.7);
+      c.strokeStyle = tint(colors[(ring + 1) % colors.length], 0.6 * alpha);
+      c.lineWidth = 12 * (1 - p) + 1.4;
+      c.beginPath();
+      c.arc(at.x, at.y, 24 + p * reach, 0, Math.PI * 2);
+      c.stroke();
+    }
+  });
+}
+
+/** Light thrown out of the square, turning slowly: the shape of a trophy, not
+ *  of a weather app. */
+function winRays(at: { x: number; y: number }, colors: string[]): void {
+  const length = 2.6;
+  const count = 20;
+  const reach = Math.hypot(screen.width, screen.height);
+  show(length, (c, t) => {
+    const fade = Math.min(1, t / 0.16) * Math.max(0, 1 - Math.max(0, t - 0.8) / 1.5);
+    if (fade <= 0) return;
+    c.save();
+    c.translate(at.x, at.y);
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + t * 0.22;
+      const width = 0.05 + 0.022 * Math.sin(i * 2.3 + t * 3.1);
+      const beam = c.createLinearGradient(0, 0, Math.cos(angle) * reach, Math.sin(angle) * reach);
+      beam.addColorStop(0, tint(colors[i % colors.length], 0.42 * fade));
+      beam.addColorStop(1, tint(colors[i % colors.length], 0));
+      c.fillStyle = beam;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.arc(0, 0, reach, angle, angle + width);
+      c.closePath();
+      c.fill();
+    }
+    c.restore();
+  });
+}
+
+interface Paper {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  width: number;
+  height: number;
+  color: string;
+  sway: number;
+  phase: number;
+  life: number;
+  age: number;
+}
+
+/** Paper thrown in the air: it falls, turns over, and only catches the light
+ *  when it is edge-on to you — the thing that makes confetti read as real. */
+function confetti(colors: string[], count: number): void {
+  const papers: Paper[] = [];
+  for (let i = 0; i < count; i++) {
+    papers.push({
+      x: random(-20, screen.width + 20),
+      y: random(-180, -12),
+      vx: random(-50, 50),
+      vy: random(120, 320),
+      rot: random(0, Math.PI * 2),
+      vr: random(-7, 7),
+      width: random(5, 11),
+      height: random(9, 17),
+      color: pick(colors),
+      sway: random(0.5, 2.4),
+      phase: random(0, Math.PI * 2),
+      life: random(2.6, 4.2),
+      age: 0,
+    });
+  }
+  addActor({
+    step(dt) {
+      let alive = false;
+      papers.forEach((paper) => {
+        paper.age += dt;
+        if (paper.age > paper.life || paper.y > screen.height + 60) return;
+        alive = true;
+        paper.vy += 240 * dt;
+        paper.vy = Math.min(paper.vy, 520);
+        paper.x += (paper.vx + Math.sin(paper.phase + paper.age * paper.sway * 2) * 34) * dt;
+        paper.y += paper.vy * dt;
+        paper.rot += paper.vr * dt;
+      });
+      return alive;
+    },
+    draw(c) {
+      papers.forEach((paper) => {
+        if (paper.age > paper.life) return;
+        const fade = Math.min(1, (paper.life - paper.age) / 0.6);
+        const edge = Math.abs(Math.cos(paper.rot));
+        c.save();
+        c.translate(paper.x, paper.y);
+        c.rotate(paper.rot);
+        c.fillStyle = tint(paper.color, (0.55 + 0.45 * edge) * fade);
+        c.fillRect(-paper.width / 2, -paper.height / 2, paper.width, paper.height * (0.25 + 0.75 * edge));
+        // the lit face of the paper
+        c.fillStyle = 'rgba(255,255,255,' + 0.28 * edge * fade + ')';
+        c.fillRect(-paper.width / 2, -paper.height / 2, paper.width, paper.height * 0.3 * edge);
+        c.restore();
+      });
+    },
+  });
+}
+
+/** Gold sparks climbing out of the winning square, each with its own mind. */
+function sparkFountain(at: { x: number; y: number }, colors: string[]): void {
+  for (let i = 0; i < 24; i++) {
+    const angle = -Math.PI / 2 + random(-0.9, 0.9);
+    const speed = random(180, 420);
+    bit({
+      look: 'spark',
+      color: pick(colors),
+      x: at.x,
+      y: at.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: random(2.5, 6),
+      life: random(0.7, 1.5),
+      gravity: 520,
+      delay: random(0, 0.28),
+    });
+  }
+}
+
+export function celebrate(season: SeasonId, at?: { x: number; y: number }): void {
+  const { width, height } = screen;
+  const center = at || { x: width / 2, y: height * 0.42 };
+  const colors = WIN_COLORS[season];
+  // The win itself: light, rings, paper, sparks — the same in every season, so
+  // it always reads as a win first and as a season second.
+  winFlash();
+  shockwave(center, colors);
+  winRays(center, colors);
+  sparkFountain(center, colors);
+  confetti(colors, 150);
+  // Then the season says its piece.
   if (season === 'summer') fall(120, () => ({ look: 'krishnachura', size: random(12, 22) }));
   else if (season === 'monsoon') {
     lightning();
@@ -389,8 +541,9 @@ export function celebrate(season: SeasonId): void {
   } else if (season === 'autumn') fall(100, () => ({ look: 'shiuli', size: random(14, 24) }));
   else if (season === 'late-autumn') fall(180, () => ({ look: 'grain', size: random(8, 14), color: pick(['#ffe08a', '#f2c04a', '#d99a2b']) }));
   else if (season === 'winter') {
-    sunrise();
-    later(1.5, () => burst('winter', width / 2, height * 0.35, 1.6));
+    // Snow throws itself away from the square, and glitter hangs in the cold.
+    burst('winter', center.x, center.y, 1.4);
+    fall(90, () => ({ look: 'snow', size: random(9, 18), color: pick(['#ffffff', '#dff1ff', '#bfe6ff']) }));
   } else {
     for (let i = 0; i < 26; i++) {
       puff(random(20, width - 20), random(height * 0.08, height * 0.9), pick(ABIR), random(90, 170), random(0, 2.6));

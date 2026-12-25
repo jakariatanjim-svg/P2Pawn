@@ -757,7 +757,12 @@ export function gameScreen(ctl: Controller): Screen {
       }
       // No party for the player who just lost.
       const winner = game.result && game.result.winner;
-      if (boardFxOn() && winner && (ctl.me === null || ctl.me === winner)) celebrate(currentSeason().id);
+      if (boardFxOn() && winner && (ctl.me === null || ctl.me === winner)) {
+        // The light comes out of the square where it ended, not the middle of
+        // the screen, so the win belongs to the board.
+        const fallen = game.checkSquare();
+        celebrate(currentSeason().id, fallen ? board.centerOf(fallen) : undefined);
+      }
     }
     if (!over) {
       if (hadResult) clearFx(); // a rematch ends the party
