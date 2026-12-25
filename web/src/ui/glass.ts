@@ -6,6 +6,7 @@
 // touched. A bird sits on the spring sill. Now and then a visitor crosses any window,
 // once a day, and a tap catches it.
 import type { SeasonId } from '../app/season.ts';
+import { devicePreset } from '../app/device.ts';
 import { h } from './dom.ts';
 import { burst, random } from './fx.ts';
 import { motionAllowed } from './weather.ts';
@@ -112,11 +113,13 @@ interface CrackLine {
   a: number; // strength
 }
 
-function layer(width: number, height: number): CanvasRenderingContext2D {
+function layer(width: number, height: number, scale = 1): CanvasRenderingContext2D {
   const el = document.createElement('canvas');
-  el.width = width;
-  el.height = height;
-  return el.getContext('2d') as CanvasRenderingContext2D;
+  el.width = Math.round(width * scale);
+  el.height = Math.round(height * scale);
+  const c = el.getContext('2d') as CanvasRenderingContext2D;
+  if (scale !== 1) c.scale(scale, scale); // the page is measured in CSS pixels
+  return c;
 }
 
 function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string): void {
@@ -131,117 +134,211 @@ function breathSpot(c: CanvasRenderingContext2D, x: number, y: number, r: number
   for (let i = 0; i < 4; i++) disc(c, x, y, r * (1 - i * 0.2), color);
 }
 
-/** A fern of frost: a stem reaching inward with barbs sweeping back from it. */
-function dendrite(c: CanvasRenderingContext2D, x: number, y: number, a: number, len: number): void {
+/** A fern of frost: a stem reaching inward, barbs off it, needles off those. */
+function dendrite(c: CanvasRenderingContext2D, x: number, y: number, a: number, len: number, weight: number): void {
   const ex = x + Math.cos(a) * len;
   const ey = y + Math.sin(a) * len;
+  c.lineWidth = weight;
   c.beginPath();
   c.moveTo(x, y);
   c.lineTo(ex, ey);
-  [0.3, 0.5, 0.7, 0.88].forEach((t) => {
+  [0.16, 0.3, 0.44, 0.58, 0.72, 0.85].forEach((t, step) => {
     const px = x + (ex - x) * t;
     const py = y + (ey - y) * t;
-    const barb = len * 0.3 * (1 - t * 0.45);
-    c.moveTo(px, py);
-    c.lineTo(px + Math.cos(a + 0.75) * barb, py + Math.sin(a + 0.75) * barb);
-    c.moveTo(px, py);
-    c.lineTo(px + Math.cos(a - 0.75) * barb, py + Math.sin(a - 0.75) * barb);
+    const barb = len * 0.32 * (1 - t * 0.55);
+    [0.8, -0.8].forEach((spread) => {
+      const bx = px + Math.cos(a + spread) * barb;
+      const by = py + Math.sin(a + spread) * barb;
+      c.moveTo(px, py);
+      c.lineTo(bx, by);
+      if (step < 4) {
+        // The tips of a barb carry their own smaller needles.
+        const tail = barb * 0.38;
+        const mx = px + (bx - px) * 0.56;
+        const my = py + (by - py) * 0.56;
+        c.moveTo(bx, by);
+        c.lineTo(bx + Math.cos(a + spread + 0.55) * tail, by + Math.sin(a + spread + 0.55) * tail);
+        c.moveTo(mx, my);
+        c.lineTo(mx + Math.cos(a + spread - 0.5) * tail, my + Math.sin(a + spread - 0.5) * tail);
+      }
+    });
   });
   c.stroke();
 }
 
-/** A complete sheet of window ice: milky blooms, fern frost creeping in from
- *  the edges, trapped bubbles and a few scratches. */
+/** A sheet of window ice: thick where the frame is, thin over the middle,
+ *  with fern frost creeping in, plates that set one over another, bubbles
+ *  trapped inside and hairline cracks waiting for a blow. */
 function frostSheet(c: CanvasRenderingContext2D, width: number, height: number): void {
-  const g = c.createLinearGradient(0, 0, width, height);
-  g.addColorStop(0, 'rgba(205,240,252,0.62)');
-  g.addColorStop(0.5, 'rgba(148,214,245,0.58)');
-  g.addColorStop(1, 'rgba(196,236,251,0.64)');
-  c.fillStyle = g;
+  const short = Math.min(width, height);
+
+  // The pane itself: water froze thin over the middle and thick at the frame.
+  const creep = c.createRadialGradient(width / 2, height / 2, short * 0.16, width / 2, height / 2, Math.max(width, height) * 0.84);
+  creep.addColorStop(0, 'rgba(196,234,249,0.40)');
+  creep.addColorStop(0.5, 'rgba(180,226,247,0.56)');
+  creep.addColorStop(1, 'rgba(228,247,255,0.82)');
+  c.fillStyle = creep;
   c.fillRect(0, 0, width, height);
-  for (let i = 0; i < 26; i++) breathSpot(c, random(0, width), random(0, height), random(20, 64), 'rgba(255,255,255,0.10)');
+
+  // Plates of ice that set at different moments: each a slightly different
+  // blue, rimmed in white where one rides up over the next.
+  for (let i = 0; i < 15; i++) {
+    const px = random(0, width);
+    const py = random(0, height);
+    const r = random(short * 0.1, short * 0.3);
+    const sides = 5 + Math.floor(random(0, 4));
+    c.beginPath();
+    for (let k = 0; k <= sides; k++) {
+      const a = (k / sides) * Math.PI * 2 + random(-0.16, 0.16);
+      const rad = r * random(0.7, 1.12);
+      const qx = px + Math.cos(a) * rad;
+      const qy = py + Math.sin(a) * rad;
+      if (k === 0) c.moveTo(qx, qy);
+      else c.lineTo(qx, qy);
+    }
+    c.closePath();
+    c.fillStyle = 'rgba(255,255,255,' + random(0.05, 0.13).toFixed(3) + ')';
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,' + random(0.16, 0.3).toFixed(3) + ')';
+    c.lineWidth = 1;
+    c.stroke();
+  }
+
+  // Milky pools where the frost grew fastest.
+  for (let i = 0; i < 30; i++) {
+    breathSpot(c, random(0, width), random(0, height), random(18, 62), 'rgba(255,255,255,0.055)');
+  }
+
   // Frost gathers thickest in the corners, where the cold gets in first.
   [[0, 0], [width, 0], [0, height], [width, height]].forEach(([cx, cy]) => {
     const rg = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * 0.55);
-    rg.addColorStop(0, 'rgba(255,255,255,0.40)');
+    rg.addColorStop(0, 'rgba(255,255,255,0.46)');
     rg.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = rg;
     c.fillRect(0, 0, width, height);
   });
-  c.strokeStyle = 'rgba(255,255,255,0.55)';
-  c.lineWidth = 1;
-  for (let i = 0; i < 40; i++) {
+
+  // The fern forest: short thick needles at the frame, long travellers deeper in.
+  const ferns: Array<[number, number, number, number]> = [];
+  const count = Math.round((width + height) / 7);
+  for (let i = 0; i < count; i++) {
     const edge = Math.floor(random(0, 4));
     const along = random(0, 1);
-    const depth = random(24, 90);
-    if (edge === 0) dendrite(c, along * width, 0, Math.PI / 2 + random(-0.5, 0.5), depth);
-    else if (edge === 1) dendrite(c, along * width, height, -Math.PI / 2 + random(-0.5, 0.5), depth);
-    else if (edge === 2) dendrite(c, 0, along * height, random(-0.5, 0.5), depth);
-    else dendrite(c, width, along * height, Math.PI + random(-0.5, 0.5), depth);
+    const lean = random(-0.62, 0.62);
+    const deep = random(0, 1) < 0.28;
+    const len = deep ? random(short * 0.3, short * 0.72) : random(14, short * 0.34);
+    if (edge === 0) ferns.push([along * width, random(-2, 3), Math.PI / 2 + lean, len]);
+    else if (edge === 1) ferns.push([along * width, height + random(-3, 2), -Math.PI / 2 + lean, len]);
+    else if (edge === 2) ferns.push([random(-2, 3), along * height, lean, len]);
+    else ferns.push([width + random(-3, 2), along * height, Math.PI + lean, len]);
   }
-  c.strokeStyle = 'rgba(255,255,255,0.35)';
-  for (let i = 0; i < 70; i++) {
-    c.beginPath();
-    c.arc(random(0, width), random(0, height), random(0.7, 2.6), 0, Math.PI * 2);
-    c.stroke();
-  }
-  c.strokeStyle = 'rgba(255,255,255,0.28)';
-  for (let i = 0; i < 6; i++) {
-    const x = random(0, width);
-    const y = random(0, height);
-    const a = random(0, Math.PI * 2);
-    const len = random(30, 90);
+  c.lineCap = 'round';
+  c.strokeStyle = 'rgba(255,255,255,0.13)'; // the soft body of each fern
+  ferns.forEach(([x, y, a, len]) => dendrite(c, x, y, a, len, 2.6));
+  c.strokeStyle = 'rgba(255,255,255,0.62)'; // and the bright spine over it
+  ferns.forEach(([x, y, a, len]) => dendrite(c, x, y, a, len, 0.8));
+
+  // A softer second growth: fine needles lying along the frame.
+  c.strokeStyle = 'rgba(255,255,255,0.3)';
+  c.lineWidth = 0.7;
+  for (let i = 0; i < 160; i++) {
+    const edge = Math.floor(random(0, 4));
+    const along = random(0, 1);
+    const depth = random(2, 26);
+    const skew = random(-0.5, 0.5);
+    let x = 0;
+    let y = 0;
+    let a = 0;
+    if (edge === 0) { x = along * width; y = depth; a = Math.PI / 2 + skew; }
+    else if (edge === 1) { x = along * width; y = height - depth; a = -Math.PI / 2 + skew; }
+    else if (edge === 2) { x = depth; y = along * height; a = skew; }
+    else { x = width - depth; y = along * height; a = Math.PI + skew; }
+    const len = random(4, 16);
     c.beginPath();
     c.moveTo(x, y);
     c.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
     c.stroke();
   }
-  // Deep water under the surface: soft darker blooms the light falls into.
-  for (let i = 0; i < 12; i++) {
+
+  // Bubbles held in the ice: a pale body with a cold rim.
+  for (let i = 0; i < 110; i++) {
     const bx = random(0, width);
     const by = random(0, height);
-    const br = random(40, 110);
+    const br = random(0.5, 2.6);
+    disc(c, bx, by, br, 'rgba(255,255,255,0.34)');
+    c.strokeStyle = 'rgba(112,176,214,0.3)';
+    c.lineWidth = 0.6;
+    c.beginPath();
+    c.arc(bx, by, br, 0, Math.PI * 2);
+    c.stroke();
+  }
+
+  // Grain: the frost is made of specks, and without them the pane reads as fog.
+  for (let i = 0; i < 900; i++) {
+    const gx = random(0, width);
+    const gy = random(0, height);
+    const gr = random(0.3, 1.15);
+    c.fillStyle = random(0, 1) < 0.3 ? 'rgba(214,240,255,0.5)' : 'rgba(255,255,255,0.32)';
+    c.beginPath();
+    c.arc(gx, gy, gr, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // Deep water under the surface: soft darker blooms the light falls into.
+  for (let i = 0; i < 14; i++) {
+    const bx = random(0, width);
+    const by = random(0, height);
+    const br = random(40, short * 0.5);
     const bg = c.createRadialGradient(bx, by, 0, bx, by, br);
-    bg.addColorStop(0, 'rgba(64,140,200,0.13)');
+    bg.addColorStop(0, 'rgba(64,140,200,0.14)');
     bg.addColorStop(1, 'rgba(64,140,200,0)');
     c.fillStyle = bg;
     c.fillRect(bx - br, by - br, br * 2, br * 2);
   }
+
   // Frozen drip trails running down.
   c.strokeStyle = 'rgba(255,255,255,0.16)';
-  c.lineWidth = 2;
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 10; i++) {
     const dx0 = random(0, width);
     const dy0 = random(0, height * 0.5);
+    c.lineWidth = random(1.2, 2.6);
     c.beginPath();
     c.moveTo(dx0, dy0);
     c.lineTo(dx0 + random(-3, 3), dy0 + random(30, 90));
     c.stroke();
   }
+
   // Hairline cracks already in the sheet, waiting for a blow.
-  c.strokeStyle = 'rgba(255,255,255,0.20)';
-  c.lineWidth = 0.8;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 8; i++) {
     let px = random(0, width);
     let py = random(0, height);
     let a = random(0, Math.PI * 2);
+    c.strokeStyle = 'rgba(255,255,255,0.24)';
+    c.lineWidth = 0.7;
     c.beginPath();
     c.moveTo(px, py);
-    for (let k = 0; k < 5; k++) {
-      a += random(-0.4, 0.4);
-      px += Math.cos(a) * random(8, 20);
-      py += Math.sin(a) * random(8, 20);
+    for (let k = 0; k < 6; k++) {
+      a += random(-0.38, 0.38);
+      px += Math.cos(a) * random(8, 22);
+      py += Math.sin(a) * random(8, 22);
       c.lineTo(px, py);
     }
     c.stroke();
+    c.strokeStyle = 'rgba(96,158,196,0.22)'; // the shadow side of the same crack
+    c.lineWidth = 0.5;
+    c.beginPath();
+    c.moveTo(px + 1, py + 1);
+    c.lineTo(px + 1 + Math.cos(a) * 3, py + 1 + Math.sin(a) * 3);
+    c.stroke();
   }
+
   // Glints where the light catches the surface.
-  c.strokeStyle = 'rgba(255,255,255,0.65)';
-  c.lineWidth = 1;
-  for (let i = 0; i < 16; i++) {
+  c.strokeStyle = 'rgba(255,255,255,0.72)';
+  c.lineWidth = 0.9;
+  for (let i = 0; i < 26; i++) {
     const gx2 = random(0, width);
     const gy2 = random(0, height);
-    const gr = random(1.6, 3.6);
+    const gr = random(1.4, 3.8);
     c.beginPath();
     c.moveTo(gx2 - gr, gy2);
     c.lineTo(gx2 + gr, gy2);
@@ -249,10 +346,11 @@ function frostSheet(c: CanvasRenderingContext2D, width: number, height: number):
     c.lineTo(gx2, gy2 + gr);
     c.stroke();
   }
+
   // A cold vignette darkening toward the frame.
   const vg = c.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.75);
   vg.addColorStop(0, 'rgba(25,80,135,0)');
-  vg.addColorStop(1, 'rgba(25,80,135,0.20)');
+  vg.addColorStop(1, 'rgba(25,80,135,0.2)');
   c.fillStyle = vg;
   c.fillRect(0, 0, width, height);
 }
@@ -295,8 +393,15 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   const height = host.offsetHeight;
   if (!width || !height) return () => {};
   const canvas = h('canvas', { class: 'glass', 'aria-hidden': 'true' });
-  canvas.width = width;
-  canvas.height = height;
+  // Drawn at the screen's own density: the ice and its cracks are hairline
+  // detail, and one canvas pixel per CSS pixel turns them to mush. The older
+  // presets stop at 1.5 so a J7 still keeps its frame rate, and 1.5 is already
+  // twice the detail they had.
+  const density = Math.min(devicePreset() === 'normal' ? 2 : 1.5, window.devicePixelRatio || 1);
+  canvas.width = Math.round(width * density);
+  canvas.height = Math.round(height * density);
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
   const hintText: { [id in SeasonId]?: string } = {
     winter: 'Choose a tool — tap or hold to break the ice',
     monsoon: 'Wipe the rain off with your finger',
@@ -313,8 +418,33 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     const box = h('div', { class: 'glass-tools' });
     toolsEl = box;
     const tools: Array<[ToolId, string, string]> = [
-      ['torch', 'Smelter', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5c.8 3-2.2 4.6-2.2 7.3a4.4 4.4 0 0 0 8.8 0c0-1.8-.7-3-1.4-4.4-.4 1.2-1.1 2-2.2 2.4.4-2.2-.7-4.6-3-5.3z" fill="currentColor" stroke="none"/></svg>'],
-      ['hammer', 'Mjolnir', '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h9v5H9z" fill="currentColor" stroke="none"/><path d="M13.5 7.5L6 20"/><path d="M6 20l-2 1.5"/></svg>'],
+      [
+        'torch',
+        'Smelter',
+        // A forge: flame over a bowl, with the coals' glow inside it.
+        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">' +
+          '<path d="M12 2.3c2.1 2.4 1.1 4 2.4 5.4.9-.8 1.1-1.8 1-2.7 1.7 1.5 2.7 3.5 2.7 5.5 0 3-2.4 4.9-6.1 4.9S5.9 13.5 5.9 10.5c0-1.8.8-3.1 2-4.1-.2 1.1.1 2 .9 2.4 0-2 1-4.3 3.2-6.5z" fill="currentColor"/>' +
+          '<path d="M12 7.6c1 1.3.6 2.1 1.2 2.9.4-.4.5-.9.5-1.4.8.8 1.2 1.7 1.2 2.6 0 1.5-1.3 2.5-3 2.5s-3-1-3-2.5c0-.9.4-1.5 1-2-.1.5 0 .9.4 1.1.1-1.1.6-2.2 1.7-3.2z" fill="currentColor" opacity=".45"/>' +
+          '<path d="M4.4 15.2h15.2l-1.7 3.5a2.2 2.2 0 0 1-2 1.2H8.1a2.2 2.2 0 0 1-2-1.2z" fill="currentColor" opacity=".85"/>' +
+          '<path d="M4.2 14.4h15.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".55"/>' +
+          '<path d="M8.6 20.6v1.1M15.4 20.6v1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".55"/>' +
+          '</svg>',
+      ],
+      [
+        'hammer',
+        'Mjolnir',
+        // The hammer: bevelled head, engraved band, wrapped haft, pommel ring.
+        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">' +
+          '<path d="M15.9 11.2l1.9-3.4-2.1-2.6H4.1L2.2 8l1.9 3.2z" fill="currentColor" opacity=".22"/>' +
+          '<path d="M3.2 3.4h11.4l2.5 2.4v4.2l-2.5 2.4H3.2L1.4 10V5.8z" fill="currentColor"/>' +
+          '<path d="M3.6 4.4h10.7l1.9 1.8H3.1z" fill="#ffffff" opacity=".28"/>' +
+          '<path d="M4.2 8.6c1.3-.7 2.2.2 2.9.9M8.2 8.6c1.3-.7 2.2.2 2.9.9M12.2 8.6c.9-.5 1.6 0 2.2.5" stroke="#0d1620" stroke-width=".9" stroke-linecap="round" opacity=".35"/>' +
+          '<path d="M9.4 12.2l3.2-1.1 5.6 8.4-3.1 1.2z" fill="currentColor"/>' +
+          '<path d="M10.1 14.4l3.1-1M11.5 16.6l3.1-1M12.9 18.8l3-1" stroke="#0d1620" stroke-width=".85" stroke-linecap="round" opacity=".45"/>' +
+          '<path d="M17.6 20.1a2.2 2.2 0 0 0 2.6-2.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".6"/>' +
+          '<circle cx="19.9" cy="18.6" r="1.5" stroke="currentColor" stroke-width="1.1" opacity=".7"/>' +
+          '</svg>',
+      ],
     ];
     tools.forEach(([id, label, svg]) => {
       const btn = h('button', { class: 'glass-tool' + (id === tool ? ' on' : ''), 'aria-label': label, title: label }) as HTMLButtonElement;
@@ -337,18 +467,18 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
 
   // Monsoon rain is a film the finger wipes away; winter is a sheet of ice
   // the finger cracks open (kept whole in iceFull so it can freeze back).
-  const mist = layer(width, height);
-  const ice = layer(width, height);
-  const iceFull = layer(width, height);
+  const mist = layer(width, height, density);
+  const ice = layer(width, height, density);
+  const iceFull = layer(width, height, density);
   if (season === 'winter') {
     frostSheet(ice, width, height);
-    iceFull.drawImage(ice.canvas, 0, 0);
+    iceFull.drawImage(ice.canvas, 0, 0, width, height);
   } else if (season === 'monsoon') {
     mist.fillStyle = 'rgba(150,178,198,0.3)';
     mist.fillRect(0, 0, width, height);
   }
-  const wiped = layer(width, height); // where the finger has been
-  const crackInk = layer(width, height); // cracks, masked onto the ice that remains
+  const wiped = layer(width, height, density); // where the finger has been
+  const crackInk = layer(width, height, density); // cracks, masked onto the ice that remains
   const shards: Shard[] = [];
   const strikes: Strike[] = [];
   // The sheet as the frame feels it: cells pinned to the border hold the rest
@@ -423,7 +553,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
 
 
   function paint(): void {
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.setTransform(density, 0, 0, density, 0, 0);
     c.clearRect(0, 0, width, height);
     if (season === 'winter' && shakePow > 0) {
       const age = Date.now() - shakeAt;
@@ -433,7 +563,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       } else shakePow = 0;
     }
     if (season === 'winter') {
-      c.drawImage(ice.canvas, 0, 0);
+      c.drawImage(ice.canvas, 0, 0, width, height);
       shards.forEach(paintShard);
       rings.forEach(paintRing);
       paintFrame();
@@ -441,9 +571,9 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       strikes.forEach(paintSwing);
       paintCharge();
     } else if (misted) {
-      c.drawImage(mist.canvas, 0, 0);
+      c.drawImage(mist.canvas, 0, 0, width, height);
       c.globalCompositeOperation = 'destination-out';
-      c.drawImage(wiped.canvas, 0, 0);
+      c.drawImage(wiped.canvas, 0, 0, width, height);
       c.globalCompositeOperation = 'source-over';
     }
     if (season === 'summer') paintShimmer();
@@ -712,7 +842,17 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
           solid[i] = local >= 1 ? 1 : solid[i];
           freeze[i] = local >= 1 ? 1 : 0;
           ice.globalAlpha = local;
-          ice.drawImage(iceFull.canvas, cx * CELL, cy * CELL, CELL, CELL, cx * CELL, cy * CELL, CELL, CELL);
+          ice.drawImage(
+            iceFull.canvas,
+            cx * CELL * density,
+            cy * CELL * density,
+            CELL * density,
+            CELL * density,
+            cx * CELL,
+            cy * CELL,
+            CELL,
+            CELL,
+          );
         }
         ice.globalAlpha = 1;
         if (reiceT >= 1) {
@@ -1210,7 +1350,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     reiceT = 0;
     brokenAt = 0;
     ice.clearRect(0, 0, width, height);
-    ice.drawImage(iceFull.canvas, 0, 0);
+    ice.drawImage(iceFull.canvas, 0, 0, width, height);
     solid.fill(1);
     freeze.fill(1);
   }
@@ -1356,9 +1496,9 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     strokeCracks('#0a2d4b', 2.2, 0.4);
     strokeCracks('#ffffff', 1.15, 1);
     crackInk.globalCompositeOperation = 'destination-in';
-    crackInk.drawImage(ice.canvas, 0, 0);
+    crackInk.drawImage(ice.canvas, 0, 0, width, height);
     crackInk.globalCompositeOperation = 'source-over';
-    ice.drawImage(crackInk.canvas, 0, 0);
+    ice.drawImage(crackInk.canvas, 0, 0, width, height);
     ice.globalCompositeOperation = 'destination-out';
     pieces.forEach((pts) => {
       tracePath(ice, pts);
@@ -1471,52 +1611,232 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     drawHammerShape(gx, gy, base, off, t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22));
   }
 
-  /** A sledgehammer: long haft, a great square head with a bright face. */
+  /** Mjolnir: a great bevelled head of steel, a leather-bound haft with
+   *  chevron bands of metal, and the strap that hangs from its pommel. */
   function drawHammerShape(gx: number, gy: number, base: number, off: number, alpha: number): void {
     c.save();
     c.globalAlpha = alpha;
     c.translate(gx, gy);
     c.rotate(base + off);
-    const wg = c.createLinearGradient(0, -7, 0, 7);
-    wg.addColorStop(0, '#a8743a');
-    wg.addColorStop(0.5, '#8a5c28');
-    wg.addColorStop(1, '#66401a');
-    c.fillStyle = wg;
+
+    // The strap, thrown back over the shoulder as the hammer swings.
+    c.strokeStyle = 'rgba(58,32,20,0.95)';
+    c.lineWidth = 5.4;
+    c.lineCap = 'round';
     c.beginPath();
-    c.moveTo(-8, -6.5);
-    c.lineTo(46, -5);
-    c.lineTo(46, 5);
-    c.lineTo(-8, 6.5);
-    c.quadraticCurveTo(-11, 0, -8, -6.5);
-    c.closePath();
-    c.fill();
-    c.fillStyle = '#4a2d12';
-    [30, 36, 42].forEach((wx) => c.fillRect(wx, -5.4, 3.4, 10.8));
-    c.fillStyle = '#5d3a1a';
-    c.beginPath();
-    c.arc(-8, 0, 6, 0, Math.PI * 2);
-    c.fill();
-    const hg = c.createLinearGradient(38, 0, 72, 0);
-    hg.addColorStop(0, '#7e99ae');
-    hg.addColorStop(0.5, '#a9c0d4');
-    hg.addColorStop(1, '#e8f2f9');
-    c.fillStyle = hg;
-    c.beginPath();
-    c.moveTo(40, -17);
-    c.lineTo(68, -17);
-    c.lineTo(72, -6);
-    c.lineTo(72, 6);
-    c.lineTo(68, 17);
-    c.lineTo(40, 17);
-    c.closePath();
-    c.fill();
-    c.strokeStyle = 'rgba(35,55,75,0.65)';
-    c.lineWidth = 1.2;
+    c.moveTo(-15, 1);
+    c.bezierCurveTo(-24, -4, -30, -13, -24, -22);
     c.stroke();
-    c.fillStyle = 'rgba(240,248,255,0.85)';
-    c.fillRect(66, -17, 6, 34);
-    c.fillStyle = 'rgba(40,60,85,0.20)';
-    c.fillRect(40, -17, 6, 34);
+    c.strokeStyle = 'rgba(126,76,44,0.95)';
+    c.lineWidth = 3.4;
+    c.beginPath();
+    c.moveTo(-15, 1);
+    c.bezierCurveTo(-24, -4, -30, -13, -24, -22);
+    c.stroke();
+
+    // The haft: leather, darker at its edges than down the middle.
+    const leather = c.createLinearGradient(0, -6, 0, 6);
+    leather.addColorStop(0, '#2c1509');
+    leather.addColorStop(0.42, '#8a4e2a');
+    leather.addColorStop(0.62, '#6d3a1e');
+    leather.addColorStop(1, '#2a1308');
+    c.fillStyle = leather;
+    c.beginPath();
+    c.moveTo(-16, -5.2);
+    c.lineTo(45, -4.4);
+    c.lineTo(45, 4.4);
+    c.lineTo(-16, 5.2);
+    c.quadraticCurveTo(-19.5, 0, -16, -5.2);
+    c.closePath();
+    c.fill();
+    // The seam of the wrap, and the grain of the leather under it.
+    c.strokeStyle = 'rgba(24,11,4,0.5)';
+    c.lineWidth = 0.7;
+    for (let gx2 = -12; gx2 < 42; gx2 += 3.6) {
+      // Fixed, not rolled: the haft must not shimmer as it swings.
+      const t = Math.abs(Math.sin(gx2 * 12.9898) * 43758.5453) % 1;
+      c.beginPath();
+      c.moveTo(gx2, -4.4 + t * 1.6);
+      c.lineTo(gx2 + 1.6 + t * 1.5, 4.4 - t * 1.6);
+      c.stroke();
+    }
+
+    // Bands of steel binding the wrap, each a chevron pointing at the head.
+    [-8, -1, 6, 13, 20, 27, 34].forEach((bx) => {
+      c.strokeStyle = 'rgba(18,26,34,0.55)';
+      c.lineWidth = 2.1;
+      c.beginPath();
+      c.moveTo(bx, -4.9);
+      c.lineTo(bx + 5, 0.5);
+      c.lineTo(bx, 5.9);
+      c.stroke();
+      const steel = c.createLinearGradient(bx, -5, bx + 5, 5);
+      steel.addColorStop(0, '#eaf2f9');
+      steel.addColorStop(0.5, '#9fb0c0');
+      steel.addColorStop(1, '#5c6b7a');
+      c.strokeStyle = steel;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(bx, -5.4);
+      c.lineTo(bx + 5, 0);
+      c.lineTo(bx, 5.4);
+      c.stroke();
+    });
+
+    // Pommel cap and its ring.
+    c.fillStyle = '#7f8f9e';
+    c.beginPath();
+    c.arc(-16.5, 0, 4.6, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = 'rgba(232,242,250,0.8)';
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.arc(-16.5, 0, 4.6, -2.4, 0.6);
+    c.stroke();
+    c.strokeStyle = '#aebac7';
+    c.lineWidth = 1.8;
+    c.beginPath();
+    c.arc(-22.5, -1.5, 2.6, 0, Math.PI * 2);
+    c.stroke();
+
+    // The collar where the haft meets the head.
+    const collar = c.createLinearGradient(0, -8, 0, 8);
+    collar.addColorStop(0, '#e8f1f8');
+    collar.addColorStop(0.45, '#93a3b3');
+    collar.addColorStop(1, '#46525f');
+    c.fillStyle = collar;
+    c.beginPath();
+    c.moveTo(42, -7.6);
+    c.lineTo(48, -6.6);
+    c.lineTo(48, 6.6);
+    c.lineTo(42, 7.6);
+    c.closePath();
+    c.fill();
+
+    // The head, lifted a little off the ice by its own shadow.
+    c.save();
+    c.shadowColor = 'rgba(8,18,28,0.5)';
+    c.shadowBlur = 9;
+    c.shadowOffsetX = 2;
+    c.shadowOffsetY = 5;
+    const steel = c.createLinearGradient(0, -18, 0, 18);
+    steel.addColorStop(0, '#e2ebf3');
+    steel.addColorStop(0.3, '#a9b7c4');
+    steel.addColorStop(0.62, '#6d7c8a');
+    steel.addColorStop(1, '#333e4a');
+    c.fillStyle = steel;
+    c.beginPath();
+    c.moveTo(47, -16);
+    c.lineTo(75, -16);
+    c.lineTo(81, -8.5);
+    c.lineTo(81, 8.5);
+    c.lineTo(75, 16);
+    c.lineTo(47, 16);
+    c.closePath();
+    c.fill();
+    c.restore();
+
+    // The far face, seen past the near one as a darker edge.
+    c.fillStyle = 'rgba(38,48,58,0.55)';
+    c.beginPath();
+    c.moveTo(75, -16);
+    c.lineTo(81, -8.5);
+    c.lineTo(81, 8.5);
+    c.lineTo(75, 16);
+    c.lineTo(72, 16);
+    c.lineTo(72, -16);
+    c.closePath();
+    c.fill();
+
+    // The polished top plate, bright along its rim.
+    const plate = c.createLinearGradient(47, -16, 81, -8);
+    plate.addColorStop(0, '#f4f9fd');
+    plate.addColorStop(1, '#b6c5d2');
+    c.fillStyle = plate;
+    c.beginPath();
+    c.moveTo(47, -16);
+    c.lineTo(75, -16);
+    c.lineTo(78.5, -12);
+    c.lineTo(48.5, -12);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.85)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(48.5, -12);
+    c.lineTo(78.5, -12);
+    c.stroke();
+
+    // The engraved panel on the near face: knotwork, cut and then polished.
+    c.fillStyle = 'rgba(58,71,84,0.5)';
+    c.fillRect(52, -9.5, 20, 19);
+    c.strokeStyle = 'rgba(226,238,248,0.45)';
+    c.lineWidth = 1;
+    c.strokeRect(52, -9.5, 20, 19);
+    const knot = (shift: number, color: string, weight: number) => {
+      c.strokeStyle = color;
+      c.lineWidth = weight;
+      [-4.6, 0, 4.6].forEach((ky, n) => {
+        c.beginPath();
+        c.moveTo(53.5 + shift, ky + 2.4);
+        c.bezierCurveTo(58 + shift, ky - 2.6, 64 + shift, ky + 3.4, 66.5 + shift, ky - 1.2);
+        c.bezierCurveTo(69 + shift, ky - 4.4, 71 + shift, ky + 2.2, 70 + shift, ky + 2.6);
+        c.stroke();
+        if (n === 1) {
+          c.beginPath();
+          c.arc(62 + shift, ky, 2.1, 0.4, 5.2);
+          c.stroke();
+        }
+      });
+    };
+    knot(0.9, 'rgba(20,28,36,0.4)', 1.5);
+    knot(0, 'rgba(238,246,253,0.6)', 1.1);
+
+    // The chamfers along the top and bottom edges, catching the light.
+    c.fillStyle = 'rgba(255,255,255,0.4)';
+    c.beginPath();
+    c.moveTo(47, -16);
+    c.lineTo(75, -16);
+    c.lineTo(72, -13.4);
+    c.lineTo(48.6, -13.4);
+    c.closePath();
+    c.fill();
+    c.fillStyle = 'rgba(16,24,32,0.35)';
+    c.beginPath();
+    c.moveTo(47, 16);
+    c.lineTo(75, 16);
+    c.lineTo(72, 13.4);
+    c.lineTo(48.6, 13.4);
+    c.closePath();
+    c.fill();
+
+    // The striking face at the far end, with its bright lip.
+    const face = c.createLinearGradient(81, 0, 75, 0);
+    face.addColorStop(0, 'rgba(214,228,240,0.85)');
+    face.addColorStop(1, 'rgba(90,104,118,0.2)');
+    c.fillStyle = face;
+    c.beginPath();
+    c.moveTo(81, -8.5);
+    c.lineTo(81, 8.5);
+    c.lineTo(76.5, 10.5);
+    c.lineTo(76.5, -10.5);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.9)';
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.moveTo(81, -8.5);
+    c.lineTo(81, 8.5);
+    c.stroke();
+
+    // A last cold rim of light along the whole silhouette.
+    c.strokeStyle = 'rgba(212,232,248,0.55)';
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.moveTo(47, -16);
+    c.lineTo(75, -16);
+    c.lineTo(81, -8.5);
+    c.stroke();
     c.restore();
   }
 
