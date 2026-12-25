@@ -58,12 +58,12 @@ export interface Settings {
 }
 
 /**
- * What this device starts with. A modern phone opens with every effect on. An
- * older one — the Galaxy J7 family, or anything before Android 7 — used to open
- * with every effect off, which read as "this phone gets nothing". It now opens
- * with the cheap half on (board puffs, celebrations, glide, screen fades) and
- * only the expensive half waiting: the painted sky, its motion, the window
- * glass and the tilt. Every switch stays available either way.
+ * What this phone is recommended, offered when the player asks for it with
+ * "Reset to device recommendation" — never applied by itself. A modern phone
+ * gets every effect; an older one — the Galaxy J7 family, or anything before
+ * Android 7 — gets the cheap half (board effects, celebrations, the glide,
+ * screen fades) and leaves the painted sky, its motion, the window glass and
+ * the tilt for the player to try.
  */
 export function presetDefaults() {
   if (devicePreset() === 'normal') {
@@ -100,7 +100,17 @@ const DEFAULTS: Settings = {
   seasonIcon: true,
   ambience: false,
   performance: false,
-  ...presetDefaults(),
+  // Every effect starts off, on every phone: the app never decides for the
+  // player what to show. The device recommendation is one tap away in Settings
+  // and nothing here is locked — each switch can be turned on.
+  weather: false,
+  sceneMotion: false,
+  windowGlass: false,
+  tilt: false,
+  surprises: false,
+  boardFx: false,
+  screenFx: false,
+  moveAnim: false,
 };
 
 const savedFx = readJson<Partial<Settings> & { effects?: boolean }>('p2pawn.settings', {});
@@ -114,13 +124,6 @@ if (savedFx.effects === false) {
   if (savedFx.boardFx === undefined) settings.boardFx = false;
 }
 delete (settings as { effects?: boolean }).effects;
-
-// A phone that ran an older build saved every effect as off — that was the
-// preset talking, not the player. When all eight are off and performance mode
-// is not the reason, the current preset is applied once; the next save keeps
-// whatever the player chooses from there.
-const fxKeys = ['weather', 'sceneMotion', 'windowGlass', 'tilt', 'surprises', 'boardFx', 'screenFx', 'moveAnim'] as const;
-if (!settings.performance && fxKeys.every((key) => settings[key] === false)) Object.assign(settings, presetDefaults());
 
 export function saveSettings(patch: Partial<Settings>): void {
   Object.assign(settings, patch);

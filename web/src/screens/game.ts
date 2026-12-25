@@ -23,6 +23,7 @@ import { calmWeather } from '../ui/weather.ts';
 import { burst, clearFx, puff } from '../ui/fx.ts';
 import { arrive, castle, celebrate, checkFlare, clash, rise, sweat } from '../ui/celebrate.ts';
 import { boardFxOn, syncAmbience } from '../app/effects.ts';
+import { setPerformanceMode } from '../app/perf.ts';
 import { calmAmbience } from '../ui/ambience.ts';
 import { currentSeason } from '../app/season.ts';
 import { home, pop, type Screen } from '../app/router.ts';
@@ -284,7 +285,8 @@ export function gameScreen(ctl: Controller): Screen {
     }
     const over = !!ctl.game.result;
     // Rebuild only on change, so a tap is never lost to a redraw.
-    const key = over + ctl.resignLabel() + unreadChat + voiceState + ctl.canUndo() + (peer ? '' : 's');
+    const key =
+      over + ctl.resignLabel() + unreadChat + voiceState + ctl.canUndo() + (peer ? '' : 's') + 'p' + settings.performance;
     if (key === actionsKey) return;
     actionsKey = key;
     fill(
@@ -301,6 +303,12 @@ export function gameScreen(ctl: Controller): Screen {
             // beside the moves (see Moves › Take back); on a shared phone it
             // earns its own button.
             !peer && ctl.canUndo() ? actionButton('Undo', 'undo', takeBack) : null,
+            // A game that starts to lag is fixed here, without leaving it.
+            actionButton(settings.performance ? 'Effects' : 'Fast', 'bolt', () => {
+              setPerformanceMode(!settings.performance);
+              actionsKey = '';
+              renderActions();
+            }),
           ],
       peer
         ? actionButton(

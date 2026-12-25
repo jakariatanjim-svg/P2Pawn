@@ -42,7 +42,7 @@ Only Lichess needs an account.
 | 🏁 | **Endings that differ.** A win, a loss or a draw each close on their own card, changed by the season, the result and the game itself. |
 | 📜 | **A history that keeps everything.** Every finished game stays with its moves and its PGN. Filter to the ones you won, lost, drew, played against the computer or played with friends, replay any match move by move, copy the PGN, or clear old ones in a batch. |
 | 🌦 | **Six seasons of Bangladesh.** The app follows the Bangla calendar, so the home screen, the board and the splash you open it with wear the season's colours, weather and sounds. Pin a season in Settings, or turn the effects off. |
-| ❄️ | **Weather worth watching.** Snow falls through winter, frost creeps over the window, autumn leaves catch on the glass and birds cross the sky in their own patterns. Each effect has its own switch. |
+| ❄️ | **Weather worth watching.** Snow falls through winter, frost creeps over the window, autumn leaves catch on the glass and birds cross the sky in their own patterns. Each effect has its own switch, the app opens light with them off, and a **Fast** button inside the game turns them all off the moment a phone starts to lag. |
 | 🎨 | **Four piece sets.** Choose Tatiana, Caliente, Modern or Classic in Settings, and let the icon follow the season too. |
 | 👥 | **Friends and an inbox.** Add a friend by their public ID, accept requests and send invitations from the Friends tab, and let messages wait in an inbox while you are away. |
 | 🎙 | **Talk while you play.** In a game with a friend over the internet, a microphone button turns your voice on and off. |

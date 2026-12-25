@@ -11,7 +11,6 @@ import {
   type PieceSet,
   type TableMode,
 } from '../app/store.ts';
-import { devicePreset } from '../app/device.ts';
 import { pieceUrl } from '../ui/board.ts';
 import { visitorTotal } from '../ui/glass.ts';
 import { applySeason, currentFestival, currentSeason, currentSky, preview, SEASONS, type SeasonId } from '../app/season.ts';
@@ -275,9 +274,7 @@ export function settingsScreen(): Screen {
         h(
           'p',
           { class: 'muted' },
-          devicePreset() === 'normal'
-            ? 'Every effect starts on. These switches are yours.'
-            : 'Every effect starts off on this phone, so it stays light. Each switch still works — turn on whatever you want to see.',
+          'Every effect starts off, so the app opens light on any phone. Nothing here is locked: turn on whatever you like. Reset brings back what suits this phone, and a game that starts to lag has a Fast switch inside it.',
         ),
         performanceToggle,
         group(

@@ -2,6 +2,7 @@ import './polyfills.ts';
 import { back, push, reset } from './app/router.ts';
 import { applySeason } from './app/season.ts';
 import { initEffects } from './app/effects.ts';
+import { watchLag } from './app/perf.ts';
 import { isApp, onNative, takeLaunchUrl } from './app/platform.ts';
 import { finishLogin } from './net/lichess-api.ts';
 import { homeScreen } from './screens/home.ts';
@@ -27,6 +28,8 @@ onNative('open', (event) => openLink(event.url));
 
 applySeason();
 initEffects();
+// If the phone starts to drop frames with effects on, the player is asked once.
+watchLag();
 // The sky moves on with the clock.
 setInterval(applySeason, 5 * 60 * 1000);
 // A phone left open overnight may wake up in the next season.
