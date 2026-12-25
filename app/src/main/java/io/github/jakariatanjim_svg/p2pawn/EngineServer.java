@@ -68,9 +68,9 @@ final class EngineServer {
         this.assets = assets;
         this.context = context;
         maiaRoot = new File(context.getFilesDir(), "engine/maia");
-        // Older builds could download a full Stockfish engine; nothing reads
-        // it any more, so that folder is cleared once instead of sitting in
-        // this app's storage for ever.
+        // Older builds could download a second, much larger engine; nothing
+        // reads it any more, so that folder is cleared once instead of sitting
+        // in this app's storage for ever.
         deleteTree(new File(context.getFilesDir(), "engine/full"));
         server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         port = server.getLocalPort();

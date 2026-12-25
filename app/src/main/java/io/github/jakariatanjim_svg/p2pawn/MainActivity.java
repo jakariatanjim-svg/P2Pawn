@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false); // assets stay readable
         settings.setAllowContentAccess(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        // The Stockfish worker is served from this phone's loopback address
+        // The engine worker is served from this phone's loopback address
         // (EngineServer); the page itself stays on the file origin.
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 

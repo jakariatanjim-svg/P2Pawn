@@ -1,6 +1,6 @@
 // Rodent IV 0.33 (browser build, web/static/engine/rodent.js + .wasm) in a
-// Web Worker, spoken to over UCI like Stockfish. This is the computer
-// opponent built into the app and used by default.
+// Web Worker, spoken to over the UCI protocol. This is the computer opponent
+// built into the app and used by default.
 //
 // Rodent plays weaker by its own UCI_Elo limiting (800 to 2800), thinking
 // more slowly and judging more blurry as the rating falls. It cannot go under
