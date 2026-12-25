@@ -144,7 +144,10 @@ export function gameScreen(ctl: Controller): Screen {
 
   function renderPlayer(bar: PlayerBar, color: Color, taken: ReturnType<typeof captured>): void {
     const player = ctl.player(color);
-    bar.avatar.className = 'avatar ' + color; // the circle shows which side they play
+    // The glasses are a class on the avatar, and this line rewrites that class
+    // on every tick — so carry the smirk across the redraw instead of losing it.
+    const pleased = bar.avatar.classList.contains('pleased');
+    bar.avatar.className = 'avatar ' + color + (pleased ? ' pleased' : ''); // the circle shows which side they play
     setText(bar.name, player.rating ? player.name + ' (' + player.rating + ')' : player.name);
     const lead = color === 'w' ? taken.lead : -taken.lead;
     const list = taken[color].slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));

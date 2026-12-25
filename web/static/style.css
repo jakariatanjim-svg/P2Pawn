@@ -2407,6 +2407,19 @@ input.code-input {
   margin: 0 6px 4px 0;
 }
 
+/* Three actions have to share a phone's width: a touch lower and tighter than
+   a full-size button, but still a 40px target. */
+.friend-acts .btn {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.friend-acts .icon-btn {
+  width: 40px;
+  height: 40px;
+}
+
 /* ----------------------------------------------------------- messages */
 
 .inbox {
