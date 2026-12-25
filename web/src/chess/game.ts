@@ -136,7 +136,9 @@ export class Game {
    */
   premoveTargets(from: Square): Square[] {
     const piece = this.chess.get(from);
-    if (!piece || piece.color !== this.turn()) return [];
+    // Asked about our own piece while the opponent is to move, so the side to
+    // move says nothing about whether this square has a piece worth aiming.
+    if (!piece) return [];
     const file = 'abcdefgh';
     const to = (f: number, r: number): Square | null =>
       f >= 0 && f < 8 && r >= 0 && r < 8 ? ((file[f] + (r + 1)) as Square) : null;
