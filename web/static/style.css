@@ -67,7 +67,7 @@ body {
   top: 10px;
   left: 50%;
   z-index: 1;
-  padding: 3px 14px;
+  padding: 4px 14px;
   border-radius: 999px;
   background: rgba(8, 10, 20, 0.7);
   color: #ffffff;
@@ -87,7 +87,7 @@ body {
   color: #ffffff;
   font-size: 13px;
   text-align: center;
-  padding: 6px 0;
+  padding: 8px 0;
   background: rgba(10, 18, 26, 0.26);
   pointer-events: none;
   transition: opacity 0.6s;
@@ -266,7 +266,7 @@ img {
   display: flex;
   align-items: center;
   height: 56px;
-  padding: 0 4px;
+  padding: 0 8px;
   box-shadow: inset 0 -1px 0 var(--line);
 }
 
@@ -290,7 +290,7 @@ img {
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 4px 16px 80px;
+  padding: 8px 16px 72px;
   -webkit-animation: rise 260ms var(--ease);
   animation: rise 260ms var(--ease);
 }
@@ -393,7 +393,7 @@ img {
   min-width: 56px;
   min-height: 44px;
   margin: 4px;
-  padding: 0 18px;
+  padding: 0 16px;
   touch-action: manipulation;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -534,31 +534,31 @@ input[type='text']:focus {
 }
 
 .section h2 {
-  margin: 28px 0 8px;
+  margin: 32px 0 12px;
   font: 400 26px/1.2 var(--serif);
 }
 
 /* Settings reads as chapters: a quiet title, a hairline, then what it holds. */
 .settings-page section + section {
-  margin-top: 10px;
-  padding-top: 22px;
+  margin-top: 8px;
+  padding-top: 24px;
   border-top: 1px solid var(--line);
 }
 
 .settings-page .section h2 {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 20px;
 }
 
 /* One kind of setting inside a chapter, named in the quietest voice there is. */
 .group {
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 .group-name {
   display: flex;
   align-items: center;
-  margin: 0 0 4px;
+  margin: 0 0 8px;
   color: var(--text-3);
   font-size: 13px;
   font-weight: 500;
@@ -569,7 +569,7 @@ input[type='text']:focus {
   content: '';
   flex: 1;
   height: 1px;
-  margin-left: 10px;
+  margin-left: 12px;
   background: var(--line);
 }
 
@@ -590,8 +590,8 @@ input[type='text']:focus {
 /* The switch that turns everything else off stands apart, with its reason. */
 .toggle.master {
   margin-top: 12px;
-  padding-top: 13px;
-  padding-bottom: 13px;
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 
 .row {
@@ -602,6 +602,7 @@ input[type='text']:focus {
 
 .row > * {
   margin-right: 8px;
+  margin-bottom: 8px;
 }
 
 .row > *:last-child {
@@ -814,7 +815,7 @@ summary {
 .dots i {
   width: 6px;
   height: 6px;
-  margin-left: 6px;
+  margin-left: 8px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.45);
   transition: width 240ms var(--ease), background-color 240ms var(--ease);
@@ -841,8 +842,8 @@ summary {
 
 .mode {
   min-height: 84px;
-  margin-top: 10px;
-  padding: 14px;
+  margin-top: 12px;
+  padding: 16px;
   border-radius: 22px;
   transition: transform 160ms var(--ease), background-color 160ms var(--ease),
     border-color 160ms var(--ease);
@@ -1035,7 +1036,7 @@ summary {
 }
 
 .computer-detail {
-  margin: 10px 4px 4px;
+  margin: 12px 4px 4px;
   color: var(--text-2);
   font-size: 15px;
   line-height: 1.4;
@@ -1062,7 +1063,7 @@ summary {
   -webkit-box-pack: center;
   -webkit-justify-content: center;
   justify-content: center;
-  margin: 18px 0 2px;
+  margin: 16px 0 4px;
 }
 
 .wait-knight {
@@ -1210,7 +1211,7 @@ input.code-input {
   width: 100%;
   min-height: 56px;
   margin: 4px 0;
-  padding: 6px 6px 6px 8px;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--panel);
@@ -1282,7 +1283,7 @@ input.code-input {
   flex: none;
   min-width: 88px;
   margin-left: 8px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-radius: 14px;
   background: rgba(0, 0, 0, 0.32);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
@@ -1302,7 +1303,7 @@ input.code-input {
 .board {
   position: relative;
   flex: none;
-  margin: 6px 0;
+  margin: 8px 0;
   border-radius: 4px;
 }
 
@@ -1726,7 +1727,7 @@ input.code-input {
 .sheet {
   max-width: 520px;
   max-height: 85%;
-  padding: 12px 16px 20px;
+  padding: 12px 16px 24px;
   border-bottom: 0;
   border-radius: 28px 28px 0 0;
   -webkit-animation: rise 240ms var(--ease);
@@ -1787,7 +1788,7 @@ input.code-input {
 }
 
 .toast-btn {
-  margin-left: 10px;
+  margin-left: 12px;
   min-height: 40px;
   padding: 8px 16px;
   border: 0;
