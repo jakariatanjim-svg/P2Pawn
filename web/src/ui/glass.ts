@@ -158,16 +158,17 @@ function growFrost(limbs: number[][], x: number, y: number, angle: number, len: 
     const nx = px + Math.cos(a) * step;
     const ny = py + Math.sin(a) * step;
     bucket.push(px, py, nx, ny);
-    if (depth === 0) {
-      // The last generation feathers over: three needles off every twig.
-      [1, -1].forEach((side) => {
-        for (let k = 0; k < 3; k++) {
-          const bar = random(4.5, 9) * (1 - (i / steps) * 0.4);
-          const ba = a + side * (0.85 + k * 0.28);
-          bucket.push(nx, ny, nx + Math.cos(ba) * bar, ny + Math.sin(ba) * bar);
-        }
-      });
-    }
+    // Every twig carries needles, at every depth: a bare stem reads as a
+    // scratch on the glass, and frost never grows a naked line.
+    const needles = depth === 0 ? 3 : 2;
+    const longest = depth === 0 ? 9 : 7 - depth * 1.2;
+    [1, -1].forEach((side) => {
+      for (let k = 0; k < needles; k++) {
+        const bar = random(longest * 0.5, longest) * (1 - (i / steps) * 0.35);
+        const ba = a + side * (0.85 + k * 0.28);
+        bucket.push(nx, ny, nx + Math.cos(ba) * bar, ny + Math.sin(ba) * bar);
+      }
+    });
     px = nx;
     py = ny;
   }
@@ -204,80 +205,111 @@ function frostSheet(c: CanvasRenderingContext2D, width: number, height: number):
   c.fillStyle = veil;
   c.fillRect(0, 0, width, height);
 
+  /** The shoreline where new ice meets clear glass: one smooth wander, then a
+   *  fine jitter on top, so no two stretches of the front are the same. */
+  const edgePath = (w: number, h: number, n: number): Array<[number, number]> => {
+    const pts: Array<[number, number]> = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const x = w * (1 - t) * (1 - 0.3 * Math.sin(Math.PI * t));
+      const y = h * t * (1 - 0.22 * Math.sin(Math.PI * t));
+      pts.push([x + random(-w * 0.035, w * 0.035), y + random(-h * 0.035, h * 0.035)]);
+    }
+    return pts;
+  };
+
   /** One corner of ice, drawn in local coordinates with its mass at 0,0. */
   const corner = (w: number, h: number): void => {
-    const edge: Array<[number, number]> = [
-      [w, 0],
-      [w * 0.86, h * 0.2],
-      [w * 0.66, h * 0.38],
-      [w * 0.54, h * 0.6],
-      [w * 0.28, h * 0.78],
-      [0, h],
-    ].map(([x, y]) => [x + random(-w * 0.06, w * 0.06), y + random(-h * 0.06, h * 0.06)]);
+    const edge = edgePath(w, h, 30);
+    const shape = (): void => {
+      c.beginPath();
+      c.moveTo(0, 0);
+      edge.forEach(([x, y]) => c.lineTo(x, y));
+      c.closePath();
+    };
 
-    // The body: white where the light reaches, deep blue where the ice is thick.
-    const body = c.createLinearGradient(0, 0, w * 0.9, h * 0.9);
-    body.addColorStop(0, 'rgba(248,254,255,0.5)');
-    body.addColorStop(0.45, 'rgba(198,233,252,0.3)');
-    body.addColorStop(1, 'rgba(126,182,222,0.34)');
-    c.beginPath();
-    c.moveTo(0, 0);
-    edge.forEach(([x, y]) => c.lineTo(x, y));
-    c.lineTo(0, 0);
-    c.closePath();
+    // The body: white where the light reaches, cold blue where it thickens.
+    const body = c.createLinearGradient(0, 0, w * 0.85, h * 0.85);
+    body.addColorStop(0, 'rgba(248,254,255,0.44)');
+    body.addColorStop(0.45, 'rgba(198,233,252,0.22)');
+    body.addColorStop(1, 'rgba(126,182,222,0.3)');
+    shape();
     c.fillStyle = body;
     c.fill();
 
-    // Rime thickens the mass: grit, densest near the corner that froze first.
     c.save();
-    c.beginPath();
-    c.moveTo(0, 0);
-    edge.forEach(([x, y]) => c.lineTo(x, y));
-    c.closePath();
+    shape();
     c.clip();
-    for (let i = 0; i < 260; i++) {
+
+    // Inside the ice: planes and grains, so it is a solid and not a flat tint.
+    c.lineWidth = 0.7;
+    for (let i = 0; i < 90; i++) {
       const px = random(0, w);
       const py = random(0, h);
-      const r = random(0.5, 1.7);
+      const angle = random(-0.9, -0.4) + (Math.random() < 0.3 ? Math.PI : 0);
+      const len = random(10, 46);
+      c.strokeStyle = 'rgba(255,255,255,' + random(0.06, 0.22).toFixed(3) + ')';
+      c.beginPath();
+      c.moveTo(px, py);
+      c.lineTo(px + Math.cos(angle) * len, py + Math.sin(angle) * len);
+      c.stroke();
+    }
+
+    // Rime thickens the mass: grit, densest near the corner that froze first.
+    for (let i = 0; i < 520; i++) {
+      const px = random(0, w);
+      const py = random(0, h);
       const near = 1 - Math.min(1, Math.sqrt(px * px + py * py) / (w * 0.9));
-      disc(c, px, py, r, 'rgba(255,255,255,' + (0.12 + near * 0.5).toFixed(3) + ')');
+      disc(c, px, py, random(0.5, 1.8), 'rgba(255,255,255,' + (0.1 + near * 0.55).toFixed(3) + ')');
     }
     c.restore();
 
-    // The growing front: a bright cut edge with teeth of new crystal on it.
-    c.strokeStyle = 'rgba(255,255,255,0.75)';
-    c.lineWidth = 1.8;
+    // The front: short cuts of bright edge with gaps, never one clean line.
     c.lineCap = 'round';
-    c.beginPath();
-    c.moveTo(w, 0);
-    edge.forEach(([x, y]) => c.lineTo(x, y));
-    c.lineTo(0, h);
-    c.stroke();
+    for (let i = 0; i < edge.length - 1; i++) {
+      if (Math.random() < 0.12) continue;
+      const [x1, y1] = edge[i];
+      const [x2, y2] = edge[i + 1];
+      c.strokeStyle = 'rgba(255,255,255,' + random(0.3, 0.72).toFixed(3) + ')';
+      c.lineWidth = random(0.9, 2.4);
+      c.beginPath();
+      c.moveTo(x1, y1);
+      c.lineTo(x2, y2);
+      c.stroke();
+    }
+
+    // Teeth of new crystal, and a crust of rime right on the edge.
     for (let i = 0; i < edge.length - 1; i++) {
       const [x1, y1] = edge[i];
       const [x2, y2] = edge[i + 1];
-      const steps = 4;
-      for (let k = 0; k < steps; k++) {
-        const t = (k + 0.5) / steps;
-        const x = x1 + (x2 - x1) * t;
-        const y = y1 + (y2 - y1) * t;
-        const tooth = random(2.5, 7);
-        const a = Math.atan2(y2 - y1, x2 - x1) + Math.PI / 2; // out of the mass
-        c.strokeStyle = 'rgba(255,255,255,' + random(0.35, 0.7).toFixed(3) + ')';
-        c.lineWidth = random(0.7, 1.4);
+      const out = Math.atan2(y2 - y1, x2 - x1) + Math.PI / 2;
+      for (let k = 0; k < 2; k++) {
+        const at = (k + 0.5) / 2;
+        const x = x1 + (x2 - x1) * at;
+        const y = y1 + (y2 - y1) * at;
+        const tooth = random(2.5, 6.5);
+        c.strokeStyle = 'rgba(255,255,255,' + random(0.3, 0.65).toFixed(3) + ')';
+        c.lineWidth = random(0.7, 1.3);
         c.beginPath();
         c.moveTo(x, y);
-        c.lineTo(x + Math.cos(a) * tooth, y + Math.sin(a) * tooth);
+        c.lineTo(x + Math.cos(out) * tooth, y + Math.sin(out) * tooth);
         c.stroke();
+      }
+      for (let k = 0; k < 5; k++) {
+        const at = Math.random();
+        const back = random(0.5, 9);
+        const x = x1 + (x2 - x1) * at - Math.cos(out) * back;
+        const y = y1 + (y2 - y1) * at - Math.sin(out) * back;
+        disc(c, x, y, random(0.6, 1.6), 'rgba(255,255,255,' + random(0.25, 0.6).toFixed(3) + ')');
       }
     }
 
-    // Ferns reach off the rim into the clear glass, thinning as they go.
+    // Ferns reach off the front into the clear glass, thinning as they go.
     const limbs: number[][] = [];
-    edge.forEach(([x, y], index) => {
-      if (index % 2) return;
-      growFrost(limbs, x, y, Math.atan2(y, x) + random(-0.4, 0.4), random(short * 0.3, short * 0.5), 3);
-    });
+    for (let i = 2; i < edge.length - 2; i += 7) {
+      const [x, y] = edge[i];
+      growFrost(limbs, x, y, Math.atan2(y, x) + random(-0.35, 0.35), random(short * 0.26, short * 0.44), 3);
+    }
     for (let depth = limbs.length - 1; depth >= 0; depth--) {
       const segs = limbs[depth];
       if (!segs) continue;
@@ -294,12 +326,12 @@ function frostSheet(c: CanvasRenderingContext2D, width: number, height: number):
 
   // Top-left, then bottom-right, turned about to save a second drawing.
   c.save();
-  corner(width * 0.62, height * 0.66);
+  corner(width * 0.5, height * 0.56);
   c.restore();
   c.save();
   c.translate(width, height);
   c.scale(-1, -1);
-  corner(width * 0.58, height * 0.64);
+  corner(width * 0.46, height * 0.52);
   c.restore();
 
   // Water caught under the ice: round beads, cold rim, one catch of light.
