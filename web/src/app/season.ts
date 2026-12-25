@@ -175,7 +175,9 @@ const watchers: Array<() => void> = [];
 export function applySeason(): void {
   const season = currentSeason();
   const festival = currentFestival();
-  const key = season.id + ' ' + settings.weather + ' ' + currentSky() + ' ' + (festival && festival.id);
+  // Performance mode draws no weather at all, whatever the weather switch says.
+  const sky = settings.weather && !settings.performance;
+  const key = season.id + ' ' + sky + ' ' + currentSky() + ' ' + (festival && festival.id);
   if (key === shown) return;
   shown = key;
   if (!style) {
@@ -183,7 +185,7 @@ export function applySeason(): void {
     document.head.appendChild(style);
   }
   style.textContent = themeCss(season);
-  showWeather(settings.weather ? season.id : null, currentSky());
+  showWeather(sky ? season.id : null, currentSky());
   watchers.slice().forEach((watch) => watch());
 }
 

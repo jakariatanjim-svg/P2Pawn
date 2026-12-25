@@ -259,6 +259,20 @@ img {
   animation: none !important;
 }
 
+/* Performance mode: nothing on the page moves, and the weather is not drawn. */
+.perf-mode *,
+.perf-mode *::before,
+.perf-mode *::after {
+  -webkit-animation: none !important;
+  animation: none !important;
+  -webkit-transition: none !important;
+  transition: none !important;
+}
+
+.perf-mode .weather {
+  display: none !important;
+}
+
 .bar {
   flex: none;
   display: flex;

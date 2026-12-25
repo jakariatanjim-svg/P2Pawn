@@ -1,6 +1,7 @@
 // The season's weather, drawn on one canvas behind the whole app: fog and dew in
 // winter, rain in the monsoon, falling flowers in summer and spring.
 import type { SeasonId } from '../app/season.ts';
+import { settings } from '../app/store.ts';
 import type { SkyTime } from './scene.ts';
 
 export type Kind =
@@ -120,6 +121,7 @@ function blurred(kind: Kind): HTMLCanvasElement {
 }
 
 export function motionAllowed(): boolean {
+  if (settings.performance) return false;
   return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
 

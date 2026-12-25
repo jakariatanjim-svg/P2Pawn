@@ -22,7 +22,7 @@ import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
 import { BUILT_IN_RODENT_VERSION } from '../play/rodent.ts';
 import { compareMaiaVersions, fetchMaiaRelease, type MaiaRelease } from '../play/maia.ts';
-import { applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
+import { applyPerformance, applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { nameField } from './peer-form.ts';
 
@@ -84,7 +84,8 @@ export function settingsScreen(): Screen {
 
   /** Back to what this device was recommended, switches and all. */
   function resetPreset(): void {
-    saveSettings(presetDefaults());
+    saveSettings({ ...presetDefaults(), performance: false });
+    applyPerformance();
     applySeason();
     applyScreenFx();
     replace(settingsScreen());
@@ -285,7 +286,8 @@ export function settingsScreen(): Screen {
           syncAmbience();
         }),
         toggle('Season sounds', settings.ambience, (value) => {
-          saveSettings({ ambience: value });
+          saveSettings({ ambience: value, performance: value ? false : settings.performance });
+          applyPerformance();
           syncAmbience();
         }),
         toggle('Show possible moves', settings.legalMoves, (value) => saveSettings({ legalMoves: value })),
@@ -307,7 +309,10 @@ export function settingsScreen(): Screen {
             (value) => saveSettings({ table: value }),
           ),
         ),
-        toggle('Piece movement', settings.moveAnim, (value) => saveSettings({ moveAnim: value })),
+        toggle('Piece movement', settings.moveAnim, (value) => {
+          saveSettings({ moveAnim: value, performance: value ? false : settings.performance });
+          applyPerformance();
+        }),
       ),
       section(
         'Motion & effects',
@@ -318,14 +323,48 @@ export function settingsScreen(): Screen {
             PRESET_NAMES[devicePreset()] +
             ' preset, chosen for how it runs. Every switch below is yours — turn any of them on or off, even if the device lags a little.',
         ),
+        toggle('Performance mode', settings.performance, (value) => {
+          if (value) {
+            saveSettings({
+              performance: true,
+              weather: false,
+              surprises: false,
+              boardFx: false,
+              screenFx: false,
+              moveAnim: false,
+              ambience: false,
+            });
+          } else {
+            saveSettings({ performance: false });
+          }
+          applyPerformance();
+          applyScreenFx();
+          applySeason();
+          syncAmbience();
+          replace(settingsScreen());
+          toast(value ? 'Every effect is off now' : 'Effects are back');
+        }),
+        h(
+          'p',
+          { class: 'muted' },
+          'One switch for a phone that lags: the sky, the surprises, the board effects, the screen transitions and the season sound all stop, and the board stays plain. Turning any effect back on below leaves this mode.',
+        ),
         toggle('Sky weather', settings.weather, (value) => {
-          saveSettings({ weather: value });
+          saveSettings({ weather: value, performance: value ? false : settings.performance });
+          applyPerformance();
           applySeason();
         }),
-        toggle('Season surprises', settings.surprises, (value) => saveSettings({ surprises: value })),
-        toggle('Board effects', settings.boardFx, (value) => saveSettings({ boardFx: value })),
+        toggle('Season surprises', settings.surprises, (value) => {
+          saveSettings({ surprises: value, performance: value ? false : settings.performance });
+          applyPerformance();
+        }),
+        toggle('Board effects', settings.boardFx, (value) => {
+          saveSettings({ boardFx: value, performance: value ? false : settings.performance });
+          applyPerformance();
+        }),
         toggle('Screen transitions', settings.screenFx, (value) => {
-          saveSettings({ screenFx: value });
+          saveSettings({ screenFx: value, performance: value ? false : settings.performance });
+          applyPerformance();
           applyScreenFx();
         }),
         h('div', { class: 'row' }, button('Reset to device recommendation', resetPreset, 'ghost')),
