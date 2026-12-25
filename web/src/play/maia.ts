@@ -1,7 +1,7 @@
 // MAIA (Maia-3 5M via the maia3-web browser worker) — an optional engine
 // downloaded on request from Settings, never built into the app. It lives
-// in this app's own storage and is served by the app from loopback, like
-// the downloaded Stockfish files were. The worker runs the model through
+// in this app's own storage and is served by the app from loopback, exactly
+// as the built-in Rodent worker is. The worker runs the model through
 // ONNX Runtime Web and answers with a probability for every legal move:
 // the chance that a human of the chosen rating would play it. A move is
 // sampled from those probabilities, so MAIA plays like a person at that
@@ -12,7 +12,7 @@
 import { Chess } from 'chess.js';
 import { engineBaseUrl } from '../app/platform.ts';
 import { fetchAssets, fetchTag } from '../app/releases.ts';
-import type { EngineResult, ResolvedLevel } from './stockfish.ts';
+import type { EngineResult, ResolvedLevel } from './levels.ts';
 
 /** Files the worker needs beside it, all served from the same folder. */
 export const MAIA_FILES = [

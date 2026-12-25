@@ -13,7 +13,7 @@ import { motionAllowed, onTilt } from '../ui/weather.ts';
 import { sceneMotionOn, tiltOn, windowOn } from '../app/effects.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
 import { ComputerController, savedComputerGame } from '../play/computer.ts';
-import { resolveLevel } from '../play/stockfish.ts';
+import { resolveLevel } from '../play/levels.ts';
 import { gameScreen } from './game.ts';
 import { newGameScreen } from './new-game.ts';
 import { forgetFriendGame, friendScreen, joinFriendScreen, resumeFriendGame, savedFriendGame } from './friend.ts';

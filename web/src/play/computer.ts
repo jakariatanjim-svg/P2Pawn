@@ -11,7 +11,7 @@ import { Emitter, type Controller, type Notice, type Player } from './controller
 import { Game, other, type Color, type Result, type SavedGame, type TimeControl } from '../chess/game.ts';
 import { readJson, removeKey, writeJson } from '../app/store.ts';
 import { confirmDialog } from '../ui/widgets.ts';
-import type { EngineResult, ResolvedLevel } from './stockfish.ts';
+import type { EngineResult, ResolvedLevel } from './levels.ts';
 import { BUILT_IN_RODENT_VERSION, RodentEngine } from './rodent.ts';
 import { maiaRating, MaiaEngine } from './maia.ts';
 import { installedMaia } from '../app/platform.ts';

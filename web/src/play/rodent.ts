@@ -4,13 +4,13 @@
 //
 // Rodent plays weaker by its own UCI_Elo limiting (800 to 2800), thinking
 // more slowly and judging more blurry as the rating falls. It cannot go under
-// 800, so the levels below that lean on the random replacements in
-// stockfish.ts resolve() instead. Its built-in
+// 800, so a level below that folds into the weakest one it can really play —
+// no random move ever stands in for a rating. Its built-in
 // personalities change how it judges positions; the app leaves the default
 // personality in place. It cannot hear a stop request while searching, so
 // stopping it ends its worker and the next search starts a new one.
 import { engineBaseUrl } from '../app/platform.ts';
-import type { EngineResult, ResolvedLevel } from './stockfish.ts';
+import type { EngineResult, ResolvedLevel } from './levels.ts';
 
 export const RODENT_FILE = 'rodent.js';
 /** The Rodent IV version built into the app. */

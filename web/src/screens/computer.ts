@@ -10,7 +10,7 @@ import { readJson, writeJson } from '../app/store.ts';
 import { TIME_CONTROLS, type Color, type TimeControl } from '../chess/game.ts';
 import { ComputerController, savedComputerGame, type Opponent } from '../play/computer.ts';
 import { enginesScreen } from './engines.ts';
-import { ENGINE_ELO_MAX, ENGINE_ELO_MIN, LEVEL_PRESETS, clampElo, resolveLevel } from '../play/stockfish.ts';
+import { ENGINE_ELO_MAX, ENGINE_ELO_MIN, LEVEL_PRESETS, clampElo, resolveLevel } from '../play/levels.ts';
 import { maiaRating } from '../play/maia.ts';
 import { gameScreen } from './game.ts';
 

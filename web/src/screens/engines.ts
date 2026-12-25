@@ -8,7 +8,7 @@ import { pop, type Screen } from '../app/router.ts';
 import { deleteMaia, downloadMaia, installedMaia, isApp, onNative } from '../app/platform.ts';
 import { BUILT_IN_RODENT_VERSION } from '../play/rodent.ts';
 import { compareMaiaVersions, fetchMaiaRelease, type MaiaRelease } from '../play/maia.ts';
-import { ENGINE_ELO_MAX, ENGINE_ELO_MIN } from '../play/stockfish.ts';
+import { ENGINE_ELO_MAX, ENGINE_ELO_MIN } from '../play/levels.ts';
 
 type Tab = 'built' | 'maia';
 
