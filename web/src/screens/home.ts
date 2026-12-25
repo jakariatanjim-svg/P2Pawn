@@ -86,19 +86,22 @@ export function homeScreen(): Screen {
         'div',
         { class: 'hero-text' },
         h('div', { class: 'season-name' }, season.name),
-        h(
-          'div',
-          { class: 'season-months' },
-          h('span', null, season.months),
-          // Six dots, one for each season of the Bangla year.
-          h(
-            'span',
-            { class: 'dots', 'aria-hidden': 'true' },
-            SEASONS.map((item) => h('i', { class: item.id === season.id ? 'on' : '' })),
-          ),
-        ),
+        h('div', { class: 'season-months' }, h('span', null, season.months)),
     );
     hero.appendChild(text);
+    // Which season of the Bangla year is running, kept in its own corner so it
+    // never sits underneath the window's tools.
+    hero.appendChild(
+      h(
+        'div',
+        { class: 'season-track' },
+        h(
+          'span',
+          { class: 'dots', 'aria-hidden': 'true' },
+          SEASONS.map((item) => h('i', { class: item.id === season.id ? 'on' : '' })),
+        ),
+      ),
+    );
     if (festival) hero.appendChild(h('div', { class: 'greeting' }, greeting(festival, new Date())));
     // Leaning and the window's rain are separate shows, each with its own switch.
     const picture = hero.firstChild as SVGElement;
