@@ -54,9 +54,9 @@ export function replace(screen: Screen): void {
 
 /** Leaves every screen and starts over, at home. */
 export function reset(screen: Screen): void {
-  hide(top());
   while (stack.length) {
     const old = stack.pop() as Screen;
+    hide(old);
     if (old.destroy) old.destroy();
   }
   push(screen);
@@ -64,12 +64,13 @@ export function reset(screen: Screen): void {
 
 export function home(): void {
   if (stack.length < 2) return;
-  hide(top());
+  const first = stack[0];
   while (stack.length > 1) {
     const old = stack.pop() as Screen;
+    hide(old);
     if (old.destroy) old.destroy();
   }
-  show(top() as Screen);
+  show(first);
 }
 
 export function back(): boolean {
