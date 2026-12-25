@@ -196,7 +196,17 @@ export class ComputerController extends Emitter implements Controller {
   }
 
   tick(): void {
-    if (this.closed || this.thinking || this.game.result || this.engineFailed) return;
+    if (this.closed || this.game.result) return;
+    // A clock runs against the computer the same way it runs against a person:
+    // whoever's flag falls loses, and the engine is asked for nothing more.
+    const running = this.game.runningColor();
+    if (running && this.game.timeLeft(running) <= 0) {
+      this.cancelTimer();
+      this.engine.stop();
+      this.end(this.game.timeoutResult(running));
+      return;
+    }
+    if (this.thinking || this.engineFailed) return;
     if (this.game.turn() !== this.botColor) return;
     this.thinking = true;
     this.emit();
