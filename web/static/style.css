@@ -3211,3 +3211,16 @@ input.code-input {
 .learn-page .board {
   margin: 8px auto;
 }
+
+/* Where a prepared move may be aimed: a quiet dot, never the legal-move look. */
+.sq.pre-dot:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22%;
+  height: 22%;
+  margin: -11% 0 0 -11%;
+  border-radius: 50%;
+  background: rgba(126, 196, 255, 0.55);
+}

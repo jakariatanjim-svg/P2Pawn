@@ -113,6 +113,7 @@ export function gameScreen(ctl: Controller): Screen {
       if (ctl.game.turn() === mine) return false;
       return ctl.game.pieceColor(square) === mine;
     },
+    preTargets: (square) => ctl.game.premoveTargets(square),
     premove: (from, to) => {
       premove = { from, to };
       render();
@@ -214,13 +215,12 @@ export function gameScreen(ctl: Controller): Screen {
   /** Plays a queued move the moment the turn is ours — if it is still legal. */
   function playPremove(): void {
     const queued = premove;
-    if (!queued) return;
     const mine = ctl.me;
-    if (!mine || ctl.game.result || ctl.game.turn() !== mine) return;
-    premove = null;
+    if (!queued || !mine || ctl.game.result || ctl.game.turn() !== mine) return;
+    // Not ready yet: the prepared move waits rather than being thrown away.
     if (!ctl.canMove(mine)) return;
-    const targets = ctl.game.targets(queued.from);
-    const legal = targets.filter((target) => target.to === queued.to)[0];
+    premove = null;
+    const legal = ctl.game.targets(queued.from).filter((target) => target.to === queued.to)[0];
     if (!legal) return; // the opponent's move broke it: it simply goes away
     ctl.move(queued.from, queued.to, legal.promotion ? 'q' : undefined);
   }

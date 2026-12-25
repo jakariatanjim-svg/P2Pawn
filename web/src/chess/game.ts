@@ -127,6 +127,108 @@ export class Game {
     }));
   }
 
+  /**
+   * The squares a prepared move may be aimed at: the piece's own geometry,
+   * with blockers, pins and check ignored — chess.com and Lichess both let a
+   * premove be optimistic, and only the real rules decide it when the turn
+   * actually arrives. Aiming at anything else is refused, so a premove can
+   * never be nonsense.
+   */
+  premoveTargets(from: Square): Square[] {
+    const piece = this.chess.get(from);
+    if (!piece || piece.color !== this.turn()) return [];
+    const file = 'abcdefgh';
+    const to = (f: number, r: number): Square | null =>
+      f >= 0 && f < 8 && r >= 0 && r < 8 ? ((file[f] + (r + 1)) as Square) : null;
+    const out: Square[] = [];
+    const f0 = file.indexOf(from[0]);
+    const r0 = Number(from[1]) - 1;
+    const add = (f: number, r: number): void => {
+      const at = to(f, r);
+      if (!at) return;
+      const owner = this.chess.get(at);
+      if (!owner || owner.color !== piece.color) out.push(at);
+    };
+    const steps = (list: number[][]): void => {
+      for (const [df, dr] of list) add(f0 + df, r0 + dr);
+    };
+    const ray = (df: number, dr: number): void => {
+      let f = f0 + df;
+      let r = r0 + dr;
+      while (f >= 0 && f < 8 && r >= 0 && r < 8) {
+        add(f, r);
+        f += df;
+        r += dr;
+      }
+    };
+    switch (piece.type) {
+      case 'p': {
+        const up = piece.color === 'w' ? 1 : -1;
+        add(f0, r0 + up);
+        if (r0 === (piece.color === 'w' ? 1 : 6)) add(f0, r0 + 2 * up);
+        // Diagonals onto an empty square are a bet — and a premove is a bet.
+        add(f0 - 1, r0 + up);
+        add(f0 + 1, r0 + up);
+        break;
+      }
+      case 'n':
+        steps([
+          [1, 2],
+          [2, 1],
+          [2, -1],
+          [1, -2],
+          [-1, -2],
+          [-2, -1],
+          [-2, 1],
+          [-1, 2],
+        ]);
+        break;
+      case 'b':
+        ray(1, 1);
+        ray(1, -1);
+        ray(-1, 1);
+        ray(-1, -1);
+        break;
+      case 'r':
+        ray(1, 0);
+        ray(-1, 0);
+        ray(0, 1);
+        ray(0, -1);
+        break;
+      case 'q':
+        ray(1, 0);
+        ray(-1, 0);
+        ray(0, 1);
+        ray(0, -1);
+        ray(1, 1);
+        ray(1, -1);
+        ray(-1, 1);
+        ray(-1, -1);
+        break;
+      case 'k': {
+        steps([
+          [1, 0],
+          [1, 1],
+          [0, 1],
+          [-1, 1],
+          [-1, 0],
+          [-1, -1],
+          [0, -1],
+          [1, -1],
+        ]);
+        // Castling is prepared as the king's two-square move, as both sites do.
+        if (from[0] === 'e' && (from[1] === '1' || from[1] === '8')) {
+          for (const df of [2, -2]) {
+            const at = to(f0 + df, r0);
+            if (at && !this.chess.get(at)) out.push(at);
+          }
+        }
+        break;
+      }
+    }
+    return out;
+  }
+
   /** Plays a move and runs the clocks. Returns null if the move is illegal. */
   play(from: Square, to: Square, promotion?: PieceSymbol, now = Date.now()): Move | null {
     if (this.result) return null;

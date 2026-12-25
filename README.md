@@ -26,6 +26,7 @@ Made to run on older Android phones too.
 | 📱 | **Same phone**: two players share one screen, face to face. |
 | ⚔️ | **Lichess**: play with your free [lichess.org](https://lichess.org) account. |
 | 🎓 | **Learn puzzles.** Thirteen ideas — the fork, the pin, the skewer, back-rank mate, discovered attack and the rest — each said in a line and then shown on the board. Try it yourself, ask for a hint, or watch the answer play out slowly. |
+| ⏭ | **Prepare your move.** While the opponent thinks, drag a piece where you mean to go: the move plays itself the moment it is your turn, and goes quietly away if their move made it impossible. Castling and promotion are prepared too. |
 | 🧩 | **900+ puzzles, offline.** Real positions from the Lichess puzzle database (CC0), sorted by rating from 600 upwards: mates in one and two, forks, pins, skewers, discovered attacks, hanging pieces and sacrifices. Each one names its theme and its rating, and every line was played out before it shipped. Progress is kept on the phone. |
 | 🤖 | **Computer**: play the built-in Rodent IV at any strength from 800 to 2800 Elo (or type your own number), or install the optional human-like MAIA engine from Settings → Engines. |
 

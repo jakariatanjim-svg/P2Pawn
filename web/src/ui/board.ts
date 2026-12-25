@@ -41,6 +41,8 @@ export interface BoardActions {
   move(from: Square, to: Square, promotion?: PieceSymbol): void;
   /** True while the opponent is to move and this is one of our own pieces. */
   canPrePick?(square: Square): boolean;
+  /** Where that piece may be aimed while the opponent moves, geometry only. */
+  preTargets?(square: Square): Square[];
   /** Queues a move for our next turn; the game screen plays or drops it. */
   premove?(from: Square, to: Square): void;
   clearPremove?(): void;
@@ -105,6 +107,8 @@ export class BoardView {
   private targets: Target[] = [];
   /** The current selection is a queued move, not a move that can be played yet. */
   private pre = false;
+  /** Squares the prepared move may be aimed at, while a piece is picked. */
+  private preList: Square[] = [];
   private drag: Drag | null = null;
   private picker: HTMLDivElement | null = null;
   private size = 0;
@@ -331,6 +335,7 @@ export class BoardView {
       else if (queued && (queued.from === at.square || queued.to === at.square)) name += ' pre';
       else if (state.check === at.square) name += ' check';
       else if (last) name += ' last';
+      if (this.pre && this.preList.indexOf(at.square) >= 0) name += ' pre-dot';
       if (state.showTargets) {
         for (let t = 0; t < this.targets.length; t++) {
           if (this.targets[t].to === at.square) {
@@ -413,6 +418,10 @@ export class BoardView {
     return this.targets.some((target) => target.to === square);
   }
 
+  private isPreTarget(square: Square): boolean {
+    return this.preList.indexOf(square) >= 0;
+  }
+
   private select(square: Square | null): void {
     this.selected = square;
     this.targets = square ? this.actions.targets(square) : [];
@@ -422,6 +431,7 @@ export class BoardView {
   clearSelection(): void {
     this.selected = null;
     this.targets = [];
+    this.preList = [];
     this.pre = false;
     this.drag = null;
     this.ghost.style.display = 'none';
@@ -494,7 +504,8 @@ export class BoardView {
     if (this.picker) return;
     const square = this.squareAt(x, y);
     if (!square) return;
-    if (this.selected && square !== this.selected && (this.pre || this.isTarget(square))) {
+    const aimed = this.pre ? this.isPreTarget(square) : this.isTarget(square);
+    if (this.selected && square !== this.selected && aimed) {
       if (this.pre) this.queuePremove(this.selected, square);
       else this.tryMove(this.selected, square);
     } else if (this.actions.canPick(square)) {
@@ -515,9 +526,12 @@ export class BoardView {
       this.pre = true;
       this.selected = square;
       this.targets = [];
+      this.preList = this.actions.preTargets ? this.actions.preTargets(square) : [];
       this.paint();
     } else {
+      // A tap on anything else gives the prepared move up, as both sites do.
       this.pre = false;
+      this.preList = [];
       this.select(null);
     }
   }
@@ -548,8 +562,14 @@ export class BoardView {
     this.ghost.style.display = 'none';
     const square = this.squareAt(x, y);
     if (drag.moved && square && square !== drag.from) {
-      if (this.pre) {
+      if (this.pre && this.isPreTarget(square)) {
         this.queuePremove(drag.from, square);
+        return;
+      }
+      if (this.pre) {
+        // Dropped where that piece cannot reach: nothing is prepared.
+        this.clearSelection();
+        this.paint();
         return;
       }
       if (this.isTarget(square)) {
