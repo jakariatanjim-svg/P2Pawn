@@ -177,7 +177,22 @@ export function applySeason(): void {
   const festival = currentFestival();
   // Performance mode draws no weather at all, whatever the weather switch says.
   const sky = settings.weather && !settings.performance;
-  const key = season.id + ' ' + sky + ' ' + currentSky() + ' ' + (festival && festival.id);
+  // The home picture is rebuilt when any of these change, so their switches
+  // take effect the moment they are touched.
+  const key =
+    season.id +
+    ' ' +
+    sky +
+    ' ' +
+    currentSky() +
+    ' ' +
+    (festival && festival.id) +
+    ' ' +
+    settings.sceneMotion +
+    ' ' +
+    settings.windowGlass +
+    ' ' +
+    settings.tilt;
   if (key === shown) return;
   shown = key;
   if (!style) {

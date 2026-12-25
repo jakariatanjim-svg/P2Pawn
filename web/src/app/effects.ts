@@ -14,12 +14,22 @@ export function syncAppIcon(): void {
   setSeasonIcon(settings.seasonIcon ? currentSeason().id : 'spring');
 }
 
-/**
- * Each kind of show has its own switch; the device preset only set the starting
- * point. Performance mode sits above all of them and turns every one off.
- */
-export function weatherOn(): boolean {
-  return settings.weather && !settings.performance && motionAllowed();
+// Each kind of show has its own switch; the device preset only sets the starting
+// point. Performance mode sits above all of them and turns every one off.
+
+/** The painted sky moves on its own: the sun and moon, the clouds, the trees. */
+export function sceneMotionOn(): boolean {
+  return settings.sceneMotion && !settings.performance && motionAllowed();
+}
+
+/** The window in front of the sky: rain, drops and wiping them away. */
+export function windowOn(): boolean {
+  return settings.windowGlass && !settings.performance && motionAllowed();
+}
+
+/** The hero picture leans a little as the phone tilts. */
+export function tiltOn(): boolean {
+  return settings.tilt && !settings.performance && motionAllowed();
 }
 
 export function surprisesOn(): boolean {

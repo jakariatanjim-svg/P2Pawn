@@ -321,13 +321,19 @@ export function settingsScreen(): Screen {
           { class: 'muted' },
           'This device runs the ' +
             PRESET_NAMES[devicePreset()] +
-            ' preset, chosen for how it runs. Every switch below is yours — turn any of them on or off, even if the device lags a little.',
+            ' preset. ' +
+            (devicePreset() === 'normal'
+              ? 'Every effect starts on. Each switch below is yours.'
+              : 'On this phone every effect starts off, so it stays light. Nothing is taken away — each switch below works here, so turn on whatever you want to see.'),
         ),
         toggle('Performance mode', settings.performance, (value) => {
           if (value) {
             saveSettings({
               performance: true,
               weather: false,
+              sceneMotion: false,
+              windowGlass: false,
+              tilt: false,
               surprises: false,
               boardFx: false,
               screenFx: false,
@@ -347,10 +353,25 @@ export function settingsScreen(): Screen {
         h(
           'p',
           { class: 'muted' },
-          'One switch for a phone that lags: the sky, the surprises, the board effects, the screen transitions and the season sound all stop, and the board stays plain. Turning any effect back on below leaves this mode.',
+          'One switch for a phone that lags: the sky, the moving scenery, the window, the tilt, the surprises, the board effects, the screen transitions, the piece glide and the season sound all stop, and the board stays plain. Turning any effect back on below leaves this mode.',
         ),
         toggle('Sky weather', settings.weather, (value) => {
           saveSettings({ weather: value, performance: value ? false : settings.performance });
+          applyPerformance();
+          applySeason();
+        }),
+        toggle('Scenery motion', settings.sceneMotion, (value) => {
+          saveSettings({ sceneMotion: value, performance: value ? false : settings.performance });
+          applyPerformance();
+          applySeason();
+        }),
+        toggle('Window glass', settings.windowGlass, (value) => {
+          saveSettings({ windowGlass: value, performance: value ? false : settings.performance });
+          applyPerformance();
+          applySeason();
+        }),
+        toggle('Tilt follow', settings.tilt, (value) => {
+          saveSettings({ tilt: value, performance: value ? false : settings.performance });
           applyPerformance();
           applySeason();
         }),
