@@ -103,6 +103,9 @@ for (let i = 1; i < lines.length; i++) {
   });
   if (!setup) continue;
 
+  // The position the player sees is what the engine itself reports after the
+  // set-up move — turn, castling and en-passant all correct, no rebuilding.
+  const position = chess.fen();
   const solver = chess.turn();
   const rest = uci.slice(1);
   let broken = false;
@@ -118,14 +121,17 @@ for (let i = 1; i < lines.length; i++) {
     }
   }
   if (broken) continue;
+  // A lesson called "Promote to win" has to promote on the move you are asked
+  // for; otherwise the name teaches the wrong thing.
+  if (goal.tag === 'promotion' && !uci[1][4]) continue;
   // A mate puzzle has to end in mate; a material puzzle has to win something.
   const mating = goal.tag.indexOf('mate') === 0 || goal.tag === 'backRankMate';
   if (mating && !chess.isCheckmate()) continue;
   if (!mating && chess.isCheckmate()) continue;
 
-  const position = fen.split(' ').slice(0, 4).join(' ') + ' ' + solver;
-  if (seen.has(position)) continue;
-  seen.add(position);
+  const key = position.split(' ').slice(0, 4).join(' ');
+  if (seen.has(key)) continue;
+  seen.add(key);
 
   counts[goal.tag] = (counts[goal.tag] || 0) + 1;
   picked.push({
