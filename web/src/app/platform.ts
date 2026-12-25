@@ -30,6 +30,7 @@ interface NativeBridge {
   deleteMaia(): void;
   requestMicrophone(): void;
   setSeasonIcon(season: string): void;
+  xOnlyPublicKey(secretHex: string): string;
 }
 
 const native: NativeBridge | null = (window as any).P2PawnNative || null;
@@ -159,12 +160,40 @@ export function keepScreenOn(on: boolean): void {
   if (native) native.keepScreenOn(on);
 }
 
+/**
+ * The oldest WebViews have no clipboard API, so a hidden text field is selected
+ * and copied the old way. Without this the Copy button did nothing there.
+ */
+function fieldCopy(text: string): void {
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '-1000px';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand('copy');
+    document.body.removeChild(area);
+  } catch (error) {
+    // Nothing else to try on this phone.
+  }
+}
+
 export function copyText(text: string): void {
   if (native) {
     native.copy(text);
     return;
   }
-  if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => {},
+      () => fieldCopy(text),
+    );
+    return;
+  }
+  fieldCopy(text);
 }
 
 export function shareText(text: string): void {
@@ -197,6 +226,21 @@ export function requestMicPermission(): Promise<boolean> {
     micAnswer = resolve;
     native.requestMicrophone();
   });
+}
+
+/**
+ * The public key for a Nostr secret, worked out in the app. The WebView on
+ * older phones cannot run the signing library, so the app does the maths; the
+ * key is the same either way.
+ */
+export function nativePublicId(secretHex: string): string {
+  if (!native || typeof native.xOnlyPublicKey !== 'function') return '';
+  try {
+    const key = String(native.xOnlyPublicKey(secretHex) || '').toLowerCase();
+    return /^[0-9a-f]{64}$/.test(key) ? key : '';
+  } catch (error) {
+    return '';
+  }
 }
 
 /** The launcher icon of a season. Only the app can change it. */

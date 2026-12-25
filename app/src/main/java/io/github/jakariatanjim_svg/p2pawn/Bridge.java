@@ -114,6 +114,17 @@ final class Bridge {
         return activity.takeLaunchUrl();
     }
 
+    // The public key for a Nostr secret, for phones whose WebView is too old to
+    // run the signing library. Same key the library gives on newer phones.
+    @JavascriptInterface
+    public String xOnlyPublicKey(String secretHex) {
+        try {
+            return Secp256k1.xOnly(secretHex);
+        } catch (RuntimeException error) {
+            return "";
+        }
+    }
+
     // Where the Stockfish worker files are served from on this phone.
     @JavascriptInterface
     public String engineUrl() {
