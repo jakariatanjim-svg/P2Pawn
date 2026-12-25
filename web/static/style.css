@@ -1405,37 +1405,119 @@ input.code-input {
 
 .sq.check .mark {
   border-radius: 6px;
-  background: rgba(229, 72, 77, 0.82);
+  background: rgba(229, 72, 77, 0.5);
+}
+
+/* The square takes a red edge when the check lands, once, and lets it go. */
+.sq.check:after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px rgba(255, 126, 126, 0.8);
+  opacity: 0;
+  pointer-events: none;
+  -webkit-animation: check-halo 1100ms var(--ease);
+  animation: check-halo 1100ms var(--ease);
+}
+
+@-webkit-keyframes check-halo {
+  0% {
+    opacity: 0;
+    -webkit-transform: scale(0.8);
+  }
+  22% {
+    opacity: 1;
+    -webkit-transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    -webkit-transform: scale(1.14);
+  }
+}
+
+@keyframes check-halo {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.14);
+  }
 }
 
 /* The king's one shake when it comes into check. Only margin moves, so a
    rotated piece keeps its turn. */
 .piece.nudge {
-  -webkit-animation: nudge 360ms ease-out;
-  animation: nudge 360ms ease-out;
+  -webkit-animation: nudge 520ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: nudge 520ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 @-webkit-keyframes nudge {
-  25% {
-    margin-left: -4px;
+  0% {
+    margin-left: 0;
+    margin-top: 0;
   }
-  50% {
-    margin-left: 4px;
+  12% {
+    margin-left: -5px;
+    margin-top: -2px;
   }
-  75% {
-    margin-left: -2px;
+  30% {
+    margin-left: 5px;
+    margin-top: 1px;
+  }
+  48% {
+    margin-left: -3px;
+    margin-top: -1px;
+  }
+  64% {
+    margin-left: 2px;
+    margin-top: 0;
+  }
+  82% {
+    margin-left: -1px;
+  }
+  100% {
+    margin-left: 0;
+    margin-top: 0;
   }
 }
 
 @keyframes nudge {
-  25% {
-    margin-left: -4px;
+  0% {
+    margin-left: 0;
+    margin-top: 0;
   }
-  50% {
-    margin-left: 4px;
+  12% {
+    margin-left: -5px;
+    margin-top: -2px;
   }
-  75% {
-    margin-left: -2px;
+  30% {
+    margin-left: 5px;
+    margin-top: 1px;
+  }
+  48% {
+    margin-left: -3px;
+    margin-top: -1px;
+  }
+  64% {
+    margin-left: 2px;
+    margin-top: 0;
+  }
+  82% {
+    margin-left: -1px;
+  }
+  100% {
+    margin-left: 0;
+    margin-top: 0;
   }
 }
 
@@ -1459,8 +1541,121 @@ input.code-input {
   height: 92%;
   z-index: 1;
   pointer-events: none;
-  -webkit-animation: vanish 220ms ease-in forwards;
-  animation: vanish 220ms ease-in forwards;
+  -webkit-animation: vanish 420ms cubic-bezier(0.3, 0, 0.5, 1) forwards;
+  animation: vanish 420ms cubic-bezier(0.3, 0, 0.5, 1) forwards;
+}
+
+/* The cut that took it, drawn across the square in a quarter of a second. */
+.slash {
+  position: absolute;
+  top: 50%;
+  left: -18%;
+  width: 136%;
+  height: 2px;
+  margin-top: -1px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 6px rgba(255, 244, 214, 0.9);
+  -webkit-transform: rotate(-34deg) scaleX(0);
+  transform: rotate(-34deg) scaleX(0);
+  -webkit-animation: slash 380ms ease-out forwards;
+  animation: slash 380ms ease-out forwards;
+}
+
+@-webkit-keyframes slash {
+  30% {
+    opacity: 1;
+    -webkit-transform: rotate(-34deg) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    -webkit-transform: rotate(-34deg) scaleX(1);
+  }
+}
+
+@keyframes slash {
+  30% {
+    opacity: 1;
+    transform: rotate(-34deg) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-34deg) scaleX(1);
+  }
+}
+
+/* Three splinters thrown off the piece as it comes apart. */
+.shard {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2px 0 0 -2px;
+  border-radius: 1px;
+  background: rgba(240, 250, 255, 0.92);
+  -webkit-animation-duration: 420ms;
+  animation-duration: 420ms;
+  -webkit-animation-timing-function: ease-out;
+  animation-timing-function: ease-out;
+  -webkit-animation-fill-mode: forwards;
+  animation-fill-mode: forwards;
+}
+
+.shard.s0 {
+  -webkit-animation-name: shard-a;
+  animation-name: shard-a;
+}
+
+.shard.s1 {
+  -webkit-animation-name: shard-b;
+  animation-name: shard-b;
+}
+
+.shard.s2 {
+  -webkit-animation-name: shard-c;
+  animation-name: shard-c;
+}
+
+@-webkit-keyframes shard-a {
+  to {
+    opacity: 0;
+    -webkit-transform: translate(-18px, -13px) rotate(110deg);
+  }
+}
+
+@-webkit-keyframes shard-b {
+  to {
+    opacity: 0;
+    -webkit-transform: translate(16px, -16px) rotate(-90deg);
+  }
+}
+
+@-webkit-keyframes shard-c {
+  to {
+    opacity: 0;
+    -webkit-transform: translate(6px, 18px) rotate(70deg);
+  }
+}
+
+@keyframes shard-a {
+  to {
+    opacity: 0;
+    transform: translate(-18px, -13px) rotate(110deg);
+  }
+}
+
+@keyframes shard-b {
+  to {
+    opacity: 0;
+    transform: translate(16px, -16px) rotate(-90deg);
+  }
+}
+
+@keyframes shard-c {
+  to {
+    opacity: 0;
+    transform: translate(6px, 18px) rotate(70deg);
+  }
 }
 
 .vanish img {
@@ -1470,10 +1665,13 @@ input.code-input {
 }
 
 @-webkit-keyframes vanish {
-  to {
+  18% {
+    opacity: 1;
+    -webkit-transform: translate(0, -6%) scale(1.05);
+  }
+  100% {
     opacity: 0;
-    -webkit-transform: scale(0.2);
-    transform: scale(0.2);
+    -webkit-transform: translate(7%, 15%) rotate(-17deg) scale(0.86);
   }
 }
 

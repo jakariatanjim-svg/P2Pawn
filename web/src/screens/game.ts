@@ -539,19 +539,22 @@ export function gameScreen(ctl: Controller): Screen {
       // After the piece has slid into place.
       if (boardFxOn() && (check || last.captured)) {
         setTimeout(() => {
+          // The square the move came from, so the blow has a direction.
+          const from = board.centerOf(last.from);
           if (last.captured) {
             const at = board.centerOf(last.to);
             burst(currentSeason().id, at.x, at.y, 0.55);
-            // Steel met steel: a ring of sparks, and the board takes the blow.
-            clash(at.x, at.y);
+            // The blow carries through the square, and the board takes it.
+            clash(from, at, currentSeason().palette.dark);
             board.el.classList.remove('hit');
             void board.el.offsetWidth;
             board.el.classList.add('hit');
-            window.setTimeout(() => board.el.classList.remove('hit'), 260);
+            window.setTimeout(() => board.el.classList.remove('hit'), 300);
           }
           if (check) {
             const king = board.centerOf(check);
-            checkFlare(king.x, king.y);
+            // The thread that links the checking piece to the king says why.
+            checkFlare(from, king);
             // The king breaks into a sweat; the one who checked him smirks
             // behind a pair of glasses that arrive for a moment.
             sweat(king.x, king.y);
