@@ -6,7 +6,8 @@ import { type PieceSymbol, type Square } from 'chess.js';
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, header, toast } from '../ui/widgets.ts';
 import { pop, type Screen } from '../app/router.ts';
-import { BoardView } from '../ui/board.ts';
+import { loadPack } from '../play/pack.ts';
+import { paintPuzzleBoard, puzzleBoard } from '../play/puzzle-board.ts';
 import { readJson, writeJson } from '../app/store.ts';
 import { currentSeason } from '../app/season.ts';
 import { boardFxOn } from '../app/effects.ts';
@@ -32,38 +33,14 @@ export function puzzlesScreen(): Screen {
   const solvedCount = () => Object.keys(progress.solved).length;
 
   const run = new PuzzleRun(() => paintBoard());
-  const board = new BoardView({
-    canPick: (square) => run.canPick(square),
-    targets: (square) =>
-      run.done || run.pending
-        ? []
-        : run.chess
-            .moves({ square, verbose: true })
-            .map((move) => ({ to: move.to as Square, capture: !!move.captured, promotion: !!move.promotion })),
-    move: (from, to, promotion) => attempt(from, to, promotion),
-  });
+  const board = puzzleBoard(run, (from, to, promotion) => attempt(from, to, promotion));
 
   function say(text: string): void {
     setText(said, text);
   }
 
   function paintBoard(): void {
-    const rows = run.chess.board().map((row) => row.map((cell) => (cell ? { type: cell.type, color: cell.color } : null)));
-    let check: Square | null = null;
-    for (const row of run.chess.board()) {
-      for (const cell of row) {
-        if (cell && cell.type === 'k' && cell.color === run.chess.turn()) check = run.chess.inCheck() ? (cell.square as Square) : null;
-      }
-    }
-    board.render({
-      rows,
-      ply: run.chess.history().length,
-      orientation: run.chess.turn() === 'b' ? 'b' : 'w',
-      lastMove: null,
-      check,
-      turned: null,
-      showTargets: true,
-    });
+    paintPuzzleBoard(board, run);
     layout();
   }
 
@@ -155,15 +132,16 @@ export function puzzlesScreen(): Screen {
   window.addEventListener('resize', onResize);
 
   setText(status, 'Loading puzzles…');
-  fetch('puzzles/pack.json')
-    .then((response) => (response.ok ? response.json() : null))
-    .then((data: { puzzles?: PuzzleData[] } | null) => {
-      puzzles = (data && data.puzzles) || [];
-      const next = puzzles.findIndex((puzzle) => !progress.solved[puzzle.id]);
-      at = next < 0 ? 0 : next;
-      load();
-    })
-    .catch(() => setText(status, 'The puzzle pack could not be read.'));
+  loadPack().then((pack) => {
+    if (!pack.length) {
+      setText(status, 'The puzzle pack could not be read.');
+      return;
+    }
+    puzzles = pack;
+    const next = puzzles.findIndex((puzzle) => !progress.solved[puzzle.id]);
+    at = next < 0 ? 0 : next;
+    load();
+  });
 
   return {
     el,
