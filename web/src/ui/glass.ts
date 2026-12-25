@@ -174,9 +174,9 @@ function frostSheet(c: CanvasRenderingContext2D, width: number, height: number):
 
   // The pane itself: water froze thin over the middle and thick at the frame.
   const creep = c.createRadialGradient(width / 2, height / 2, short * 0.16, width / 2, height / 2, Math.max(width, height) * 0.84);
-  creep.addColorStop(0, 'rgba(196,234,249,0.40)');
-  creep.addColorStop(0.5, 'rgba(180,226,247,0.56)');
-  creep.addColorStop(1, 'rgba(228,247,255,0.82)');
+  creep.addColorStop(0, 'rgba(196,234,249,0.27)');
+  creep.addColorStop(0.5, 'rgba(180,226,247,0.45)');
+  creep.addColorStop(1, 'rgba(228,247,255,0.76)');
   c.fillStyle = creep;
   c.fillRect(0, 0, width, height);
 
@@ -204,6 +204,41 @@ function frostSheet(c: CanvasRenderingContext2D, width: number, height: number):
     c.stroke();
   }
 
+  // Crystals that set out of the melt water: hexagons, each with the lines
+  // where one plane of ice meets the next.
+  for (let i = 0; i < 9; i++) {
+    const cxp = random(0, width);
+    const cyp = random(0, height);
+    const cr = random(short * 0.07, short * 0.19);
+    c.save();
+    c.translate(cxp, cyp);
+    c.rotate(random(0, Math.PI));
+    c.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const qx = Math.cos(a) * cr;
+      const qy = Math.sin(a) * cr * 0.86;
+      if (k === 0) c.moveTo(qx, qy);
+      else c.lineTo(qx, qy);
+    }
+    c.closePath();
+    c.fillStyle = 'rgba(236,250,255,' + random(0.06, 0.13).toFixed(3) + ')';
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,' + random(0.26, 0.44).toFixed(3) + ')';
+    c.lineWidth = 0.9;
+    c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.22)';
+    c.lineWidth = 0.7;
+    for (let k = 0; k < 3; k++) {
+      const a = random(0, Math.PI * 2);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(Math.cos(a) * cr * 0.92, Math.sin(a) * cr * 0.8);
+      c.stroke();
+    }
+    c.restore();
+  }
+
   // Milky pools where the frost grew fastest.
   for (let i = 0; i < 30; i++) {
     breathSpot(c, random(0, width), random(0, height), random(18, 62), 'rgba(255,255,255,0.055)');
@@ -217,6 +252,34 @@ function frostSheet(c: CanvasRenderingContext2D, width: number, height: number):
     c.fillStyle = rg;
     c.fillRect(0, 0, width, height);
   });
+
+  // Rime along the frame: the ice is thickest there and stands in ridges.
+  for (let i = 0; i < 130; i++) {
+    const edge = Math.floor(random(0, 4));
+    const along = random(0, 1);
+    const out = random(0, 9);
+    const rr2 = random(2.4, 6.6);
+    let rx = 0;
+    let ry = 0;
+    if (edge === 0) {
+      rx = along * width;
+      ry = out;
+    } else if (edge === 1) {
+      rx = along * width;
+      ry = height - out;
+    } else if (edge === 2) {
+      rx = out;
+      ry = along * height;
+    } else {
+      rx = width - out;
+      ry = along * height;
+    }
+    c.strokeStyle = 'rgba(255,255,255,' + random(0.22, 0.45).toFixed(3) + ')';
+    c.lineWidth = random(0.6, 1.5);
+    c.beginPath();
+    c.arc(rx, ry, rr2, 0, Math.PI * 2);
+    c.stroke();
+  }
 
   // The fern forest: short thick needles at the frame, long travellers deeper in.
   const ferns: Array<[number, number, number, number]> = [];
@@ -486,6 +549,24 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   const CELL = 14;
   const COLS = Math.ceil(width / CELL);
   const ROWS = Math.ceil(height / CELL);
+  // Ice used to be erased in whole cells, and the melt front showed its grid
+  // as little squares. A soft round stamp, stamped once per cell, overlaps with
+  // its neighbours and leaves a smooth edge instead.
+  const meltDot = (() => {
+    const r = Math.ceil(CELL * 0.95 * density);
+    const el = document.createElement('canvas');
+    el.width = r * 2;
+    el.height = r * 2;
+    const d = el.getContext('2d') as CanvasRenderingContext2D;
+    const rg = d.createRadialGradient(r, r, 0, r, r, r);
+    rg.addColorStop(0, 'rgba(0,0,0,1)');
+    rg.addColorStop(0.42, 'rgba(0,0,0,0.72)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    d.fillStyle = rg;
+    d.fillRect(0, 0, r * 2, r * 2);
+    return el;
+  })();
+  const meltSpan = CELL * 1.9;
   const solid = new Uint8Array(COLS * ROWS).fill(1);
   const freeze = new Float32Array(COLS * ROWS).fill(1);
   let charging: { x: number; y: number; at: number; fired: boolean } | null = null;
@@ -551,6 +632,15 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     }, random(4000, 14000));
   }
 
+
+  /** Erases a round of ice, softly enough that the grid never shows. */
+  function thawStamp(x: number, y: number, alpha: number): void {
+    ice.save();
+    ice.globalCompositeOperation = 'destination-out';
+    ice.globalAlpha = alpha;
+    ice.drawImage(meltDot, x - meltSpan / 2, y - meltSpan / 2, meltSpan, meltSpan);
+    ice.restore();
+  }
 
   function paint(): void {
     c.setTransform(density, 0, 0, density, 0, 0);
@@ -1216,11 +1306,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
       if (!edge) continue;
       if (freeze[i] >= 1) freeze[i] = 0;
       freeze[i] += dt * 3;
-      ice.save();
-      ice.globalCompositeOperation = 'destination-out';
-      ice.fillStyle = 'rgba(0,0,0,0.35)';
-      ice.fillRect(cx * CELL - 1, cy * CELL - 1, CELL + 2, CELL + 2);
-      ice.restore();
+      thawStamp(cx * CELL + CELL / 2, cy * CELL + CELL / 2, 0.15 + 0.12 * Math.min(1, freeze[i]));
       if (freeze[i] >= 1) {
         solid[i] = 0;
         freeze[i] = 0;
@@ -1251,11 +1337,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     freeze[i] += dt * 2.4;
     const cx = i % COLS;
     const cy = (i / COLS) | 0;
-    ice.save();
-    ice.globalCompositeOperation = 'destination-out';
-    ice.fillStyle = 'rgba(0,0,0,0.3)';
-    ice.fillRect(cx * CELL - 1, cy * CELL - 1, CELL + 2, CELL + 2);
-    ice.restore();
+    thawStamp(cx * CELL + CELL / 2, cy * CELL + CELL / 2, 0.16 + 0.16 * Math.min(1, freeze[i]));
     if (freeze[i] >= 1) {
       solid[i] = 0;
       freeze[i] = 0;
@@ -1329,18 +1411,24 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     const c1y = Math.min(ROWS - 1, Math.floor((y + rad) / CELL));
     ice.save();
     ice.globalCompositeOperation = 'destination-out';
-    ice.fillStyle = 'rgba(0,0,0,1)';
+    const pool = ice.createRadialGradient(x, y, rad * 0.4, x, y, rad * 1.18);
+    pool.addColorStop(0, 'rgba(0,0,0,1)');
+    pool.addColorStop(0.68, 'rgba(0,0,0,0.92)');
+    pool.addColorStop(1, 'rgba(0,0,0,0)');
+    ice.fillStyle = pool;
+    ice.fillRect(x - rad * 1.2, y - rad * 1.2, rad * 2.4, rad * 2.4);
+    ice.restore();
+    // The grid stays square underneath: it is the physics of what holds up
+    // the sheet, not the picture of it.
     for (let cy = c0y; cy <= c1y; cy++) {
       for (let cx = c0x; cx <= c1x; cx++) {
         const dx = cx * CELL + CELL / 2 - x;
         const dy = cy * CELL + CELL / 2 - y;
         if (dx * dx + dy * dy > rad * rad) continue;
-        ice.fillRect(cx * CELL - 1, cy * CELL - 1, CELL + 2, CELL + 2);
         solid[cy * COLS + cx] = 0;
         freeze[cy * COLS + cx] = 0;
       }
     }
-    ice.restore();
     dropUnsupported();
   }
 
@@ -1713,130 +1801,141 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.closePath();
     c.fill();
 
-    // The head, lifted a little off the ice by its own shadow.
+    // The head is a block of steel seen broadside, the way it hangs from the
+    // haft: wide across and narrower along the haft, so the great face with
+    // its engraving is what the eye gets. The two faces that strike are turned
+    // away, above and below, and only their bevelled edges show.
     c.save();
     c.shadowColor = 'rgba(8,18,28,0.5)';
-    c.shadowBlur = 9;
+    c.shadowBlur = 10;
     c.shadowOffsetX = 2;
     c.shadowOffsetY = 5;
-    const steel = c.createLinearGradient(0, -18, 0, 18);
-    steel.addColorStop(0, '#e2ebf3');
-    steel.addColorStop(0.3, '#a9b7c4');
-    steel.addColorStop(0.62, '#6d7c8a');
-    steel.addColorStop(1, '#333e4a');
+    const steel = c.createLinearGradient(0, -22, 0, 22);
+    steel.addColorStop(0, '#e3ecf4');
+    steel.addColorStop(0.28, '#a9b7c4');
+    steel.addColorStop(0.62, '#68757f');
+    steel.addColorStop(1, '#2f3944');
     c.fillStyle = steel;
     c.beginPath();
-    c.moveTo(47, -16);
-    c.lineTo(75, -16);
-    c.lineTo(81, -8.5);
-    c.lineTo(81, 8.5);
-    c.lineTo(75, 16);
-    c.lineTo(47, 16);
+    c.moveTo(50, -21);
+    c.lineTo(74, -21);
+    c.lineTo(77, -18);
+    c.lineTo(77, 18);
+    c.lineTo(74, 21);
+    c.lineTo(50, 21);
+    c.lineTo(47, 18);
+    c.lineTo(47, -18);
     c.closePath();
     c.fill();
     c.restore();
 
-    // The far face, seen past the near one as a darker edge.
-    c.fillStyle = 'rgba(38,48,58,0.55)';
+    // Bevelled edges of the two striking faces: fine steel, a bright lip where
+    // the light catches the turn, and a dark seam where it falls away.
+    const bevel = c.createLinearGradient(0, -21, 0, -15);
+    bevel.addColorStop(0, '#f2f8fd');
+    bevel.addColorStop(1, '#9aa9b6');
+    c.fillStyle = bevel;
     c.beginPath();
-    c.moveTo(75, -16);
-    c.lineTo(81, -8.5);
-    c.lineTo(81, 8.5);
-    c.lineTo(75, 16);
-    c.lineTo(72, 16);
-    c.lineTo(72, -16);
+    c.moveTo(50, -21);
+    c.lineTo(74, -21);
+    c.lineTo(75.5, -16.5);
+    c.lineTo(48.5, -16.5);
     c.closePath();
     c.fill();
-
-    // The polished top plate, bright along its rim.
-    const plate = c.createLinearGradient(47, -16, 81, -8);
-    plate.addColorStop(0, '#f4f9fd');
-    plate.addColorStop(1, '#b6c5d2');
-    c.fillStyle = plate;
+    const bevelLow = c.createLinearGradient(0, 15, 0, 21);
+    bevelLow.addColorStop(0, '#8d9daa');
+    bevelLow.addColorStop(1, '#39434e');
+    c.fillStyle = bevelLow;
     c.beginPath();
-    c.moveTo(47, -16);
-    c.lineTo(75, -16);
-    c.lineTo(78.5, -12);
-    c.lineTo(48.5, -12);
+    c.moveTo(48.5, 16.5);
+    c.lineTo(75.5, 16.5);
+    c.lineTo(74, 21);
+    c.lineTo(50, 21);
     c.closePath();
     c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.85)';
+    c.strokeStyle = 'rgba(14,22,30,0.55)';
     c.lineWidth = 1;
     c.beginPath();
-    c.moveTo(48.5, -12);
-    c.lineTo(78.5, -12);
+    c.moveTo(48.5, -16.5);
+    c.lineTo(75.5, -16.5);
+    c.moveTo(48.5, 16.5);
+    c.lineTo(75.5, 16.5);
     c.stroke();
 
-    // The engraved panel on the near face: knotwork, cut and then polished.
-    c.fillStyle = 'rgba(58,71,84,0.5)';
-    c.fillRect(52, -9.5, 20, 19);
-    c.strokeStyle = 'rgba(226,238,248,0.45)';
-    c.lineWidth = 1;
-    c.strokeRect(52, -9.5, 20, 19);
+    // The broad face: a raised border cut with knotwork around a plain plate.
+    const facePlate = c.createLinearGradient(0, -16, 0, 16);
+    facePlate.addColorStop(0, 'rgba(150,164,178,0.55)');
+    facePlate.addColorStop(0.5, 'rgba(96,110,124,0.4)');
+    facePlate.addColorStop(1, 'rgba(52,64,76,0.5)');
+    c.fillStyle = facePlate;
+    c.fillRect(48.5, -16.5, 27, 33);
+
+    // The knotwork runs along the middle of each border strip.
     const knot = (shift: number, color: string, weight: number) => {
       c.strokeStyle = color;
       c.lineWidth = weight;
-      [-4.6, 0, 4.6].forEach((ky, n) => {
-        c.beginPath();
-        c.moveTo(53.5 + shift, ky + 2.4);
-        c.bezierCurveTo(58 + shift, ky - 2.6, 64 + shift, ky + 3.4, 66.5 + shift, ky - 1.2);
-        c.bezierCurveTo(69 + shift, ky - 4.4, 71 + shift, ky + 2.2, 70 + shift, ky + 2.6);
-        c.stroke();
-        if (n === 1) {
+      [-15.2, 15.2].forEach((ky) => {
+        for (let k = 0; k < 5; k++) {
+          const kx = 51 + k * 5.2 + shift;
           c.beginPath();
-          c.arc(62 + shift, ky, 2.1, 0.4, 5.2);
+          c.moveTo(kx, ky + 1.4);
+          c.bezierCurveTo(kx + 1.4, ky - 1.6, kx + 3.4, ky + 1.6, kx + 4.6, ky - 0.5);
+          c.stroke();
+        }
+      });
+      [49.8, 74.2].forEach((kx) => {
+        for (let k = 0; k < 5; k++) {
+          const ky = -12 + k * 6 + shift;
+          c.beginPath();
+          c.moveTo(kx - 0.9, ky);
+          c.bezierCurveTo(kx + 1.1, ky + 1.4, kx - 1.1, ky + 3, kx + 0.9, ky + 4);
           c.stroke();
         }
       });
     };
-    knot(0.9, 'rgba(20,28,36,0.4)', 1.5);
-    knot(0, 'rgba(238,246,253,0.6)', 1.1);
+    knot(0.7, 'rgba(16,24,32,0.45)', 1.4);
+    knot(0, 'rgba(236,245,253,0.42)', 1);
 
-    // The chamfers along the top and bottom edges, catching the light.
-    c.fillStyle = 'rgba(255,255,255,0.4)';
-    c.beginPath();
-    c.moveTo(47, -16);
-    c.lineTo(75, -16);
-    c.lineTo(72, -13.4);
-    c.lineTo(48.6, -13.4);
-    c.closePath();
-    c.fill();
-    c.fillStyle = 'rgba(16,24,32,0.35)';
-    c.beginPath();
-    c.moveTo(47, 16);
-    c.lineTo(75, 16);
-    c.lineTo(72, 13.4);
-    c.lineTo(48.6, 13.4);
-    c.closePath();
-    c.fill();
-
-    // The striking face at the far end, with its bright lip.
-    const face = c.createLinearGradient(81, 0, 75, 0);
-    face.addColorStop(0, 'rgba(214,228,240,0.85)');
-    face.addColorStop(1, 'rgba(90,104,118,0.2)');
-    c.fillStyle = face;
-    c.beginPath();
-    c.moveTo(81, -8.5);
-    c.lineTo(81, 8.5);
-    c.lineTo(76.5, 10.5);
-    c.lineTo(76.5, -10.5);
-    c.closePath();
-    c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.9)';
-    c.lineWidth = 1.2;
-    c.beginPath();
-    c.moveTo(81, -8.5);
-    c.lineTo(81, 8.5);
-    c.stroke();
-
-    // A last cold rim of light along the whole silhouette.
-    c.strokeStyle = 'rgba(212,232,248,0.55)';
+    // The plate itself: plain, brushed, and darker than its border.
+    const plate = c.createLinearGradient(0, -13, 0, 13);
+    plate.addColorStop(0, 'rgba(74,86,99,0.85)');
+    plate.addColorStop(0.45, 'rgba(56,68,80,0.8)');
+    plate.addColorStop(1, 'rgba(34,44,55,0.85)');
+    c.fillStyle = plate;
+    c.fillRect(51.5, -13.5, 21, 27);
+    c.strokeStyle = 'rgba(20,28,36,0.4)';
     c.lineWidth = 0.9;
+    c.strokeRect(51.5, -13.5, 21, 27);
+    c.strokeStyle = 'rgba(226,238,250,0.16)';
+    c.lineWidth = 0.7;
+    for (let by = -11.5; by < 12; by += 2.4) {
+      c.beginPath();
+      c.moveTo(52.5, by);
+      c.lineTo(71.5, by);
+      c.stroke();
+    }
+
+    // Polished edges: the top-left catches the light, the rest stays quiet.
+    c.strokeStyle = 'rgba(255,255,255,0.5)';
+    c.lineWidth = 1.1;
     c.beginPath();
     c.moveTo(47, -16);
-    c.lineTo(75, -16);
-    c.lineTo(81, -8.5);
+    c.lineTo(47, 16);
+    c.moveTo(50, -21);
+    c.lineTo(74, -21);
     c.stroke();
+
+    // The far side of the block, turned away and dark.
+    c.fillStyle = 'rgba(24,34,44,0.4)';
+    c.beginPath();
+    c.moveTo(74, -21);
+    c.lineTo(77, -18);
+    c.lineTo(77, 18);
+    c.lineTo(74, 21);
+    c.lineTo(72.5, 21);
+    c.lineTo(72.5, -21);
+    c.closePath();
+    c.fill();
     c.restore();
   }
 
