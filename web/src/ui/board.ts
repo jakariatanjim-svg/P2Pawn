@@ -498,6 +498,7 @@ export class BoardView {
       if (this.pre) this.queuePremove(this.selected, square);
       else this.tryMove(this.selected, square);
     } else if (this.actions.canPick(square)) {
+      this.pre = false;
       const wasSelected = this.selected === square;
       this.drag = { from: square, x, y, moved: false, wasSelected };
       this.select(square);
@@ -516,6 +517,7 @@ export class BoardView {
       this.targets = [];
       this.paint();
     } else {
+      this.pre = false;
       this.select(null);
     }
   }
