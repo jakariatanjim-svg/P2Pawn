@@ -192,7 +192,9 @@ export class LichessController extends Emitter implements Controller {
     this.problem = '';
     if (event.type === 'gameFull') {
       const name = (side: any): Player => ({
-        name: side.aiLevel ? 'Stockfish level ' + side.aiLevel : side.name || 'Anonymous',
+        // Lichess sends an aiLevel instead of a username when the opponent is
+        // its own computer; the app has no name of its own to add to that.
+        name: side.aiLevel ? 'Lichess computer · level ' + side.aiLevel : side.name || 'Anonymous',
         rating: side.rating,
       });
       this.names = { w: name(event.white), b: name(event.black) };
