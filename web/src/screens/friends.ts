@@ -5,21 +5,28 @@ import { button, confirmDialog, header, iconButton, openLayer, textInput, toast 
 import { pop, push, type Screen } from '../app/router.ts';
 import { copyText, shareText } from '../app/platform.ts';
 import {
-  addFriend,
+  acceptRequest,
+  cancelRequest,
   consumeInvite,
+  declineRequest,
   friendList,
+  friendsReady,
+  incomingRequests,
   joinPairing,
   myPublicId,
   newInviteCode,
   onFriendsChange,
+  outgoingRequests,
   parseFriendId,
   pendingInvites,
   removeFriend,
   sendFriendDm,
+  sendFriendRequest,
   sendInvite,
   startFriends,
   startPairing,
   type Friend,
+  type PairEnd,
   type Pairing,
 } from '../net/friends.ts';
 import { hostFriendScreen, joinFriendScreen } from './friend.ts';
@@ -39,11 +46,33 @@ export function friendsScreen(): Screen {
   let threadList: HTMLElement | null = null;
   let myId = '';
 
+  let canSign = true;
   const idSpan = h('span', null, 'Getting your ID…');
-  void myPublicId().then((id) => {
-    myId = id;
-    setText(idSpan, chunkId(id));
+  const idNote = h('p', { class: 'muted' }, '');
+
+  function loadId(): void {
+    setText(idSpan, 'Getting your ID…');
+    setText(idNote, '');
+    void myPublicId().then((id) => {
+      myId = id;
+      if (id) {
+        setText(idSpan, chunkId(id));
+        return;
+      }
+      setText(idSpan, 'Not ready yet');
+      setText(idNote, 'Your ID could not be worked out on this phone. Check the connection and tap Retry.');
+    });
+  }
+  loadId();
+  void friendsReady().then((ready) => {
+    canSign = ready;
+    if (ready) return;
+    setText(
+      idNote,
+      'Friends need a newer Android System WebView on this phone. Update it from the Play Store, open the app again, and this screen will work.',
+    );
   });
+
   const addInput = textInput('', 'Paste a public ID', 2000);
 
   // Pairing: one phone shows a short code, the other types it in.
@@ -57,10 +86,14 @@ export function friendsScreen(): Screen {
     toast('Friend added');
   }
 
-  function pairingExpired(): void {
+  function pairingExpired(reason: PairEnd): void {
     pairing = null;
     paintPairing();
-    toast('Nobody joined — that code has expired');
+    toast(
+      reason === 'unavailable'
+        ? 'Friends need a newer Android System WebView — update it from the Play Store'
+        : 'Nobody joined — that code has expired',
+    );
   }
 
   function cancelPairing(): void {
@@ -90,8 +123,14 @@ export function friendsScreen(): Screen {
           button(
             'Show my pairing code',
             () => {
-              pairing = startPairing(pairingDone, pairingExpired);
-              paintPairing();
+              void friendsReady().then((ready) => {
+                if (!ready) {
+                  toast('Friends need a newer Android System WebView — update it first');
+                  return;
+                }
+                pairing = startPairing(pairingDone, pairingExpired);
+                paintPairing();
+              });
             },
             'secondary',
             'handshake',
@@ -105,6 +144,10 @@ export function friendsScreen(): Screen {
             'Join',
             () => {
               if (!pairInput) return;
+              if (!canSign) {
+                toast('Friends need a newer Android System WebView — update it first');
+                return;
+              }
               const joined = joinPairing(pairInput.value, pairingDone, pairingExpired);
               if (!joined) {
                 toast('That code has 8 letters and numbers');
@@ -124,7 +167,57 @@ export function friendsScreen(): Screen {
   paintPairing();
 
   const invitesBox = h('div', null);
+  const requestsBox = h('div', null);
   const listBox = h('div', null);
+
+  /** Requests waiting for my answer, and the ones I am waiting on. */
+  function requestCards(): HTMLElement[] {
+    const cards: HTMLElement[] = [];
+    incomingRequests().forEach((request) => {
+      cards.push(
+        h(
+          'div',
+          { class: 'card' },
+          h(
+            'span',
+            null,
+            h('strong', null, request.name),
+            h('span', { class: 'muted' }, 'Wants to be friends'),
+          ),
+          h(
+            'div',
+            { class: 'row' },
+            button(
+              'Accept',
+              () => {
+                const friend = acceptRequest(request.pub);
+                toast(friend ? friend.name + ' is now your friend' : 'That did not work — try again');
+              },
+              'primary',
+            ),
+            button('Decline', () => declineRequest(request.pub), 'ghost'),
+          ),
+        ),
+      );
+    });
+    outgoingRequests().forEach((request) => {
+      cards.push(
+        h(
+          'div',
+          { class: 'card' },
+          h(
+            'span',
+            null,
+            h('strong', null, request.name),
+            h('span', { class: 'muted' }, 'Request sent — waiting for them to accept'),
+          ),
+          h('div', { class: 'row' }, button('Cancel', () => cancelRequest(request.pub), 'ghost')),
+        ),
+      );
+    });
+    if (!cards.length) cards.push(h('p', { class: 'muted' }, 'No requests right now.'));
+    return cards;
+  }
 
   function paintThread(friend: Friend): void {
     if (!threadList) return;
@@ -175,6 +268,7 @@ export function friendsScreen(): Screen {
 
   function renderLists(): void {
     const friends = friendList();
+    fill(requestsBox, requestCards());
     fill(
       invitesBox,
       pendingInvites().map((invite) => {
@@ -294,13 +388,17 @@ export function friendsScreen(): Screen {
         idSpan,
         h('small', null, 'Tap to copy'),
       ),
+      idNote,
       h(
         'div',
         { class: 'row center' },
         button(
           'Copy',
           () => {
-            if (!myId) return;
+            if (!myId) {
+              toast('Your ID is not ready yet — tap Retry');
+              return;
+            }
             copyText(myId);
             toast('Public ID copied');
           },
@@ -310,11 +408,16 @@ export function friendsScreen(): Screen {
         button(
           'Share',
           () => {
-            if (myId) shareText('Add me on P2Pawn — my public ID: ' + chunkId(myId));
+            if (!myId) {
+              toast('Your ID is not ready yet — tap Retry');
+              return;
+            }
+            shareText('Add me on P2Pawn — my public ID: ' + myId);
           },
           'secondary',
           'share',
         ),
+        button('Retry', loadId, 'ghost'),
       ),
     ),
     h(
@@ -333,18 +436,34 @@ export function friendsScreen(): Screen {
               toast('That does not look like a public ID');
               return;
             }
-            if (!addFriend(parsed)) {
-              toast('That is your own ID');
+            if (!canSign) {
+              toast('Friends need a newer Android System WebView — update it first');
               return;
             }
-            addInput.value = '';
-            toast('Friend added');
+            void sendFriendRequest(parsed).then((outcome) => {
+              if (outcome === 'self') {
+                toast('That is your own ID');
+                return;
+              }
+              if (outcome === 'friend') {
+                toast('You two are already friends');
+                return;
+              }
+              if (outcome === 'again') {
+                toast('Request already sent — still waiting for an answer');
+                return;
+              }
+              addInput.value = '';
+              toast(outcome === 'offline' ? 'Saved — it will go out when the phone is online' : 'Friend request sent');
+            });
           },
           'primary',
           'userplus',
         ),
       ),
+      h('p', { class: 'muted' }, 'They get a request on their phone and tap Accept. Only then are you both friends.'),
     ),
+    h('section', { class: 'section' }, h('h2', null, 'Friend requests'), requestsBox),
     h(
       'section',
       { class: 'section' },

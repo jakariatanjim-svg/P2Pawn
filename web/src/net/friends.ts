@@ -8,7 +8,7 @@
 import nacl from 'tweetnacl';
 import { readJson, settings, writeJson } from '../app/store.ts';
 import { hex, randomBytes, utf8Decode, utf8Encode } from '../app/util.ts';
-import { http } from '../app/platform.ts';
+import { http, nativePublicId } from '../app/platform.ts';
 import { newRoomCode, normalizeCode } from './relay.ts';
 
 export interface FriendIdentity {
@@ -42,11 +42,24 @@ export interface GameInvite {
   at: number;
 }
 
+/** Someone who asked to be friends, in either direction. */
+export interface FriendRequest {
+  pub: string; // their public key
+  name: string;
+  at: number;
+}
+
 interface Data {
   identity: FriendIdentity;
   friends: Friend[];
   seen: string[];
   invites: GameInvite[];
+  /** Asked me; waiting for my answer. */
+  incoming: FriendRequest[];
+  /** I asked them; waiting for theirs. */
+  outgoing: FriendRequest[];
+  /** Keys I turned down, so the same request does not come back every day. */
+  declined: { [pub: string]: number };
 }
 
 const KEY = 'p2pawn.friends.v1';
@@ -62,6 +75,10 @@ const INVITE_FOR = 3 * 60 * 60 * 1000;
 const PRESENCE_EVERY = 30000;
 const ONLINE_FOR = 90000;
 const PAIR_FOR = 10 * 60 * 1000;
+/** A friend request waits this long, then quietly goes away. */
+const REQUEST_FOR = 30 * 24 * 60 * 60 * 1000;
+/** A request I turned down stays down for this long. */
+const DECLINE_FOR = 30 * 24 * 60 * 60 * 1000;
 // Crockford base32, no I, L, O or U — the same letters as a game code.
 const PAIR_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -97,6 +114,27 @@ function loadData(): Data {
       at: Number(invite.at) || 0,
     }))
     .filter((invite: GameInvite) => friends.some((friend) => friend.id === invite.friendId));
+  const requestList = (list: any): FriendRequest[] => {
+    const kept: FriendRequest[] = [];
+    (Array.isArray(list) ? list : []).forEach((item: any) => {
+      const pub = String((item && item.pub) || '').toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(pub)) return;
+      if (friends.some((friend) => friend.nostrPub === pub)) return;
+      if (kept.some((request) => request.pub === pub)) return;
+      kept.push({
+        pub,
+        name: String((item && item.name) || 'Friend').slice(0, 24),
+        at: Number(item && item.at) || Date.now(),
+      });
+    });
+    return kept.slice(0, 50);
+  };
+  const declined: { [pub: string]: number } = {};
+  const oldDeclined = old.declined && typeof old.declined === 'object' ? old.declined : {};
+  Object.keys(oldDeclined).forEach((pub) => {
+    const at = Number(oldDeclined[pub]) || 0;
+    if (/^[0-9a-f]{64}$/.test(pub) && Date.now() - at < DECLINE_FOR) declined[pub] = at;
+  });
   return {
     identity: {
       name: String(identity.name || settings.name || 'Player').slice(0, 24),
@@ -106,6 +144,9 @@ function loadData(): Data {
     friends,
     seen: Array.isArray(old.seen) ? old.seen : [],
     invites,
+    incoming: requestList(old.incoming),
+    outgoing: requestList(old.outgoing),
+    declined,
   };
 }
 
@@ -199,12 +240,30 @@ async function loadNostr(): Promise<boolean> {
 export async function myNostrPub(): Promise<string> {
   const identity = myIdentity();
   if (identity.nostrPub) return identity.nostrPub;
-  if (!(await loadNostr()) || !nostrPure) return '';
   const secret = hexBytes(identity.nostrSec);
   if (!secret) return '';
-  identity.nostrPub = nostrPure.getPublicKey(secret).toLowerCase();
-  save();
-  return identity.nostrPub;
+  if ((await loadNostr()) && nostrPure) {
+    identity.nostrPub = nostrPure.getPublicKey(secret).toLowerCase();
+    save();
+    return identity.nostrPub;
+  }
+  // The WebView on older phones cannot run the signing library, so the app
+  // works the same key out on its own side and the ID still shows.
+  const native = nativePublicId(identity.nostrSec);
+  if (native) {
+    identity.nostrPub = native;
+    save();
+    return native;
+  }
+  return '';
+}
+
+/**
+ * Whether this phone can take part at all: sending and reading requests needs
+ * the signing library, which very old WebViews cannot run.
+ */
+export async function friendsReady(): Promise<boolean> {
+  return loadNostr();
 }
 
 /** My public ID: just the public key (64 letters), safe to share anywhere. */
@@ -256,6 +315,101 @@ export function consumeInvite(id: string): void {
   emit();
 }
 
+function trimRequests(list: FriendRequest[]): void {
+  if (list.length <= 50) return;
+  list.sort((a, b) => a.at - b.at);
+  list.splice(0, list.length - 50);
+}
+
+/** Who is waiting for my answer. */
+export function incomingRequests(): FriendRequest[] {
+  const now = Date.now();
+  return data.incoming.filter((request) => now - request.at < REQUEST_FOR);
+}
+
+/** Whom I have asked, and who has not answered yet. */
+export function outgoingRequests(): FriendRequest[] {
+  const now = Date.now();
+  return data.outgoing.filter((request) => now - request.at < REQUEST_FOR);
+}
+
+/** Notes a request from someone else, unless they are already a friend or were turned down. */
+function noteIncoming(pub: string, name: string, at: number): void {
+  if (!/^[0-9a-f]{64}$/.test(pub)) return;
+  if (pub === myIdentity().nostrPub) return;
+  if (data.friends.some((friend) => friend.nostrPub === pub)) return;
+  const declined = data.declined[pub];
+  if (declined && Date.now() - declined < DECLINE_FOR) return;
+  const known = data.incoming.find((request) => request.pub === pub);
+  if (known) {
+    known.at = at || Date.now();
+    if (name && name !== 'Friend') known.name = name;
+  } else {
+    data.incoming.push({ pub, name: name || 'Friend', at: at || Date.now() });
+    trimRequests(data.incoming);
+  }
+  save();
+  emit();
+}
+
+export type RequestOutcome = 'sent' | 'again' | 'friend' | 'self' | 'offline';
+
+/**
+ * Asks someone to be friends. The request goes to their phone, and stays here
+ * until they answer — adding them on this side alone never made a friendship,
+ * which is why a request used to look done and then do nothing.
+ */
+export async function sendFriendRequest(parsed: { name?: string; nostrPub: string }): Promise<RequestOutcome> {
+  const pub = String(parsed.nostrPub || '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(pub)) return 'self';
+  if (pub === myIdentity().nostrPub) return 'self';
+  if (data.friends.some((friend) => friend.nostrPub === pub)) return 'friend';
+  const name = String(parsed.name || '').slice(0, 24) || 'Friend';
+  // They may have asked first: then this answers their request instead.
+  if (data.incoming.some((request) => request.pub === pub)) {
+    const friend = acceptRequest(pub, name);
+    return friend ? 'sent' : 'offline';
+  }
+  const again = data.outgoing.some((request) => request.pub === pub);
+  if (!again) {
+    data.outgoing.push({ pub, name, at: Date.now() });
+    trimRequests(data.outgoing);
+    save();
+    emit();
+  }
+  const sent = await sendToPub(pub, { v: 1, type: 'request', from: myIdentity().name, at: Date.now() });
+  return sent ? (again ? 'again' : 'sent') : 'offline';
+}
+
+/** Yes to a request: the other phone is told, so both sides end up friends. */
+export function acceptRequest(pub: string, name?: string): Friend | null {
+  const request = data.incoming.find((item) => item.pub === pub);
+  const friend = addFriend({ name: name || (request && request.name) || 'Friend', nostrPub: pub });
+  if (!friend) return null;
+  data.incoming = data.incoming.filter((item) => item.pub !== pub);
+  data.outgoing = data.outgoing.filter((item) => item.pub !== pub);
+  save();
+  emit();
+  void sendToPub(pub, { v: 1, type: 'accept', from: myIdentity().name, at: Date.now() });
+  return friend;
+}
+
+/** No to a request. It stays away for a month, so it cannot nag. */
+export function declineRequest(pub: string): void {
+  data.incoming = data.incoming.filter((item) => item.pub !== pub);
+  data.outgoing = data.outgoing.filter((item) => item.pub !== pub);
+  data.declined[pub] = Date.now();
+  save();
+  emit();
+}
+
+/** Takes back a request I sent before it was answered. */
+export function cancelRequest(pub: string): void {
+  data.outgoing = data.outgoing.filter((item) => item.pub !== pub);
+  save();
+  emit();
+}
+
 export function addFriend(parsed: { name?: string; nostrPub: string }): Friend | null {
   const pub = String(parsed.nostrPub || '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(pub)) return null;
@@ -286,6 +440,8 @@ export function addFriend(parsed: { name?: string; nostrPub: string }): Friend |
 export function removeFriend(id: string): void {
   data.friends = data.friends.filter((friend) => friend.id !== id);
   data.invites = data.invites.filter((invite) => invite.friendId !== id);
+  data.incoming = data.incoming.filter((request) => request.pub !== id);
+  data.outgoing = data.outgoing.filter((request) => request.pub !== id);
   save();
   emit();
   refreshPresenceSubs();
@@ -391,9 +547,9 @@ async function signedEvent(kind: number, content: string, tags: string[][]): Pro
   }
 }
 
-/** Wraps a payload for one friend and publishes it to every relay. */
-async function sendToFriend(friend: Friend, payload: object): Promise<boolean> {
-  if (!friend.nostrPub || !(await loadNostr()) || !nostrGift) return false;
+/** Wraps a payload for one public key and publishes it to every relay. */
+async function sendToPub(pub: string, payload: object): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/.test(pub) || !(await loadNostr()) || !nostrGift) return false;
   const secret = hexBytes(myIdentity().nostrSec);
   if (!secret) return false;
   let wrap: any;
@@ -401,12 +557,12 @@ async function sendToFriend(friend: Friend, payload: object): Promise<boolean> {
     wrap = nostrGift.wrapEvent(
       {
         kind: 14,
-        tags: [['p', friend.nostrPub]],
+        tags: [['p', pub]],
         content: JSON.stringify(payload),
         created_at: Math.floor(Date.now() / 1000),
       },
       secret,
-      friend.nostrPub,
+      pub,
     );
   } catch (error) {
     return false;
@@ -414,6 +570,11 @@ async function sendToFriend(friend: Friend, payload: object): Promise<boolean> {
   const relays = await relayList();
   const results = await Promise.allSettled(relays.map((url) => publishToRelay(url, wrap)));
   return results.some((result) => result.status === 'fulfilled');
+}
+
+/** The same road, for a friend who is already on the list. */
+async function sendToFriend(friend: Friend, payload: object): Promise<boolean> {
+  return sendToPub(friend.nostrPub, payload);
 }
 
 function addInvite(friend: Friend, id: string, rawCode: string, at: number): void {
@@ -440,8 +601,7 @@ async function handleWrap(event: any): Promise<void> {
   } catch (error) {
     return;
   }
-  const friend = data.friends.find((item) => item.nostrPub === rumor.pubkey);
-  if (!friend) return;
+  const pub = String(rumor.pubkey || '').toLowerCase();
   let payload: any;
   try {
     payload = JSON.parse(rumor.content);
@@ -449,7 +609,23 @@ async function handleWrap(event: any): Promise<void> {
     return;
   }
   if (!payload || payload.v !== 1) return;
-  if (typeof payload.from === 'string' && payload.from) friend.name = payload.from.slice(0, 24);
+  const from = typeof payload.from === 'string' ? payload.from.slice(0, 24) : '';
+  const friend = data.friends.find((item) => item.nostrPub === pub);
+  if (!friend) {
+    // A stranger can only be asking, or answering a request I sent. Anything
+    // else from someone who is not a friend is dropped.
+    if (payload.type === 'request') {
+      if (data.outgoing.some((request) => request.pub === pub)) acceptRequest(pub, from);
+      else noteIncoming(pub, from, Number(payload.at) || Date.now());
+    } else if (payload.type === 'accept' && data.outgoing.some((request) => request.pub === pub)) {
+      addFriend({ name: from || 'Friend', nostrPub: pub });
+      data.outgoing = data.outgoing.filter((request) => request.pub !== pub);
+      save();
+      emit();
+    }
+    return;
+  }
+  if (from) friend.name = from;
   if (payload.type === 'invite') {
     addInvite(friend, String(payload.id || ''), String(payload.code || ''), Number(payload.at) || Date.now());
   } else if (payload.type === 'dm') {
@@ -625,6 +801,9 @@ export function newInviteCode(): string {
 
 // --- Pairing: adding a friend face to face, or over a call -----------------
 
+/** Why a code stopped waiting: nobody came in time, or this phone cannot sign. */
+export type PairEnd = 'expired' | 'unavailable';
+
 export interface Pairing {
   code: string;
   cancel: () => void;
@@ -656,7 +835,7 @@ function pairTag(code: string): string {
 function runPairing(
   code: string,
   onFound: (friend: Friend) => void,
-  onExpire: () => void,
+  onExpire: (reason: PairEnd) => void,
 ): Pairing {
   let done = false;
   let sockets: WebSocket[] = [];
@@ -685,11 +864,11 @@ function runPairing(
     onFound(friend);
   }
 
-  function fail(): void {
+  function fail(reason: PairEnd): void {
     if (done) return;
     done = true;
     cleanup();
-    onExpire();
+    onExpire(reason);
   }
 
   async function begin(): Promise<void> {
@@ -700,7 +879,9 @@ function runPairing(
     const hello = await signedEvent(20002, JSON.stringify({ name: myIdentity().name }), [['p2p-pair', tag]]);
     if (done) return;
     if (!hello) {
-      fail();
+      // No signing library on this phone: say so, instead of claiming the code
+      // went stale after a few seconds.
+      fail('unavailable');
       return;
     }
     relays.forEach((url) => {
@@ -761,7 +942,7 @@ function runPairing(
       });
     };
     [600, 2000, 4500, 8000, 13000].forEach((delay) => timers.push(window.setTimeout(shout, delay)));
-    expireTimer = window.setTimeout(fail, PAIR_FOR);
+    expireTimer = window.setTimeout(() => fail('expired'), PAIR_FOR);
   }
 
   void begin();
@@ -777,7 +958,7 @@ function runPairing(
 }
 
 /** Shows a fresh pairing code and waits for the other phone to join with it. */
-export function startPairing(onFound: (friend: Friend) => void, onExpire: () => void): Pairing {
+export function startPairing(onFound: (friend: Friend) => void, onExpire: (reason: PairEnd) => void): Pairing {
   return runPairing(newPairCode(), onFound, onExpire);
 }
 
@@ -785,7 +966,7 @@ export function startPairing(onFound: (friend: Friend) => void, onExpire: () => 
 export function joinPairing(
   rawCode: string,
   onFound: (friend: Friend) => void,
-  onExpire: () => void,
+  onExpire: (reason: PairEnd) => void,
 ): Pairing | null {
   const code = normalizePairCode(rawCode);
   if (!code) return null;
