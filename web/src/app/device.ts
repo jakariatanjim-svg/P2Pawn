@@ -1,7 +1,9 @@
-// Which preset this phone runs: modern devices open with every effect on,
-// older ones open quiet with all of them off, and the Galaxy J7 (SM-J700) gets
-// its own preset. The preset only picks the starting point — every switch stays
-// available on every phone, so nothing is out of reach on an older one.
+// Which preset this phone runs, and how much of the show it is asked for.
+// Every effect starts off, so a quiet phone stays quiet; the preset comes into
+// play when the player asks for "Reset to device recommendation" — a modern
+// phone then gets everything, an older one the cheap half, and the Galaxy J7
+// (SM-J700) its own tune. Every switch stays available on every phone, so
+// nothing is out of reach on an older one.
 export type Preset = 'normal' | 'light' | 'j7';
 
 let cached: Preset | null = null;

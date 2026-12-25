@@ -43,8 +43,9 @@ export interface Settings {
   season: SeasonId | 'auto';
   seasonIcon: boolean;
   ambience: boolean; // the sound of the season
-  // Each kind of show has its own switch. The device preset only chooses
-  // how they start; the player can turn any of them back on.
+  // Each kind of show has its own switch. They start off, so a quiet phone
+  // stays quiet; "Reset to device recommendation" turns on what this phone
+  // can handle, and the player can flip any of them at any time.
   weather: boolean; // the sky behind everything
   sceneMotion: boolean; // the painted sky moves: the sun, the clouds, the trees
   windowGlass: boolean; // rain, drops and wiping on the home window
@@ -117,11 +118,15 @@ const savedFx = readJson<Partial<Settings> & { effects?: boolean }>('p2pawn.sett
 
 export const settings: Settings = Object.assign({}, DEFAULTS, savedFx);
 
-// The old single switch, switched off, still counts as a choice.
+// The old single switch still counts as a choice, whichever way it was set.
 if (savedFx.effects === false) {
   if (savedFx.weather === undefined) settings.weather = false;
   if (savedFx.surprises === undefined) settings.surprises = false;
   if (savedFx.boardFx === undefined) settings.boardFx = false;
+} else if (savedFx.effects === true) {
+  if (savedFx.weather === undefined) settings.weather = true;
+  if (savedFx.surprises === undefined) settings.surprises = true;
+  if (savedFx.boardFx === undefined) settings.boardFx = true;
 }
 delete (settings as { effects?: boolean }).effects;
 
