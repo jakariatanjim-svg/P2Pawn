@@ -1,18 +1,3 @@
-Stockfish 19 lite single-threaded build (stockfish-19-lite-single.js and
-stockfish-19-lite-single.wasm), version 19.0.2 from the stockfish npm
-package published by nmrugg/stockfish.js.
-
-Stockfish is free software under the GNU General Public License v3;
-see LICENSE.txt in this folder for the full license text.
-
-Source code:
-- https://github.com/nmrugg/stockfish.js
-- https://github.com/official-stockfish/Stockfish
-
-This app talks to the engine over the UCI protocol in a Web Worker.
-On Android the two engine files are served to the worker by the app
-itself from its loopback address; they are never downloaded.
-
 Rodent IV 0.33 browser build (rodent.js and rodent.wasm), by Pawel
 Koziol and Bernhard C. Maerz, built for the browser from pinned source
 with Emscripten by the chess-hq project. It is the default computer

@@ -2,7 +2,7 @@
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, group, header, section, toast, toggle } from '../ui/widgets.ts';
 import { pop, replace, type Screen } from '../app/router.ts';
-import { APP_COMMIT, APP_VERSION, deleteEngine, deleteMaia, downloadMaia, installedEngine, installedMaia, isApp, onNative, openUrl } from '../app/platform.ts';
+import { APP_COMMIT, APP_VERSION, deleteMaia, downloadMaia, installedMaia, isApp, onNative, openUrl } from '../app/platform.ts';
 import {
   PIECE_SETS,
   presetDefaults,
@@ -179,28 +179,6 @@ export function settingsScreen(): Screen {
       }
     }
     if (actions.length) nodes.push(h('div', { class: 'row' }, actions));
-    const fullStockfish = installedEngine();
-    if (fullStockfish) {
-      nodes.push(
-        h(
-          'p',
-          { class: 'muted' },
-          'Full Stockfish ' + fullStockfish.version + ' is still downloaded on this phone from before.',
-        ),
-        h(
-          'div',
-          { class: 'row' },
-          button(
-            'Remove full Stockfish',
-            () => {
-              deleteEngine();
-              paintEngine();
-            },
-            'ghost',
-          ),
-        ),
-      );
-    }
     fill(engineBox, nodes);
   }
 
