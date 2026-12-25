@@ -1,6 +1,8 @@
 <div align="center">
 
-# ♟️ P2Pawn
+<img src=".github/assets/icon.png" width="104" alt="P2Pawn">
+
+# P2Pawn
 
 ### Chess for two, phone to phone
 
