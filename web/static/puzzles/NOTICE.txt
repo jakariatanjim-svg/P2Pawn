@@ -1,0 +1,14 @@
+The puzzles in pack.json come from the Lichess puzzle database
+(https://database.lichess.org), which Lichess releases under CC0 — a public
+domain dedication. Thank you to Lichess and to the players whose games the
+positions were taken from.
+
+What was kept: puzzles rated 600 to 1800 that teach something nameable — mate
+in one, mate in two, back-rank mate, fork, pin, skewer, discovered attack,
+double check, hanging piece, deflection, attraction, sacrifice and promotion —
+with one or two moves to find. Long studies, defensive puzzles and drawn
+positions were left out.
+
+Every line was played out with chess.js before shipping: the set-up move, our
+moves and the stored defence all have to be legal, and a puzzle filed under a
+mate has to end in checkmate.

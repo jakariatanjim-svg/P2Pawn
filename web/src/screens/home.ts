@@ -149,7 +149,7 @@ export function homeScreen(): Screen {
           mode('globe', 'Play a friend', 'Send a code, play online', friendScreen, 'tile featured'),
         ),
         mode('bot', 'Play computer', 'Rodent IV — 800 to 2800 Elo, or set your own', computerScreen),
-        mode('puzzle', 'Puzzles', '500 checked positions, mates and wins', puzzlesScreen),
+        mode('puzzle', 'Puzzles', '900+ from Lichess, easiest first', puzzlesScreen),
         mode('users', 'Friends', 'Add once, invite in one tap', friendsScreen),
         mode('list', 'History', 'Finished games, with their PGN', historyScreen),
         mode('wifi', 'Nearby', 'Wi-Fi or Bluetooth, no internet needed', nearbyScreen),

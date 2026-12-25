@@ -25,7 +25,7 @@ Made to run on older Android phones too.
 | 📶 | **Nearby** over Wi-Fi, a hotspot or Bluetooth, with no internet at all. |
 | 📱 | **Same phone**: two players share one screen, face to face. |
 | ⚔️ | **Lichess**: play with your free [lichess.org](https://lichess.org) account. |
-| 🧩 | **500 puzzles, offline.** Mates in one and two, and pieces won with nothing given back — every position checked when the pack is built, so the answer really is the answer. Progress is kept on the phone. |
+| 🧩 | **900+ puzzles, offline.** Real positions from the Lichess puzzle database (CC0), sorted by rating from 600 upwards: mates in one and two, forks, pins, skewers, discovered attacks, hanging pieces and sacrifices. Each one names its theme and its rating, and every line was played out before it shipped. Progress is kept on the phone. |
 | 🤖 | **Computer**: play the built-in Rodent IV at any strength from 800 to 2800 Elo (or type your own number), or install the optional human-like MAIA engine from Settings → Engines. |
 
 Only Lichess needs an account.
