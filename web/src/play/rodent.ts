@@ -3,7 +3,9 @@
 // opponent built into the app and used by default.
 //
 // Rodent plays weaker by its own UCI_Elo limiting (800 to 2800), thinking
-// more slowly and judging more blurry as the rating falls. Its built-in
+// more slowly and judging more blurry as the rating falls. It cannot go under
+// 800, so the levels below that lean on the random replacements in
+// stockfish.ts resolve() instead. Its built-in
 // personalities change how it judges positions; the app leaves the default
 // personality in place. It cannot hear a stop request while searching, so
 // stopping it ends its worker and the next search starts a new one.

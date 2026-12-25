@@ -10,8 +10,9 @@ import { Game, other, type Color, type Result, type SavedGame, type TimeControl 
 import { readJson, removeKey, writeJson } from '../app/store.ts';
 import { confirmDialog } from '../ui/widgets.ts';
 import { randomLegalUci, type EngineResult, type ResolvedLevel } from './stockfish.ts';
-import { RodentEngine } from './rodent.ts';
-import { MaiaEngine } from './maia.ts';
+import { BUILT_IN_RODENT_VERSION, RodentEngine } from './rodent.ts';
+import { maiaRating, MaiaEngine } from './maia.ts';
+import { installedMaia } from '../app/platform.ts';
 
 interface ComputerEngine {
   choose(fen: string, history: string[], level: ResolvedLevel): Promise<EngineResult>;
@@ -76,6 +77,7 @@ export class ComputerController extends Emitter implements Controller {
   private thinking = false;
   private closed = false;
   private engineFailed = false;
+  private engineNote = '';
   private lastScore: number | null = null;
   private drawLine = '';
   private drawLineAt = 0;
@@ -120,7 +122,7 @@ export class ComputerController extends Emitter implements Controller {
 
   draw(): void {
     if (this.game.result || this.game.turn() !== this.me) return;
-    confirmDialog('Offer a draw?', 'Stockfish will decide from its last evaluation.', 'Offer draw').then((ok) => {
+    confirmDialog('Offer a draw?', this.foe + ' decides from its own reading of the position.', 'Offer draw').then((ok) => {
       if (!ok || this.game.result) return;
       const elo = this.setup.level.elo;
       const threshold = elo === null ? -50 : elo >= 2000 ? 0 : elo >= 1400 ? 100 : 200;
@@ -142,7 +144,47 @@ export class ComputerController extends Emitter implements Controller {
   }
 
   notice(): Notice | null {
-    return null;
+    if (!this.engineNote) return null;
+    return {
+      text: this.engineNote,
+      actions: [{ label: 'Try again', primary: true, run: () => this.retryEngine() }],
+    };
+  }
+
+  /** The engine could not start: give it another go on the next move. */
+  private retryEngine(): void {
+    this.engineNote = '';
+    this.engineFailed = false;
+    this.engine.terminate();
+    this.changed();
+  }
+
+  /** How strong the opponent was, in the saved PGN, so a score can be read. */
+  pgnTags(): { [name: string]: string } {
+    const level = this.setup.level;
+    const maia = this.setup.opponent === 'maia';
+    const tags: { [name: string]: string } = {
+      Event: 'P2Pawn — against the computer',
+      Engine: this.foe,
+      EngineLevel: level.label,
+    };
+    const installed = maia ? installedMaia() : null;
+    tags.EngineVersion = maia ? (installed ? installed.version : 'unknown') : BUILT_IN_RODENT_VERSION;
+    if (level.rating === null) tags.EngineStrength = 'Maximum, with no limiting';
+    else tags.EngineStrength = level.rating + ' Elo';
+    if (maia) tags.EngineRating = maiaRating(level) + ' (human-like)';
+    else if (level.elo !== null) tags.EngineRating = Math.max(800, Math.min(2800, level.elo)) + ' (UCI_Elo)';
+    if (!maia) {
+      tags.EngineSkill = String(level.skill);
+      tags.EngineThinkMs = String(level.movetime);
+    }
+    tags.EngineRandomMoves = level.randomChance > 0 ? Math.round(level.randomChance * 100) + '%' : 'none';
+    if (level.rating !== null) {
+      if (this.botColor === 'w') tags.WhiteElo = String(level.rating);
+      else tags.BlackElo = String(level.rating);
+    }
+    if (this.engineNote) tags.EngineNote = 'the engine could not start; simple moves were played';
+    return tags;
   }
 
   tick(): void {
@@ -219,6 +261,7 @@ export class ComputerController extends Emitter implements Controller {
     this.engine.choose(fen, history, this.setup.level).then(
       (result) => {
         if (this.closed || this.game.result || this.game.turn() !== this.botColor) return;
+        if (this.engineNote) this.engineNote = '';
         this.lastScore = result.score;
         if (result.score !== null && result.score < this.resignAt() && this.game.ply() >= 36) {
           this.end({ winner: this.me, reason: 'resignation' });
@@ -230,6 +273,7 @@ export class ComputerController extends Emitter implements Controller {
         if (this.closed) return;
         if (error && error.message === 'engine cancelled') return;
         this.engineFailed = true;
+        this.engineNote = this.foe + ' could not start on this phone, so it is playing simple moves.';
         if (!this.game.result && this.game.turn() === this.botColor) this.applyUci(fallbackUci(fen), fen);
       },
     );

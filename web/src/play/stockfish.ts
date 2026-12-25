@@ -105,8 +105,11 @@ function resolve(presetId: string, customElo: number | null, elo: number | null,
     presetId, customElo, label, title, rating: elo, elo,
     uciElo: null,
     skill: Math.round(t * 10),
-    movetime: 200 + Math.round(t * 400),
-    randomChance: Math.round((1 - t) * 30) / 100,
+    movetime: 120 + Math.round(t * 480),
+    // A low skill level alone is not enough: the built-in Rodent cannot go
+    // under 800 Elo, so the bottom of the range leans on random replacements.
+    // Without them Newbie would play like a club player.
+    randomChance: Math.round(Math.pow(1 - t, 1.6) * 55) / 100,
     blurb,
   };
 }
