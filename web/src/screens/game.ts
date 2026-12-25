@@ -233,6 +233,24 @@ export function gameScreen(ctl: Controller): Screen {
   }
 
   function renderActions(): void {
+    if (ctl.replay) {
+      // A replayed game has no moves to make: only stepping through it.
+      const nav = ctl as Controller & { total(): number; at(): number; goTo(n: number): void; step(n: number): void };
+      const key = 'replay' + nav.at() + nav.total();
+      if (key === actionsKey) return;
+      actionsKey = key;
+      const first = nav.at() === 0;
+      const last = nav.at() >= nav.total();
+      fill(
+        actions,
+        actionButton('Start', 'first', () => nav.goTo(0), first),
+        actionButton('Back', 'back', () => nav.step(-1), first),
+        actionButton('Next', 'next', () => nav.step(1), last),
+        actionButton('End', 'last', () => nav.goTo(nav.total()), last),
+        actionButton('Moves', 'list', showMoves),
+      );
+      return;
+    }
     const over = !!ctl.game.result;
     // Rebuild only on change, so a tap is never lost to a redraw.
     const key = over + ctl.resignLabel() + unreadChat + voiceState + ctl.canUndo() + (peer ? '' : 's');
@@ -317,13 +335,34 @@ export function gameScreen(ctl: Controller): Screen {
       result: score,
       detail: why.charAt(0).toUpperCase() + why.slice(1),
       plies: game.ply(),
-      moves: game.moves().map((move) => ({ san: move.san, color: move.color })),
+      mine: ctl.me,
+      kind: ctl.kind || 'other',
+      moves: game.moves().map((move) => ({
+        san: move.san,
+        color: move.color,
+        uci: move.from + move.to + (move.promotion || ''),
+      })),
       pgn: game.pgn(ctl.player('w').name, ctl.player('b').name),
     });
   }
 
   function resultLine(text: { title: string; detail: string }): string {
     return text.detail ? text.title + ' \u00b7 ' + text.detail : text.title;
+  }
+
+  /** Short lines to close a game on, one for each season, so the same board
+   *  ends on a different evening every time. */
+  function closingLine(): string {
+    const lines: { [key: string]: string[] } = {
+      summer: ['The room goes quiet, the fans keep turning.', 'Krishnachura on the sill, and nothing left to prove.'],
+      monsoon: ['Rain on the window, and one game fewer to play.', 'The board dries while the sky does not.'],
+      autumn: ['Shiuli on the table; the pieces have stopped arguing.', 'A clean sky, a finished game.'],
+      'late-autumn': ['The paddy leans; the game is settled.', 'Gold light, and the last move already played.'],
+      winter: ['The window frosts over; the board goes still.', 'Cold outside, and nothing left to answer.'],
+      spring: ['The birds come back to a finished game.', 'New leaves on the sill, and the board at rest.'],
+    };
+    const pool = lines[currentSeason().id] || ['A game played to its end.'];
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   function showResult(): void {
@@ -333,14 +372,38 @@ export function gameScreen(ctl: Controller): Screen {
     // Name the winner on a shared phone, unless they never typed a name.
     const name = ctl.me === null && result.winner ? ctl.player(result.winner).name : '';
     const winner = name && name !== 'White' && name !== 'Black' ? name + ' wins the game' : '';
-    resultLayer = openLayer('sheet', [
-      h('h2', { class: 'result' }, text.title),
-      h('p', { class: 'muted' }, [winner, text.detail].filter(Boolean).join(' · ')),
+    const score = result.winner === 'w' ? '1–0' : result.winner === 'b' ? '0–1' : '½–½';
+    const moves = ctl.game.moves();
+    const captures = moves.filter((move) => move.captured).length;
+    // Never the same card twice: one of three arrangements, one of five
+    // grounds, and a closing line drawn for the season.
+    const variant = Math.floor(Math.random() * 3);
+    const ground = 'g' + Math.floor(Math.random() * 5);
+
+    const kicker = h('span', { class: 'result-kicker' }, text.detail || ctl.title);
+    const title = h('h2', { class: 'result-title' }, text.title);
+    const big = h('span', { class: 'result-big' }, score);
+    const quote = h('p', { class: 'result-quote' }, closingLine());
+    const line = h('p', { class: 'result-line' }, [winner, text.detail].filter(Boolean).join(' · '));
+    const stats = h(
+      'p',
+      { class: 'result-stats' },
+      Math.ceil(moves.length / 2) + ' moves · ' + captures + ' taken · ' + ctl.title,
+    );
+
+    // Three arrangements: the title leads, the score leads, or the evening does.
+    const order =
+      variant === 1 ? [big, kicker, title, line, quote, stats] : variant === 2 ? [quote, kicker, title, big, line, stats] : [kicker, title, big, line, quote, stats];
+    const inner = h('div', { class: 'result-inner' }, order);
+
+    const card = h(
+      'div',
+      { class: 'result-card ' + ground + ' v' + variant },
+      h('span', { class: 'result-ground' }),
+      inner,
       h(
         'div',
-        { class: 'row end' },
-        button('Close', () => resultLayer && resultLayer.close(), 'ghost'),
-        button('Home', () => leave(true), 'secondary'),
+        { class: 'result-actions' },
         ctl.canRematch
           ? button(
               'Rematch',
@@ -351,8 +414,13 @@ export function gameScreen(ctl: Controller): Screen {
               'primary',
             )
           : null,
+        button('Home', () => leave(true), 'secondary'),
+        button('Moves', () => showMoves(), 'ghost'),
+        button('Close', () => resultLayer && resultLayer.close(), 'ghost'),
       ),
-    ]);
+    );
+
+    resultLayer = openLayer('sheet', [card]);
   }
 
   function movesTable(): HTMLElement {
@@ -624,10 +692,10 @@ export function gameScreen(ctl: Controller): Screen {
     }
     lastPly = ply;
     const over = !!game.result;
-    if (over && !hadResult) {
+    if (over && !hadResult && !ctl.replay) {
       playSound('end');
       // The game is over, so it goes into history with its moves and its PGN.
-      saveFinished(game);
+      if (!ctl.replay) saveFinished(game);
       showResult();
       // Checkmate: the losing king tips over.
       if (game.result && game.result.reason === 'checkmate' && game.result.winner) {

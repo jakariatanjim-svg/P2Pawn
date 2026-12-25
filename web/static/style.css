@@ -2961,3 +2961,161 @@ input.code-input {
   white-space: pre-wrap;
   word-wrap: break-word;
 }
+
+/* ---------------------------------------------------- the end of a game */
+
+/* The card that closes a match. It is never the same twice: five grounds and
+   three arrangements, chosen when the game ends, and a closing line that
+   belongs to the season outside. */
+.result-card {
+  position: relative;
+  overflow: hidden;
+  padding: 4px 0 0;
+}
+
+.result-ground {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  bottom: -12px;
+  left: -12px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.g0 .result-ground {
+  background: -webkit-radial-gradient(30% 18%, circle, rgba(255, 255, 255, 0.16), transparent 62%);
+  background: radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.16), transparent 62%);
+}
+
+.g1 .result-ground {
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.055) 0 2px, transparent 2px 16px);
+}
+
+.g2 .result-ground {
+  background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.045) 0 2px, transparent 2px 13px);
+}
+
+.g3 .result-ground {
+  background: -webkit-radial-gradient(50% 0%, circle, rgba(255, 255, 255, 0.2), transparent 58%);
+  background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.2), transparent 58%);
+}
+
+.g4 .result-ground {
+  background-image: -webkit-radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+.result-inner {
+  position: relative;
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-box-align: start;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+}
+
+.result-kicker {
+  color: var(--text-3);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.result-title {
+  margin: 6px 0 0;
+  color: var(--text);
+  font: 400 34px/1.1 var(--serif);
+}
+
+.result-big {
+  margin-top: 6px;
+  color: var(--text-2);
+  font: 400 38px/1 var(--serif);
+  letter-spacing: 0.02em;
+}
+
+.v1 .result-big {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 54px;
+}
+
+.result-line {
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.result-quote {
+  margin: 12px 0 0;
+  color: var(--text-3);
+  font-family: var(--serif);
+  font-size: 16px;
+  font-style: italic;
+  line-height: 1.35;
+}
+
+.v2 .result-quote {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  font-size: 21px;
+}
+
+.result-stats {
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.result-actions {
+  position: relative;
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  -webkit-box-pack: end;
+  -webkit-justify-content: flex-end;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.result-actions > * {
+  margin: 8px 0 0 8px;
+}
+
+/* Filter pills above the history: they wrap rather than run off the edge. */
+.filter-wrap {
+  margin: 0 0 12px;
+}
+
+.filter-wrap .chips {
+  -webkit-flex-wrap: wrap;
+  flex-wrap: wrap;
+  margin: 0 -4px;
+}
+
+.filter-wrap .chips > * {
+  margin: 4px;
+}
+
+.filter-wrap .chip {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+/* The chosen filter has to be obvious at a glance, not a shade of grey. */
+.filter-wrap .chip.on {
+  border-color: var(--edge);
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 500;
+}

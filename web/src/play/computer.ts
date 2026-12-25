@@ -63,6 +63,7 @@ function fallbackUci(fen: string): string | null {
 }
 
 export class ComputerController extends Emitter implements Controller {
+  readonly kind = 'bot' as const;
   title: string;
   me: Color;
   readonly canRematch = true;

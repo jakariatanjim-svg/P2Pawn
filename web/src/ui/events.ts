@@ -211,40 +211,136 @@ export function downpour(seconds: number): void {
 
 // ---------------- autumn and winter: birds
 
-function bird(c: CanvasRenderingContext2D, x: number, y: number, size: number, flap: number): void {
-  c.beginPath();
-  c.moveTo(x - 6 * size, y);
-  c.quadraticCurveTo(x - 1 * size, y - 2 * size, x + 1 * size, y - 1 * size);
-  c.quadraticCurveTo(x + 6 * size, y - 13 * size * flap, x + 17 * size, y - 10 * size * flap);
-  c.quadraticCurveTo(x + 9 * size, y - 3 * size * flap, x + 6 * size, y + 1 * size);
-  c.lineTo(x + 13 * size, y + 2 * size);
-  c.quadraticCurveTo(x + 1 * size, y + 5 * size, x - 6 * size, y);
-  c.fill();
+type BirdKind = 'egret' | 'crow' | 'duck' | 'kite';
+
+/** Full wing span, how far the tips travel, how fast they beat, and whether
+ *  the bird trails a neck and legs. An egret is slow and wide, a duck quick
+ *  and stubby, a kite almost never flaps. */
+const BIRDS: {
+  [kind in BirdKind]: { span: number; wing: number; rate: number; neck: number };
+} = {
+  egret: { span: 30, wing: 9, rate: 4.2, neck: 1 },
+  crow: { span: 20, wing: 7, rate: 8.5, neck: 0 },
+  duck: { span: 18, wing: 6, rate: 11, neck: 0 },
+  kite: { span: 42, wing: 5, rate: 2.4, neck: 0 },
+};
+
+/** A bird in flight. The wings are one unbroken curve through the body — down
+ *  on the downbeat, up on the upbeat — with a small body beneath it. Drawn in
+ *  strokes so it stays a clean silhouette at any size, and no two species make
+ *  the same shape. */
+function bird(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  beat: number,
+  kind: BirdKind,
+  color: string,
+  rim?: string,
+): void {
+  const spec = BIRDS[kind];
+  const half = spec.span / 2;
+  // A wing is never flat: there is always a little dihedral, so even a gliding
+  // bird keeps the shallow V that says "bird" at a glance.
+  const tip = -(spec.wing * 0.26) - Math.sin(beat) * spec.wing;
+  c.save();
+  c.translate(x, y);
+  c.scale(size, size);
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+
+  const outline = (): void => {
+    c.beginPath();
+    // one wing out, through the shoulder, out the other side
+    c.moveTo(-half, tip);
+    c.quadraticCurveTo(-half * 0.42, tip * 0.14, 0, 0);
+    c.quadraticCurveTo(half * 0.42, tip * 0.14, half, tip);
+    // the body, under the wings
+    c.moveTo(-half * 0.2, 0.9);
+    c.lineTo(half * 0.24, 0.7);
+    if (spec.neck > 0) {
+      // an egret's neck bent forward, and its legs trailing behind
+      c.moveTo(half * 0.22, 0.7);
+      c.quadraticCurveTo(half * 0.48, -1.8, half * 0.6, 0.5);
+      c.moveTo(-half * 0.12, 1);
+      c.lineTo(-half * 0.66, 2.4);
+      c.moveTo(-half * 0.1, 1.3);
+      c.lineTo(-half * 0.6, 3.2);
+    }
+  };
+
+  // A pale rim first, so a light bird still reads against a pale sky.
+  if (rim) {
+    c.strokeStyle = rim;
+    c.lineWidth = 2.9;
+    outline();
+    c.stroke();
+  }
+  c.strokeStyle = color;
+  c.lineWidth = 1.7;
+  outline();
   c.stroke();
+  c.restore();
 }
 
-/** A flock crossing from right to left, loose like egrets or in a V. */
-function flock(vee: boolean): void {
-  const count = vee ? 13 : 9;
+/** A flock crossing the sky. No two are the same: the shape (a V, an echelon,
+ *  a loose scatter), the species leading it, the height and the pace are all
+ *  drawn fresh each time. */
+function flock(season: SeasonId): void {
+  const winter = season === 'winter';
+  const shapes: Array<'vee' | 'echelon' | 'scatter'> = ['vee', 'echelon', 'scatter'];
+  const shape = shapes[Math.floor(random(0, shapes.length))];
+  const count = Math.round(random(5, shape === 'scatter' ? 9 : 13));
+  const pale = winter ? '#2b3f57' : '#fbfdff';
+  const rim = winter ? 'rgba(255,255,255,0.5)' : 'rgba(24,40,64,0.55)';
+  // A kite or an egret leads; ducks and crows fill the rest of the rank.
+  const lead: BirdKind = winter ? (Math.random() < 0.5 ? 'duck' : 'crow') : Math.random() < 0.6 ? 'egret' : 'crow';
+
   const birds = many(count, (i) => {
-    const k = Math.ceil(i / 2);
-    const side = i % 2 ? 1 : -1;
-    return vee
-      ? { x: k * 25, y: side * k * 13, size: 1.05 - k * 0.04, phase: k * 0.7 }
-      : { x: random(0, 170), y: random(-60, 60), size: random(0.8, 1.35), phase: random(0, 6.3) };
+    let bx = 0;
+    let by = 0;
+    if (shape === 'vee') {
+      const k = Math.ceil(i / 2);
+      const side = i % 2 ? 1 : -1;
+      bx = k * random(22, 30);
+      by = side * k * random(10, 16);
+    } else if (shape === 'echelon') {
+      bx = i * random(26, 36);
+      by = i * random(6, 12) - 10;
+    } else {
+      bx = random(0, 210);
+      by = random(-54, 54);
+    }
+    const kind: BirdKind = i === 0 || Math.random() < 0.12 ? lead : Math.random() < 0.25 ? 'kite' : lead;
+    const spec = BIRDS[kind];
+    return {
+      x: bx,
+      y: by,
+      size: random(0.55, 1.05) * (i === 0 ? 1.15 : 1),
+      kind,
+      phase: random(0, 6.3),
+      rate: spec.rate * random(0.9, 1.1),
+      glide: random(0, 1) < 0.3,
+    };
   });
-  const top = screen.height * random(0.2, 0.3);
-  const span = screen.width + 260;
-  const length = 7;
+
+  const top = screen.height * random(0.16, 0.32);
+  const span = screen.width + 300;
+  const length = random(6, 9);
+  const climb = random(-14, 6);
+  const drift = shape === 'scatter' ? 1.6 : 1;
+
   show(length, (c, t) => {
-    const lead = screen.width + 20 - (span / length) * t;
-    c.fillStyle = vee ? '#eef4fa' : '#ffffff';
-    c.strokeStyle = 'rgba(18,34,56,0.85)';
-    c.lineWidth = 1;
+    const lead0 = screen.width + 30 - (span / length) * t;
+    c.globalAlpha = Math.min(1, Math.min(t * 3, (length - t) * 1.4));
     birds.forEach((b) => {
-      const y = top + b.y + Math.sin(t * 1.4 + b.phase) * 5 - t * 6;
-      bird(c, lead + b.x, y, b.size, Math.sin(t * (vee ? 9 : 7) + b.phase));
+      const y = top + b.y + Math.sin(t * 1.1 + b.phase) * 6 - (t / length) * climb;
+      // A gliding bird holds its wings still; a beating one keeps time.
+      const beat = b.glide ? Math.sin(b.phase) * 0.35 : Math.sin(t * b.rate + b.phase);
+      bird(c, lead0 + b.x * drift, y, b.size, beat, b.kind, pale, rim);
     });
+    c.globalAlpha = 1;
   });
 }
 
@@ -331,8 +427,7 @@ function butterflies(): void {
 export function surprise(season: SeasonId): void {
   if (season === 'summer') storm();
   else if (season === 'monsoon') lightning();
-  else if (season === 'autumn') flock(false);
-  else if (season === 'winter') flock(true);
+  else if (season === 'autumn' || season === 'winter') flock(season);
   else if (season === 'late-autumn') paddyWave();
   else {
     butterflies();

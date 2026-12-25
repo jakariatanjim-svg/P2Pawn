@@ -14,6 +14,11 @@ export interface Notice {
 
 export interface Controller {
   readonly title: string;
+  /** What this game is, for the history list: a friend, a bot, or the phone
+   *  between two players. */
+  readonly kind?: 'local' | 'friend' | 'bot' | 'other';
+  /** True when the board is being shown back rather than played. */
+  readonly replay?: boolean;
   game: Game;
   /** The colour this device plays, or null when both players share it. */
   readonly me: Color | null;
