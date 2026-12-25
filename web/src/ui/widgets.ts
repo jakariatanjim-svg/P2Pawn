@@ -169,10 +169,22 @@ export function chips<T>(
   return row;
 }
 
-export function toggle(label: string, checked: boolean, onChange: (value: boolean) => void): HTMLLabelElement {
+/** A switch. The note is a second, quieter line for one that needs saying. */
+export function toggle(
+  label: string,
+  checked: boolean,
+  onChange: (value: boolean) => void,
+  note?: string,
+): HTMLLabelElement {
   const input = h('input', { type: 'checkbox', checked });
   input.addEventListener('change', () => onChange(input.checked));
-  return h('label', { class: 'toggle' }, h('span', null, label), input, h('i', null));
+  return h(
+    'label',
+    { class: 'toggle' },
+    h('span', { class: 'toggle-text' }, h('span', null, label), note ? h('small', null, note) : null),
+    input,
+    h('i', null),
+  );
 }
 
 export function field(label: string, input: HTMLInputElement): HTMLLabelElement {
@@ -203,4 +215,9 @@ export function header(title: string, onBack: () => void, right?: Child): HTMLEl
 
 export function section(title: string, ...content: Child[]): HTMLElement {
   return h('section', { class: 'section' }, h('h2', null, title), content);
+}
+
+/** Settings of one kind inside a section, named in a quiet line. */
+export function group(name: string, ...content: Child[]): HTMLElement {
+  return h('div', { class: 'group' }, h('h3', { class: 'group-name' }, name), content);
 }
