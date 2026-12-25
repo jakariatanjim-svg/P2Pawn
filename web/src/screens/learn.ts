@@ -195,6 +195,8 @@ export function learnScreen(): Screen {
   }
 
   function open(index: number): void {
+    // A lesson only opens when the pack really has an example for it.
+    if (!examples.length) return;
     at = Math.max(0, Math.min(examples.length - 1, index));
     run.load(examples[at]);
     say('Your move.');
