@@ -1,6 +1,6 @@
 // Preferences, updates and credits.
 import { fill, h, setText } from '../ui/dom.ts';
-import { button, chips, header, section, toast, toggle } from '../ui/widgets.ts';
+import { button, chips, group, header, section, toast, toggle } from '../ui/widgets.ts';
 import { pop, replace, type Screen } from '../app/router.ts';
 import { APP_COMMIT, APP_VERSION, deleteEngine, deleteMaia, downloadMaia, installedEngine, installedMaia, isApp, onNative, openUrl } from '../app/platform.ts';
 import {
@@ -11,7 +11,7 @@ import {
   type PieceSet,
   type TableMode,
 } from '../app/store.ts';
-import { devicePreset, type Preset } from '../app/device.ts';
+import { devicePreset } from '../app/device.ts';
 import { pieceUrl } from '../ui/board.ts';
 import { visitorTotal } from '../ui/glass.ts';
 import { applySeason, currentFestival, currentSeason, currentSky, preview, SEASONS, type SeasonId } from '../app/season.ts';
@@ -33,12 +33,6 @@ const SET_NAMES: Record<PieceSet, string> = {
   caliente: 'Caliente',
   modern: 'Modern',
   chessnut: 'Classic',
-};
-
-const PRESET_NAMES: Record<Preset, string> = {
-  normal: 'Full',
-  light: 'Light',
-  j7: 'Galaxy J7',
 };
 
 /** A piece set shows itself: three of its pieces on the season's squares. */
@@ -271,16 +265,50 @@ export function settingsScreen(): Screen {
   const engineSection = section('Computer engine', engineBox);
   engineSection.id = 'settings-engine';
 
+  /** The one switch that turns every other one off, so it stands apart. */
+  const performanceToggle = toggle(
+    'Performance mode',
+    settings.performance,
+    (value) => {
+      if (value) {
+        saveSettings({
+          performance: true,
+          weather: false,
+          sceneMotion: false,
+          windowGlass: false,
+          tilt: false,
+          surprises: false,
+          boardFx: false,
+          screenFx: false,
+          moveAnim: false,
+          ambience: false,
+        });
+      } else {
+        saveSettings({ performance: false });
+      }
+      applyPerformance();
+      applyScreenFx();
+      applySeason();
+      syncAmbience();
+      replace(settingsScreen());
+      toast(value ? 'Every effect is off now' : 'Effects are back');
+    },
+    settings.performance
+      ? 'Every effect is off. Turning one on below leaves this mode.'
+      : 'Stops every effect at once, on a phone that lags.',
+  );
+  performanceToggle.classList.add('master');
+
   const el = h(
     'div',
     { class: 'screen' },
     header('Settings', pop),
     h(
       'main',
-      { class: 'page' },
+      { class: 'page settings-page' },
       section('You', name.el),
       section(
-        'Game',
+        'Sound',
         toggle('Sounds', settings.sounds, (value) => {
           saveSettings({ sounds: value });
           syncAmbience();
@@ -290,7 +318,6 @@ export function settingsScreen(): Screen {
           applyPerformance();
           syncAmbience();
         }),
-        toggle('Show possible moves', settings.legalMoves, (value) => saveSettings({ legalMoves: value })),
       ),
       section(
         'Board',
@@ -309,86 +336,7 @@ export function settingsScreen(): Screen {
             (value) => saveSettings({ table: value }),
           ),
         ),
-        toggle('Piece movement', settings.moveAnim, (value) => {
-          saveSettings({ moveAnim: value, performance: value ? false : settings.performance });
-          applyPerformance();
-        }),
-      ),
-      section(
-        'Motion & effects',
-        h(
-          'p',
-          { class: 'muted' },
-          'This device runs the ' +
-            PRESET_NAMES[devicePreset()] +
-            ' preset. ' +
-            (devicePreset() === 'normal'
-              ? 'Every effect starts on. Each switch below is yours.'
-              : 'On this phone every effect starts off, so it stays light. Nothing is taken away — each switch below works here, so turn on whatever you want to see.'),
-        ),
-        toggle('Performance mode', settings.performance, (value) => {
-          if (value) {
-            saveSettings({
-              performance: true,
-              weather: false,
-              sceneMotion: false,
-              windowGlass: false,
-              tilt: false,
-              surprises: false,
-              boardFx: false,
-              screenFx: false,
-              moveAnim: false,
-              ambience: false,
-            });
-          } else {
-            saveSettings({ performance: false });
-          }
-          applyPerformance();
-          applyScreenFx();
-          applySeason();
-          syncAmbience();
-          replace(settingsScreen());
-          toast(value ? 'Every effect is off now' : 'Effects are back');
-        }),
-        h(
-          'p',
-          { class: 'muted' },
-          'One switch for a phone that lags: the sky, the moving scenery, the window, the tilt, the surprises, the board effects, the screen transitions, the piece glide and the season sound all stop, and the board stays plain. Turning any effect back on below leaves this mode.',
-        ),
-        toggle('Sky weather', settings.weather, (value) => {
-          saveSettings({ weather: value, performance: value ? false : settings.performance });
-          applyPerformance();
-          applySeason();
-        }),
-        toggle('Scenery motion', settings.sceneMotion, (value) => {
-          saveSettings({ sceneMotion: value, performance: value ? false : settings.performance });
-          applyPerformance();
-          applySeason();
-        }),
-        toggle('Window glass', settings.windowGlass, (value) => {
-          saveSettings({ windowGlass: value, performance: value ? false : settings.performance });
-          applyPerformance();
-          applySeason();
-        }),
-        toggle('Tilt follow', settings.tilt, (value) => {
-          saveSettings({ tilt: value, performance: value ? false : settings.performance });
-          applyPerformance();
-          applySeason();
-        }),
-        toggle('Season surprises', settings.surprises, (value) => {
-          saveSettings({ surprises: value, performance: value ? false : settings.performance });
-          applyPerformance();
-        }),
-        toggle('Board effects', settings.boardFx, (value) => {
-          saveSettings({ boardFx: value, performance: value ? false : settings.performance });
-          applyPerformance();
-        }),
-        toggle('Screen transitions', settings.screenFx, (value) => {
-          saveSettings({ screenFx: value, performance: value ? false : settings.performance });
-          applyPerformance();
-          applyScreenFx();
-        }),
-        h('div', { class: 'row' }, button('Reset to device recommendation', resetPreset, 'ghost')),
+        toggle('Show possible moves', settings.legalMoves, (value) => saveSettings({ legalMoves: value })),
       ),
       section(
         'Season',
@@ -410,55 +358,131 @@ export function settingsScreen(): Screen {
               syncAppIcon();
             })
           : null,
+        group(
+          'Try another look',
+          h(
+            'div',
+            { class: 'field' },
+            h('span', null, 'Sky'),
+            chips<SkyTime | 'auto'>(
+              [
+                { label: 'By the clock', value: 'auto' },
+                { label: 'Dawn', value: 'dawn' },
+                { label: 'Day', value: 'day' },
+                { label: 'Dusk', value: 'dusk' },
+                { label: 'Night', value: 'night' },
+              ],
+              preview.sky || 'auto',
+              (value) => {
+                preview.sky = value === 'auto' ? null : value;
+                applySeason();
+              },
+            ),
+          ),
+          h(
+            'div',
+            { class: 'field' },
+            h('span', null, 'Festival'),
+            chips<FestivalId | 'none'>(
+              [{ label: 'By the date', value: 'none' as FestivalId | 'none' }].concat(
+                FESTIVALS.map((f) => ({ label: f.name, value: f.id as FestivalId | 'none' })),
+              ),
+              preview.festival || 'none',
+              (value) => {
+                preview.festival = value === 'none' ? null : value;
+                applySeason();
+                showSeason();
+              },
+            ),
+          ),
+          h(
+            'div',
+            { class: 'row' },
+            button('Show a surprise', () =>
+              demo(
+                () => {
+                  const festival = currentFestival();
+                  if (festival) festivalSurprise(festival.id, currentSky());
+                  else playSurprise();
+                },
+                surprisesOn(),
+                'Turn on Season surprises first',
+              ),
+            ),
+            button('Show a win', () => demo(() => celebrate(currentSeason().id), boardFxOn(), 'Turn on Board effects first')),
+          ),
+          h('p', { class: 'muted' }, 'Just for a look: forgotten when the app restarts.'),
+        ),
       ),
       section(
-        'Try the seasons',
-        h('div', { class: 'field' }, h('span', null, 'Sky'),
-          chips<SkyTime | 'auto'>(
-            [
-              { label: 'By the clock', value: 'auto' },
-              { label: 'Dawn', value: 'dawn' },
-              { label: 'Day', value: 'day' },
-              { label: 'Dusk', value: 'dusk' },
-              { label: 'Night', value: 'night' },
-            ],
-            preview.sky || 'auto',
-            (value) => {
-              preview.sky = value === 'auto' ? null : value;
-              applySeason();
-            },
-          ),
-        ),
-        h('div', { class: 'field' }, h('span', null, 'Festival'),
-          chips<FestivalId | 'none'>(
-            [{ label: 'By the date', value: 'none' as FestivalId | 'none' }].concat(
-              FESTIVALS.map((f) => ({ label: f.name, value: f.id as FestivalId | 'none' })),
-            ),
-            preview.festival || 'none',
-            (value) => {
-              preview.festival = value === 'none' ? null : value;
-              applySeason();
-              showSeason();
-            },
-          ),
-        ),
+        'Effects',
         h(
-          'div',
-          { class: 'row' },
-          button('Show a surprise', () =>
-            demo(
-              () => {
-                const festival = currentFestival();
-                if (festival) festivalSurprise(festival.id, currentSky());
-                else playSurprise();
-              },
-              surprisesOn(),
-              'Turn on Season surprises first',
-            ),
-          ),
-          button('Show a win', () => demo(() => celebrate(currentSeason().id), boardFxOn(), 'Turn on Board effects first')),
+          'p',
+          { class: 'muted' },
+          devicePreset() === 'normal'
+            ? 'Every effect starts on. These switches are yours.'
+            : 'Every effect starts off on this phone, so it stays light. Each switch still works — turn on whatever you want to see.',
         ),
-        h('p', { class: 'muted' }, 'Only for a look: these are forgotten when the app restarts.'),
+        performanceToggle,
+        group(
+          'On the home screen',
+          toggle('Sky weather', settings.weather, (value) => {
+            saveSettings({ weather: value, performance: value ? false : settings.performance });
+            applyPerformance();
+            applySeason();
+          }),
+          toggle('Moving scenery', settings.sceneMotion, (value) => {
+            saveSettings({ sceneMotion: value, performance: value ? false : settings.performance });
+            applyPerformance();
+            applySeason();
+          }),
+          toggle(
+            'Window glass',
+            settings.windowGlass,
+            (value) => {
+              saveSettings({ windowGlass: value, performance: value ? false : settings.performance });
+              applyPerformance();
+              applySeason();
+            },
+            'Rain, ice or leaves on the window.',
+          ),
+          toggle(
+            'Tilt follow',
+            settings.tilt,
+            (value) => {
+              saveSettings({ tilt: value, performance: value ? false : settings.performance });
+              applyPerformance();
+              applySeason();
+            },
+            'The scenery leans with the phone.',
+          ),
+        ),
+        group(
+          'In play',
+          toggle('Board effects', settings.boardFx, (value) => {
+            saveSettings({ boardFx: value, performance: value ? false : settings.performance });
+            applyPerformance();
+          }),
+          toggle(
+            'Piece movement',
+            settings.moveAnim,
+            (value) => {
+              saveSettings({ moveAnim: value, performance: value ? false : settings.performance });
+              applyPerformance();
+            },
+            'Pieces glide to their square.',
+          ),
+          toggle('Screen transitions', settings.screenFx, (value) => {
+            saveSettings({ screenFx: value, performance: value ? false : settings.performance });
+            applyPerformance();
+            applyScreenFx();
+          }),
+          toggle('Season surprises', settings.surprises, (value) => {
+            saveSettings({ surprises: value, performance: value ? false : settings.performance });
+            applyPerformance();
+          }),
+        ),
+        h('div', { class: 'row' }, button('Reset to device recommendation', resetPreset, 'ghost')),
       ),
       engineSection,
       section(
