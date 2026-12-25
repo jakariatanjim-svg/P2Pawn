@@ -204,6 +204,9 @@ export class ComputerController extends Emitter implements Controller {
   rematch(): void {
     this.cancelTimer();
     this.engine.stop();
+    // A rematch is a new game: an engine that failed last time gets a chance.
+    this.engineFailed = false;
+    this.engineNote = '';
     this.setup.me = other(this.setup.me);
     this.me = this.setup.me;
     this.botColor = other(this.setup.me);
