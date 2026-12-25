@@ -1,9 +1,11 @@
-// Your friends on this phone: add once by public ID or a short pairing code,
-// then invite or message them in one tap, whether they are online or away.
+// Friends, on one surface with three tabs: the people you have, the requests
+// waiting for an answer, and the ways to add someone new. Conversation lives in
+// the Messages screen, not in a pop-up here.
 import { fill, h, setText } from '../ui/dom.ts';
-import { button, confirmDialog, header, iconButton, openLayer, textInput, toast } from '../ui/widgets.ts';
+import { button, confirmDialog, header, iconButton, textInput, toast } from '../ui/widgets.ts';
 import { pop, push, type Screen } from '../app/router.ts';
 import { copyText, openWebViewUpdate, shareText } from '../app/platform.ts';
+import { icon } from '../ui/icons.ts';
 import {
   acceptRequest,
   cancelRequest,
@@ -20,7 +22,6 @@ import {
   parseFriendId,
   pendingInvites,
   removeFriend,
-  sendFriendDm,
   sendFriendRequest,
   sendInvite,
   startFriends,
@@ -30,6 +31,9 @@ import {
   type Pairing,
 } from '../net/friends.ts';
 import { hostFriendScreen, joinFriendScreen } from './friend.ts';
+import { messagesScreen, threadScreen, unreadCount } from './messages.ts';
+
+type Tab = 'friends' | 'requests' | 'add';
 
 /** 64 letters in groups of four, easy to read and to check while typing. */
 function chunkId(id: string): string {
@@ -40,13 +44,17 @@ function formatPairCode(code: string): string {
   return code.slice(0, 4) + '-' + code.slice(4);
 }
 
+function face(name: string, online: boolean): HTMLElement {
+  const trimmed = name.trim();
+  return h('span', { class: 'face' + (online ? ' on' : '') }, trimmed ? trimmed.slice(0, 1).toUpperCase() : '?');
+}
+
 export function friendsScreen(): Screen {
   let unsubscribe: () => void = () => {};
-  let threadId: string | null = null;
-  let threadList: HTMLElement | null = null;
   let myId = '';
-
   let canSign = true;
+  let tab: Tab = 'friends';
+
   const idSpan = h('span', null, 'Getting your ID…');
   const idNote = h('p', { class: 'muted' }, '');
   // A hidden row that only appears on a phone whose WebView is too old: one tap
@@ -182,6 +190,7 @@ export function friendsScreen(): Screen {
   const invitesBox = h('div', null);
   const requestsBox = h('div', null);
   const listBox = h('div', null);
+  const inboxDot = h('span', { class: 'dot-badge' }, '');
 
   /** Requests waiting for my answer, and the ones I am waiting on. */
   function requestCards(): HTMLElement[] {
@@ -190,16 +199,17 @@ export function friendsScreen(): Screen {
       cards.push(
         h(
           'div',
-          { class: 'card' },
+          { class: 'friend-row' },
+          face(request.name, true),
           h(
             'span',
-            null,
+            { class: 'friend-who' },
             h('strong', null, request.name),
             h('span', { class: 'muted' }, 'Wants to be friends'),
           ),
           h(
-            'div',
-            { class: 'row' },
+            'span',
+            { class: 'friend-acts' },
             button(
               'Accept',
               () => {
@@ -217,14 +227,15 @@ export function friendsScreen(): Screen {
       cards.push(
         h(
           'div',
-          { class: 'card' },
+          { class: 'friend-row' },
+          face(request.name, false),
           h(
             'span',
-            null,
+            { class: 'friend-who' },
             h('strong', null, request.name),
             h('span', { class: 'muted' }, 'Request sent — waiting for them to accept'),
           ),
-          h('div', { class: 'row' }, button('Cancel', () => cancelRequest(request.pub), 'ghost')),
+          h('span', { class: 'friend-acts' }, button('Cancel', () => cancelRequest(request.pub), 'ghost')),
         ),
       );
     });
@@ -232,79 +243,29 @@ export function friendsScreen(): Screen {
     return cards;
   }
 
-  function paintThread(friend: Friend): void {
-    if (!threadList) return;
-    const fresh = friendList().find((item) => item.id === friend.id) || friend;
-    fill(
-      threadList,
-      fresh.messages.length
-        ? fresh.messages.map((line) => h('div', { class: 'chat-line' + (line.mine ? ' mine' : '') }, line.text))
-        : [h('p', { class: 'muted' }, 'No messages yet')],
-    );
-    threadList.scrollTop = threadList.scrollHeight;
-  }
-
-  function showThread(friend: Friend): void {
-    threadId = friend.id;
-    const input = textInput('', 'Message', 500);
-    const list = h('div', { class: 'chat-list' });
-    threadList = list;
-    paintThread(friend);
-    const send = () => {
-      const text = input.value.trim().slice(0, 500);
-      if (!text) return;
-      input.value = '';
-      void sendFriendDm(friend, text).then((sent) => {
-        if (!sent) toast('Not sent yet — it is saved in this chat');
-      });
-    };
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        send();
-      }
-    });
-    openLayer(
-      'sheet',
-      [
-        h('h2', null, friend.name),
-        list,
-        h('div', { class: 'chat-row' }, input, button('Send', send, 'primary', 'send')),
-      ],
-      () => {
-        threadList = null;
-        threadId = null;
-      },
-    );
-    input.focus();
-  }
-
-  function renderLists(): void {
+  function gameInvites(): HTMLElement {
+    const invites = pendingInvites();
+    if (!invites.length) return h('p', { class: 'muted' }, 'No game invites right now.');
     const friends = friendList();
-    fill(requestsBox, requestCards());
-    fill(
-      invitesBox,
-      pendingInvites().map((invite) => {
+    return h(
+      'div',
+      null,
+      invites.map((invite) => {
         const friend = friends.find((item) => item.id === invite.friendId);
         return h(
           'div',
-          { class: 'card' },
+          { class: 'friend-row' },
+          face(friend ? friend.name : '?', true),
           h(
             'span',
-            null,
-            h('strong', null, 'Game invite from ' + (friend ? friend.name : 'a friend')),
-            h('span', { class: 'muted' }, 'Code ' + invite.code),
+            { class: 'friend-who' },
+            h('strong', null, friend ? friend.name : 'A friend'),
+            h('span', { class: 'muted' }, 'Invites you to a game · code ' + invite.code),
           ),
           h(
-            'div',
-            { class: 'row' },
-            button(
-              'Decline',
-              () => {
-                consumeInvite(invite.id);
-              },
-              'ghost',
-            ),
+            'span',
+            { class: 'friend-acts' },
+            button('Decline', () => consumeInvite(invite.id), 'ghost'),
             button(
               'Play',
               () => {
@@ -317,71 +278,87 @@ export function friendsScreen(): Screen {
         );
       }),
     );
+  }
+
+  function friendCard(friend: Friend): HTMLElement {
+    const inviteButton = button(
+      'Invite',
+      () => {
+        inviteButton.disabled = true;
+        const code = newInviteCode();
+        push(hostFriendScreen(code));
+        void sendInvite(friend, code).then((sent) => {
+          if (!sent) toast('Invite could not be sent yet');
+        });
+      },
+      friend.online ? 'primary' : 'secondary',
+      'swords',
+    );
+    return h(
+      'div',
+      { class: 'friend-row' },
+      face(friend.name, friend.online),
+      h(
+        'span',
+        { class: 'friend-who' },
+        h('strong', null, friend.name),
+        h(
+          'span',
+          { class: 'friend-status' + (friend.online ? ' on' : '') },
+          friend.online ? 'Online now' : 'Away — invites and messages will wait',
+        ),
+      ),
+      h(
+        'span',
+        { class: 'friend-acts' },
+        inviteButton,
+        button('Message', () => push(threadScreen(friend.id)), 'secondary', 'message'),
+        iconButton('close', 'Remove friend', () => {
+          confirmDialog('Remove ' + friend.name + '?', '', 'Remove', true).then((ok) => {
+            if (ok) removeFriend(friend.id);
+          });
+        }),
+      ),
+    );
+  }
+
+  function renderLists(): void {
+    const friends = friendList();
+    fill(requestsBox, requestCards());
+    fill(invitesBox, [gameInvites()]);
     fill(
       listBox,
       friends.length
-        ? friends.map((friend) => {
-            let inviteButton: HTMLButtonElement;
-            inviteButton = button(
-              'Invite',
-              () => {
-                inviteButton.disabled = true;
-                const code = newInviteCode();
-                push(hostFriendScreen(code));
-                void sendInvite(friend, code).then((sent) => {
-                  if (!sent) toast('Invite could not be sent yet');
-                });
-              },
-              friend.online ? 'primary' : 'secondary',
-              'swords',
-            );
-            return h(
-              'div',
-              { class: 'card' },
-              h(
-                'span',
-                null,
-                h('strong', null, friend.name),
-                h(
-                  'span',
-                  { class: 'muted' },
-                  friend.online ? 'Online now' : 'Away — your invite will wait for them',
-                ),
-              ),
-              h(
-                'div',
-                { class: 'row' },
-                inviteButton,
-                button('Message', () => showThread(friend), 'secondary', 'message'),
-                iconButton('close', 'Remove friend', () => {
-                  confirmDialog('Remove ' + friend.name + '?', '', 'Remove', true).then((ok) => {
-                    if (ok) removeFriend(friend.id);
-                  });
-                }),
-              ),
-            );
-          })
+        ? friends.map(friendCard)
         : [
-            h(
-              'p',
-              { class: 'muted' },
-              'No friends yet. Add one above — paste their public ID, or pair together with a code.',
-            ),
+            h('p', { class: 'muted' }, 'No friends yet. Add one from the Add tab — paste their public ID, or pair with a code.'),
+            h('div', { class: 'row center' }, button('Add a friend', () => showTab('add'), 'primary', 'userplus')),
           ],
     );
-    if (threadId) {
-      const open = friends.find((friend) => friend.id === threadId);
-      if (open) paintThread(open);
-    }
+    const waiting = incomingRequests().length;
+    paintTabs(waiting);
+    const unread = unreadCount();
+    setText(inboxDot, unread ? String(unread) : '');
+    inboxDot.style.display = unread ? 'block' : 'none';
   }
 
-  const body = h(
-    'div',
-    null,
-    h(
-      'section',
-      { class: 'section' },
-      h('h2', null, 'My public ID'),
+  // ---------------- tabs
+
+  const tabBar = h('div', { class: 'tabs', role: 'tablist' });
+  const panels: { [key in Tab]: HTMLElement } = {
+    friends: h('div', { class: 'panel' }, h('div', { class: 'inbox' }, listBox)),
+    requests: h(
+      'div',
+      { class: 'panel' },
+      h('h2', { class: 'panel-title' }, 'Friend requests'),
+      requestsBox,
+      h('h2', { class: 'panel-title' }, 'Game invites'),
+      invitesBox,
+    ),
+    add: h(
+      'div',
+      { class: 'panel' },
+      h('h2', { class: 'panel-title' }, 'Your public ID'),
       h(
         'p',
         { class: 'muted' },
@@ -433,11 +410,7 @@ export function friendsScreen(): Screen {
         ),
         button('Retry', loadId, 'ghost'),
       ),
-    ),
-    h(
-      'section',
-      { class: 'section' },
-      h('h2', null, 'Add a friend'),
+      h('h2', { class: 'panel-title' }, 'Add by public ID'),
       h(
         'div',
         { class: 'chat-row' },
@@ -477,25 +450,62 @@ export function friendsScreen(): Screen {
         ),
       ),
       h('p', { class: 'muted' }, 'They get a request on their phone and tap Accept. Only then are you both friends.'),
-    ),
-    h('section', { class: 'section' }, h('h2', null, 'Friend requests'), requestsBox),
-    h(
-      'section',
-      { class: 'section' },
-      h('h2', null, 'Together, or on a call?'),
+      h('h2', { class: 'panel-title' }, 'Pair with a code'),
       h('p', { class: 'muted' }, 'One phone shows a short code, the other types it in. No long ID to send.'),
       pairArea,
     ),
-    invitesBox,
-    listBox,
+  };
+
+  function showTab(next: Tab): void {
+    tab = next;
+    (Object.keys(panels) as Tab[]).forEach((key) => {
+      panels[key].style.display = key === tab ? '' : 'none';
+    });
+    paintTabs(incomingRequests().length);
+  }
+
+  function paintTabs(waiting: number): void {
+    const counts: { [key in Tab]: number } = {
+      friends: friendList().length,
+      requests: waiting + pendingInvites().length,
+      add: 0,
+    };
+    const labels: { [key in Tab]: string } = { friends: 'Friends', requests: 'Requests', add: 'Add' };
+    fill(
+      tabBar,
+      (Object.keys(labels) as Tab[]).map((key) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            role: 'tab',
+            class: 'tab' + (key === tab ? ' on' : ''),
+            'aria-selected': key === tab ? 'true' : 'false',
+            onclick: () => showTab(key),
+          },
+          h('span', null, labels[key]),
+          counts[key] ? h('span', { class: 'tab-count' }, String(counts[key])) : null,
+        ),
+      ),
+    );
+  }
+
+  const inboxButton = h(
+    'button',
+    { type: 'button', class: 'icon-btn', 'aria-label': 'Messages', onclick: () => push(messagesScreen()) },
+    icon('message'),
+    inboxDot,
   );
 
+  const body = h('div', null, tabBar, panels.friends, panels.requests, panels.add);
+
   return {
-    el: h('div', { class: 'screen' }, header('Friends', pop), h('main', { class: 'page' }, body)),
+    el: h('div', { class: 'screen' }, header('Friends', pop, inboxButton), h('main', { class: 'page' }, body)),
     onShow() {
       startFriends();
       unsubscribe = onFriendsChange(renderLists);
       renderLists();
+      showTab(tab);
     },
     onHide() {
       unsubscribe();
