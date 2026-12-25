@@ -115,6 +115,13 @@ if (savedFx.effects === false) {
 }
 delete (settings as { effects?: boolean }).effects;
 
+// A phone that ran an older build saved every effect as off — that was the
+// preset talking, not the player. When all eight are off and performance mode
+// is not the reason, the current preset is applied once; the next save keeps
+// whatever the player chooses from there.
+const fxKeys = ['weather', 'sceneMotion', 'windowGlass', 'tilt', 'surprises', 'boardFx', 'screenFx', 'moveAnim'] as const;
+if (!settings.performance && fxKeys.every((key) => settings[key] === false)) Object.assign(settings, presetDefaults());
+
 export function saveSettings(patch: Partial<Settings>): void {
   Object.assign(settings, patch);
   writeJson('p2pawn.settings', settings);
