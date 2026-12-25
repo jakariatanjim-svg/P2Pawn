@@ -94,11 +94,26 @@ final class Bridge {
     @JavascriptInterface
     public void openUrl(String url) {
         Uri uri = Uri.parse(url);
-        if (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme())) return;
+        String scheme = uri.getScheme();
+        // Web links go to the browser, market links to the store app.
+        if (!"https".equals(scheme) && !"http".equals(scheme) && !"market".equals(scheme)) return;
         activity.runOnUiThread(() -> {
             try {
                 activity.startActivity(new Intent(Intent.ACTION_VIEW, uri));
             } catch (ActivityNotFoundException e) {
+                // A phone without the store still gets the page in a browser.
+                if ("market".equals(scheme)) {
+                    String id = uri.getQueryParameter("id");
+                    if (id != null) {
+                        try {
+                            activity.startActivity(new Intent(Intent.ACTION_VIEW,
+                                    Uri.parse("https://play.google.com/store/apps/details?id=" + id)));
+                            return;
+                        } catch (ActivityNotFoundException ignored) {
+                            // Nothing on this phone can open it.
+                        }
+                    }
+                }
                 Toast.makeText(activity, "No web browser found", Toast.LENGTH_LONG).show();
             }
         });
