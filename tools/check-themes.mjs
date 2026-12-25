@@ -54,8 +54,10 @@ for (const p of pack) {
   }
 }
 
+let failures = 0;
 for (const [theme, s] of Object.entries(stats)) {
   s.ratings.sort((a, b) => a - b);
+  failures += s.bad || 0;
   const q = (f) => s.ratings[Math.floor((s.ratings.length - 1) * f)];
   const bad = s.bad || 0;
   const total = (s.ok || 0) + bad;
@@ -67,3 +69,9 @@ for (const [theme, s] of Object.entries(stats)) {
     '| rating min', s.ratings[0], 'q25', q(0.25), 'med', q(0.5),
   );
 }
+
+if (failures > 0) {
+  console.error('\nFAILED: ' + failures + ' puzzle(s) do not do what their theme says.');
+  process.exit(1);
+}
+console.log('\nAll themes held up.');
