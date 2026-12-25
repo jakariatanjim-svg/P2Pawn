@@ -33,6 +33,10 @@ export interface Controller {
   rematch(): void;
   canUndo(): boolean;
   undo(): void;
+  /** Ask for one move back. On a shared phone that is a question to the two
+   *  players at the table; between phones it is a question to the opponent,
+   *  and nothing moves until they agree. */
+  requestUndo?(): void;
   /** Text to confirm before leaving, or null to leave straight away. */
   leaveWarning(): string | null;
   visibility(visible: boolean): void;

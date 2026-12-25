@@ -98,6 +98,19 @@ export class SamePhoneController extends Emitter implements Controller {
     if (this.game.undo()) this.changed();
   }
 
+  /** One move back, and only after the table agrees — never two. */
+  requestUndo(): void {
+    if (!this.canUndo()) return;
+    const side = this.game.turn();
+    const mover = this.player(other(side)).name;
+    confirmDialog('Take back ' + mover + "'s last move?", 'Both players keep the clock.', 'Take back').then(
+      (ok) => {
+        // Re-check: someone may have moved while the question was open.
+        if (ok && this.canUndo()) this.undo();
+      },
+    );
+  }
+
   leaveWarning(): string | null {
     return null; // the game is saved and can be resumed
   }

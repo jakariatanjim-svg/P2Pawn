@@ -21,7 +21,7 @@ import {
 import { playSound } from '../ui/sound.ts';
 import { calmWeather } from '../ui/weather.ts';
 import { burst, clearFx, puff } from '../ui/fx.ts';
-import { celebrate, checkFlare } from '../ui/celebrate.ts';
+import { celebrate, checkFlare, clash, sweat } from '../ui/celebrate.ts';
 import { boardFxOn, syncAmbience } from '../app/effects.ts';
 import { calmAmbience } from '../ui/ambience.ts';
 import { currentSeason } from '../app/season.ts';
@@ -182,6 +182,25 @@ export function gameScreen(ctl: Controller): Screen {
     });
   }
 
+  /** Between two phones this asks the opponent; on a shared phone it asks the
+   *  table. Either way, one move comes back and never two. */
+  function takeBack(): void {
+    if (ctl.requestUndo) ctl.requestUndo();
+    else ctl.undo();
+  }
+
+  /** The player who just gave check looks pleased: glasses slide on for a
+   *  moment, and a small grin of motion. Fun, short, and gone. */
+  function flashGlasses(color: Color): void {
+    if (!boardFxOn()) return;
+    const bar = color === bottomColor() ? bottom : top;
+    bar.avatar.classList.remove('pleased');
+    // Reading a layout value restarts the animation if it is already running.
+    void bar.avatar.offsetWidth;
+    bar.avatar.classList.add('pleased');
+    window.setTimeout(() => bar.avatar.classList.remove('pleased'), 2100);
+  }
+
   function actionButton(label: string, name: IconName, run: () => void, disabled = false): HTMLElement {
     return h(
       'button',
@@ -194,7 +213,7 @@ export function gameScreen(ctl: Controller): Screen {
   function renderActions(): void {
     const over = !!ctl.game.result;
     // Rebuild only on change, so a tap is never lost to a redraw.
-    const key = over + ctl.resignLabel() + unreadChat + voiceState;
+    const key = over + ctl.resignLabel() + unreadChat + voiceState + ctl.canUndo();
     if (key === actionsKey) return;
     actionsKey = key;
     fill(
@@ -207,6 +226,7 @@ export function gameScreen(ctl: Controller): Screen {
         : [
             actionButton(ctl.resignLabel(), 'flag', () => ctl.resign()),
             actionButton('Draw', 'handshake', () => ctl.draw()),
+            ctl.canUndo() ? actionButton('Take back', 'undo', takeBack) : null,
           ],
       peer
         ? actionButton(
@@ -377,7 +397,7 @@ export function gameScreen(ctl: Controller): Screen {
         h(
           'div',
           { class: 'row end' },
-          ctl.canUndo() ? button('Take back', () => ctl.undo(), 'ghost', 'undo') : null,
+          ctl.canUndo() ? button('Take back', takeBack, 'ghost', 'undo') : null,
           button(
             'Copy PGN',
             () => {
@@ -516,10 +536,20 @@ export function gameScreen(ctl: Controller): Screen {
           if (last.captured) {
             const at = board.centerOf(last.to);
             burst(currentSeason().id, at.x, at.y, 0.55);
+            // Steel met steel: a ring of sparks, and the board takes the blow.
+            clash(at.x, at.y);
+            board.el.classList.remove('hit');
+            void board.el.offsetWidth;
+            board.el.classList.add('hit');
+            window.setTimeout(() => board.el.classList.remove('hit'), 260);
           }
           if (check) {
             const king = board.centerOf(check);
             checkFlare(king.x, king.y);
+            // The king breaks into a sweat; the one who checked him smirks
+            // behind a pair of glasses that arrive for a moment.
+            sweat(king.x, king.y);
+            flashGlasses(other(game.turn()));
           }
         }, 150);
       }
