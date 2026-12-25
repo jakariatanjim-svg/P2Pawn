@@ -6,13 +6,17 @@
          item: that attribute is not in the public SDK, so resource linking
          fails on it. These styles only add splash items to AppTheme.Plain,
          which stays the theme after the splash. -->
+    <!-- The theme the system draws before onCreate runs. It cannot know the
+         date, so it claims no season at all: the app's own dark ground and the
+         knight, which is what the boot screen shows a moment later. Picking a
+         season here was how a winter launch opened in spring colours. -->
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/splash_spring</item>
+        <item name="android:windowBackground">@color/background</item>
         <item name="android:statusBarColor">@color/background</item>
         <item name="android:navigationBarColor">@color/background</item>
-        <item name="android:windowSplashScreenBackground">@color/splash_spring</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_spring</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_spring</item>
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_knight_tatiana_mono</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/background</item>
     </style>
 
     <style name="AppTheme.SplashSpring" parent="AppTheme.Plain">
