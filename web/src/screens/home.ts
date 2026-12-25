@@ -10,7 +10,7 @@ import { festivalArt } from '../ui/festival.ts';
 import { applySkyBodies, sceneSvg } from '../ui/scene.ts';
 import { playWindow } from '../ui/glass.ts';
 import { motionAllowed, onTilt } from '../ui/weather.ts';
-import { surprisesOn, weatherOn } from '../app/effects.ts';
+import { sceneMotionOn, tiltOn, windowOn } from '../app/effects.ts';
 import { savedSameGame, SamePhoneController } from '../play/same-phone.ts';
 import { ComputerController, savedComputerGame } from '../play/computer.ts';
 import { resolveLevel } from '../play/stockfish.ts';
@@ -75,7 +75,7 @@ export function homeScreen(): Screen {
     stopPlay();
     stopPlay = () => {};
     const festival = currentFestival();
-    const animate = weatherOn();
+    const animate = sceneMotionOn();
     let dressing = festival ? festivalArt(festival.id, currentSky()) : '';
     if (!animate) dressing = dressing.replace(/<animate[^>]*\/>/g, '');
     hero.innerHTML = sceneSvg(season.id, animate, currentSky(), dressing);
@@ -100,15 +100,19 @@ export function homeScreen(): Screen {
     );
     hero.appendChild(text);
     if (festival) hero.appendChild(h('div', { class: 'greeting' }, greeting(festival, new Date())));
-    if (!surprisesOn()) return;
+    // Leaning and the window's rain are separate shows, each with its own switch.
     const picture = hero.firstChild as SVGElement;
-    let leaning = '';
-    // The picture sits a little deeper than the pane in front of it.
-    const stopLean = onTilt((x, y) => {
-      const next = 'translate(' + (-x * 6).toFixed(1) + 'px,' + (-y * 4).toFixed(1) + 'px) scale(1.06)';
-      if (next !== leaning) picture.style.transform = leaning = next;
-    });
-    const stopWindow = playWindow(hero, season.id, text);
+    let stopLean: () => void = () => {};
+    if (tiltOn()) {
+      let leaning = '';
+      // The picture sits a little deeper than the pane in front of it.
+      stopLean = onTilt((x, y) => {
+        const next = 'translate(' + (-x * 6).toFixed(1) + 'px,' + (-y * 4).toFixed(1) + 'px) scale(1.06)';
+        if (next !== leaning) picture.style.transform = leaning = next;
+      });
+    }
+    let stopWindow: () => void = () => {};
+    if (windowOn()) stopWindow = playWindow(hero, season.id, text);
     stopPlay = () => {
       stopLean();
       stopWindow();

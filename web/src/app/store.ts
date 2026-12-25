@@ -46,6 +46,9 @@ export interface Settings {
   // Each kind of show has its own switch. The device preset only chooses
   // how they start; the player can turn any of them back on.
   weather: boolean; // the sky behind everything
+  sceneMotion: boolean; // the painted sky moves: the sun, the clouds, the trees
+  windowGlass: boolean; // rain, drops and wiping on the home window
+  tilt: boolean; // the picture leans a little as the phone tilts
   surprises: boolean; // season shows that find the player unasked
   boardFx: boolean; // puffs, bursts and celebrations on the board
   screenFx: boolean; // transitions between screens
@@ -54,10 +57,23 @@ export interface Settings {
   performance: boolean;
 }
 
-/** What this device is recommended to start with, by its preset. */
+/**
+ * What this device starts with. A modern phone opens with every effect on. An
+ * older one opens quiet, with all of them off, and nothing is taken away: every
+ * switch works on every phone, so the player turns on whatever it can carry.
+ */
 export function presetDefaults() {
   const full = devicePreset() === 'normal';
-  return { weather: full, surprises: full, boardFx: full, screenFx: true, moveAnim: true };
+  return {
+    weather: full,
+    sceneMotion: full,
+    windowGlass: full,
+    tilt: full,
+    surprises: full,
+    boardFx: full,
+    screenFx: full,
+    moveAnim: full,
+  };
 }
 
 const DEFAULTS: Settings = {

@@ -238,18 +238,6 @@ img {
   }
 }
 
-.preset-light .screen {
-  -webkit-animation: screen-fade 150ms ease-out;
-  animation: screen-fade 150ms ease-out;
-}
-
-.preset-light .page,
-.preset-light .modes > .tiles,
-.preset-light .modes > .mode {
-  -webkit-animation: none;
-  animation: none;
-}
-
 /* Screen transitions switched off by hand, whatever the device. */
 .no-screen-anim .screen,
 .no-screen-anim .dialog,
