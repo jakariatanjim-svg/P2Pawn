@@ -1,8 +1,8 @@
 // Preferences, updates and credits.
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, group, header, section, toast, toggle } from '../ui/widgets.ts';
-import { pop, replace, type Screen } from '../app/router.ts';
-import { APP_COMMIT, APP_VERSION, deleteMaia, downloadMaia, installedMaia, isApp, onNative, openUrl } from '../app/platform.ts';
+import { pop, push, replace, type Screen } from '../app/router.ts';
+import { APP_COMMIT, APP_VERSION, installedMaia, isApp, onNative, openUrl } from '../app/platform.ts';
 import {
   PIECE_SETS,
   presetDefaults,
@@ -21,9 +21,9 @@ import { celebrate } from '../ui/celebrate.ts';
 import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
 import { BUILT_IN_RODENT_VERSION } from '../play/rodent.ts';
-import { compareMaiaVersions, fetchMaiaRelease, type MaiaRelease } from '../play/maia.ts';
 import { applyPerformance, applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
 import type { SkyTime } from '../ui/scene.ts';
+import { enginesScreen } from './engines.ts';
 import { nameField } from './peer-form.ts';
 
 const SOURCE = 'https://github.com/jakariatanjim-svg/P2Pawn';
@@ -105,142 +105,20 @@ export function settingsScreen(): Screen {
     );
   }
 
-  const engineBox = h('div', null);
-  let maiaRelease: MaiaRelease | null = null;
-  let checkingMaia = false;
-  let downloadingMaia = false;
-  let maiaMessage = '';
-
-  function maiaSize(release: MaiaRelease): string {
-    return Math.round(release.size / 1048576) + ' MB';
-  }
-
-  function paintEngine(): void {
+  const engineStatus = h('p', { class: 'muted' });
+  function paintEngineRow(): void {
     const maia = installedMaia();
-    const nodes: HTMLElement[] = [
-      h(
-        'p',
-        { class: 'muted' },
-        'Built into the app: Rodent IV ' +
-          BUILT_IN_RODENT_VERSION +
-          ' is the computer opponent by default — small, and it plays with human-like personalities at adjustable strength.',
-      ),
-      h(
-        'p',
-        { class: 'muted' },
-        'MAIA is optional: it picks the move a human at your chosen rating would most likely play, mistakes included, instead of searching for the best move. It is large (about 36 MB), so install it only if your phone can run it. Without it, Rodent IV is used.',
-      ),
-    ];
-    if (!isApp) {
-      nodes.push(h('p', { class: 'muted' }, 'Downloading MAIA is available in the Android app.'));
-      fill(engineBox, nodes);
-      return;
-    }
-    if (maiaMessage) nodes.push(h('p', { class: 'muted' }, maiaMessage));
-    nodes.push(
-      h(
-        'p',
-        { class: 'muted' },
-        maia
-          ? 'MAIA ' + maia.version + ' is installed and will be used for the next computer game.'
-          : 'MAIA is not installed.',
-      ),
-    );
-    const actions: HTMLElement[] = [];
-    if (!downloadingMaia) {
-      if (checkingMaia) {
-        const busy = button('Checking…', () => {});
-        busy.disabled = true;
-        actions.push(busy);
-      } else {
-        actions.push(button(maiaRelease ? 'Check again' : 'Check for MAIA', checkMaia));
-        if (maiaRelease && (!maia || compareMaiaVersions(maiaRelease.version, maia.version) > 0)) {
-          actions.push(
-            button(
-              (maia ? 'Update MAIA to ' : 'Download MAIA ') + maiaRelease.version + ' (' + maiaSize(maiaRelease) + ')',
-              startMaiaDownload,
-              'primary',
-            ),
-          );
-        }
-        if (maia) {
-          actions.push(
-            button(
-              'Remove MAIA',
-              () => {
-                deleteMaia();
-                maiaMessage = 'MAIA removed. Rodent IV will be used.';
-                paintEngine();
-              },
-              'ghost',
-            ),
-          );
-        }
-      }
-    }
-    if (actions.length) nodes.push(h('div', { class: 'row' }, actions));
-    fill(engineBox, nodes);
-  }
-
-  function checkMaia(): void {
-    checkingMaia = true;
-    maiaMessage = 'Checking GitHub for the latest MAIA…';
-    paintEngine();
-    fetchMaiaRelease().then(
-      (release) => {
-        checkingMaia = false;
-        maiaRelease = release;
-        const installed = installedMaia();
-        maiaMessage = release
-          ? installed && compareMaiaVersions(release.version, installed.version) <= 0
-            ? 'You have the latest MAIA (' + installed.version + ').'
-            : 'MAIA ' + release.version + ' is available (' + maiaSize(release) + ').'
-          : "Couldn't check for a newer MAIA. Try again later.";
-        paintEngine();
-      },
-      () => {
-        checkingMaia = false;
-        maiaMessage = "Couldn't check for a newer MAIA. Try again later.";
-        paintEngine();
-      },
+    setText(
+      engineStatus,
+      'Rodent IV ' + BUILT_IN_RODENT_VERSION + ' is built in · MAIA ' + (maia ? maia.version + ' installed' : 'not installed'),
     );
   }
-
-  function startMaiaDownload(): void {
-    if (!maiaRelease || downloadingMaia) return;
-    downloadingMaia = true;
-    maiaMessage = (installedMaia() ? 'Updating MAIA to ' : 'Downloading MAIA ') + maiaRelease.version + '…';
-    paintEngine();
-    downloadMaia(
-      maiaRelease.files.map((file) => ({ name: file.name, url: file.url })),
-      maiaRelease.version,
-      maiaRelease.size,
-    );
-  }
-
-  const offEngine = onNative('engine', (event: any) => {
-    if (!document.body.contains(engineBox)) {
-      offEngine();
-      return;
-    }
-    if (event.engine !== 'maia') return;
-    if (event.type === 'progress') {
-      downloadingMaia = true;
-      maiaMessage = 'Downloading MAIA… ' + event.percent + '%';
-      paintEngine();
-    } else if (event.type === 'done') {
-      downloadingMaia = false;
-      maiaMessage = 'MAIA ' + (event.version || '') + ' installed. It will be used for the next computer game.';
-      paintEngine();
-    } else if (event.type === 'error') {
-      downloadingMaia = false;
-      maiaMessage = 'The MAIA download did not finish. Nothing was installed.';
-      paintEngine();
-    }
-  });
-  paintEngine();
-
-  const engineSection = section('Computer engine', engineBox);
+  paintEngineRow();
+  const engineSection = section(
+    'Computer engine',
+    engineStatus,
+    h('div', { class: 'row' }, button('Manage engines', () => push(enginesScreen()), 'ghost')),
+  );
   engineSection.id = 'settings-engine';
 
   /** The one switch that turns every other one off, so it stands apart. */

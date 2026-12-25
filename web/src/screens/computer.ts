@@ -9,7 +9,7 @@ import { installedMaia } from '../app/platform.ts';
 import { readJson, writeJson } from '../app/store.ts';
 import { TIME_CONTROLS, type Color, type TimeControl } from '../chess/game.ts';
 import { ComputerController, savedComputerGame, type Opponent } from '../play/computer.ts';
-import { settingsScreen } from './settings.ts';
+import { enginesScreen } from './engines.ts';
 import { ENGINE_ELO_MAX, ENGINE_ELO_MIN, LEVEL_PRESETS, clampElo, resolveLevel } from '../play/stockfish.ts';
 import { maiaRating } from '../play/maia.ts';
 import { gameScreen } from './game.ts';
@@ -117,12 +117,8 @@ export function computerScreen(): Screen {
   });
   maiaChip.addEventListener('click', () => {
     if (!maiaInstalled) {
-      toastAction('MAIA is not downloaded yet. Download it in Settings → Computer engine.', 'Open', () => {
-        push(settingsScreen());
-        requestAnimationFrame(() => {
-          const target = document.getElementById('settings-engine');
-          if (target) target.scrollIntoView();
-        });
+      toastAction('MAIA is not installed yet. It is optional and about 36 MB.', 'Open engines', () => {
+        push(enginesScreen());
       });
       return;
     }
