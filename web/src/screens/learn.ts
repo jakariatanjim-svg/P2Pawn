@@ -5,7 +5,8 @@ import { type PieceSymbol, type Square } from 'chess.js';
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, header } from '../ui/widgets.ts';
 import { pop, push, type Screen } from '../app/router.ts';
-import { BoardView } from '../ui/board.ts';
+import { loadPack } from '../play/pack.ts';
+import { paintPuzzleBoard, puzzleBoard } from '../play/puzzle-board.ts';
 import { readJson, writeJson } from '../app/store.ts';
 import { currentSeason } from '../app/season.ts';
 import { boardFxOn } from '../app/effects.ts';
@@ -120,16 +121,7 @@ export function learnScreen(): Screen {
   let order: Lesson[] = LESSONS.slice();
 
   const run = new PuzzleRun(() => paintBoard());
-  const board = new BoardView({
-    canPick: (square) => run.canPick(square),
-    targets: (square) =>
-      run.done || run.pending
-        ? []
-        : run.chess
-            .moves({ square, verbose: true })
-            .map((move) => ({ to: move.to as Square, capture: !!move.captured, promotion: !!move.promotion })),
-    move: (from, to, promotion) => attempt(from, to, promotion),
-  });
+  const board = puzzleBoard(run, (from, to, promotion) => attempt(from, to, promotion));
 
   const said = h('p', { class: 'muted' });
   const status = h('p', { class: 'status', 'aria-live': 'polite' });
@@ -164,22 +156,7 @@ export function learnScreen(): Screen {
 
   function paintBoard(): void {
     if (!lesson) return;
-    const rows = run.chess.board().map((row) => row.map((cell) => (cell ? { type: cell.type, color: cell.color } : null)));
-    let check: Square | null = null;
-    for (const row of run.chess.board()) {
-      for (const cell of row) {
-        if (cell && cell.type === 'k' && cell.color === run.chess.turn()) check = run.chess.inCheck() ? (cell.square as Square) : null;
-      }
-    }
-    board.render({
-      rows,
-      ply: run.chess.history().length,
-      orientation: run.chess.turn() === 'b' ? 'b' : 'w',
-      lastMove: null,
-      check,
-      turned: null,
-      showTargets: true,
-    });
+    paintPuzzleBoard(board, run);
     setText(status, (at + 1) + ' of ' + examples.length + ' · rated ' + run.puzzle!.rating + ' · ' + lesson.title);
     layout();
   }
@@ -310,22 +287,29 @@ export function learnScreen(): Screen {
   window.addEventListener('resize', onResize);
 
   fill(body, [h('p', { class: 'muted' }, 'Loading lessons…')]);
-  fetch('puzzles/pack.json')
-    .then((response) => (response.ok ? response.json() : null))
-    .then((data: { puzzles?: PuzzleData[] } | null) => {
-      all = (data && data.puzzles) || [];
-      order = LESSONS.filter((item) => all.some((puzzle) => puzzle.theme === item.theme)).sort(
-        (a, b) => difficultyOf(a) - difficultyOf(b),
-      );
-      paintAll();
-    })
-    .catch(() => fill(body, [h('p', { class: 'muted' }, 'The puzzle pack could not be read.')]));
+  loadPack().then((pack) => {
+    if (!pack.length) {
+      fill(body, [h('p', { class: 'muted' }, 'The puzzle pack could not be read.')]);
+      return;
+    }
+    all = pack;
+    order = LESSONS.filter((item) => all.some((puzzle) => puzzle.theme === item.theme)).sort(
+      (a, b) => difficultyOf(a) - difficultyOf(b),
+    );
+    paintAll();
+  });
 
   return {
     el,
     onShow() {
       window.setTimeout(layout, 30);
       paintAll();
+    },
+    // The phone's back gesture leaves the lesson, not the whole screen.
+    onBack() {
+      if (!lesson) return false;
+      backToList();
+      return true;
     },
     onHide() {
       window.removeEventListener('resize', onResize);
