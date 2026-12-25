@@ -187,94 +187,159 @@ function growFrost(limbs: number[][], x: number, y: number, angle: number, len: 
   }
 }
 
-/** A sheet of window ice. Frost is a crystal, so it is grown the way the real
- *  thing grows: three ferns reaching in from the frame, rime gathering as grit
- *  along the coldest edges, plates of thicker ice, and water still held as
- *  beads under the ice. The middle of the pane is left clear to see through —
- *  that is what makes the rest read as frost rather than as fog. */
+/** A sheet of window ice, grown in from two corners. Building it as mass
+ *  rather than as lines is what makes it read as ice: each corner gets a
+ *  body with light at its top and cold blue at its depth, a cut rim that
+ *  catches the light, teeth of new crystals along the growing edge, and ferns
+ *  reaching off that rim into the clear part of the glass. The pane is left
+ *  open on a diagonal between them, so the board behind can still be seen. */
 function frostSheet(c: CanvasRenderingContext2D, width: number, height: number): void {
   const short = Math.min(width, height);
-  const seeds: Array<[number, number, number]> = [
-    [random(width * 0.02, width * 0.2), random(-2, 10), Math.PI / 2 + random(-0.4, 0.4)],
-    [width + 2, random(height * 0.2, height * 0.5), Math.PI + random(-0.3, 0.3)],
-    [random(width * 0.5, width * 0.7), height + 2, -Math.PI / 2 + random(-0.3, 0.3)],
-  ];
 
-  const limbs: number[][] = [];
-  seeds.forEach(([sx, sy, sa]) => {
-    growFrost(limbs, sx, sy, sa, short * random(0.32, 0.42), 3);
-  });
+  // Cold air on the glass, heaviest where the frame is.
+  const veil = c.createLinearGradient(0, 0, width * 0.7, height);
+  veil.addColorStop(0, 'rgba(226,246,255,0.34)');
+  veil.addColorStop(0.45, 'rgba(196,230,250,0.14)');
+  veil.addColorStop(1, 'rgba(212,239,255,0.3)');
+  c.fillStyle = veil;
+  c.fillRect(0, 0, width, height);
 
-  // Stroke each generation: thick and soft at the rib, fine and bright at the tips.
-  c.lineCap = 'round';
-  for (let depth = limbs.length - 1; depth >= 0; depth--) {
-    const segs = limbs[depth];
-    if (!segs) continue;
-    const weight = Math.max(0.32, 1.15 - depth * 0.26);
-    const alpha = Math.min(0.8, 0.4 + depth * 0.13);
-    c.strokeStyle = 'rgba(200,230,248,' + (alpha * 0.4).toFixed(3) + ')';
-    c.lineWidth = weight * 2.4;
-    strokeSegs(c, segs);
-    c.strokeStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
-    c.lineWidth = weight;
-    strokeSegs(c, segs);
-  }
+  /** One corner of ice, drawn in local coordinates with its mass at 0,0. */
+  const corner = (w: number, h: number): void => {
+    const edge: Array<[number, number]> = [
+      [w, 0],
+      [w * 0.86, h * 0.2],
+      [w * 0.66, h * 0.38],
+      [w * 0.54, h * 0.6],
+      [w * 0.28, h * 0.78],
+      [0, h],
+    ].map(([x, y]) => [x + random(-w * 0.06, w * 0.06), y + random(-h * 0.06, h * 0.06)]);
 
-  // Rime standing on the frame, where the cold gets in.
-  for (let i = 0; i < 420; i++) {
-    const edge = Math.floor(random(0, 4));
-    const along = random(0, 1);
-    const inward = random(0, 13);
-    let x = 0;
-    let y = 0;
-    if (edge === 0) {
-      x = along * width;
-      y = inward;
-    } else if (edge === 1) {
-      x = along * width;
-      y = height - inward;
-    } else if (edge === 2) {
-      x = inward;
-      y = along * height;
-    } else {
-      x = width - inward;
-      y = along * height;
+    // The body: white where the light reaches, deep blue where the ice is thick.
+    const body = c.createLinearGradient(0, 0, w * 0.9, h * 0.9);
+    body.addColorStop(0, 'rgba(248,254,255,0.5)');
+    body.addColorStop(0.45, 'rgba(198,233,252,0.3)');
+    body.addColorStop(1, 'rgba(126,182,222,0.34)');
+    c.beginPath();
+    c.moveTo(0, 0);
+    edge.forEach(([x, y]) => c.lineTo(x, y));
+    c.lineTo(0, 0);
+    c.closePath();
+    c.fillStyle = body;
+    c.fill();
+
+    // Rime thickens the mass: grit, densest near the corner that froze first.
+    c.save();
+    c.beginPath();
+    c.moveTo(0, 0);
+    edge.forEach(([x, y]) => c.lineTo(x, y));
+    c.closePath();
+    c.clip();
+    for (let i = 0; i < 260; i++) {
+      const px = random(0, w);
+      const py = random(0, h);
+      const r = random(0.5, 1.7);
+      const near = 1 - Math.min(1, Math.sqrt(px * px + py * py) / (w * 0.9));
+      disc(c, px, py, r, 'rgba(255,255,255,' + (0.12 + near * 0.5).toFixed(3) + ')');
     }
-    disc(c, x, y, random(0.5, 1.6), 'rgba(255,255,255,' + random(0.25, 0.55).toFixed(3) + ')');
-  }
+    c.restore();
 
-  // A last scatter of grit, thinning away from the frame.
-  for (let i = 0; i < 260; i++) {
-    const x = random(0, width);
-    const y = random(0, height);
-    const toFrame = Math.min(x, y, width - x, height - y);
-    if (random(0, 1) > Math.max(0, 1 - toFrame / (short * 0.35))) continue;
-    disc(c, x, y, random(0.4, 1), 'rgba(255,255,255,' + random(0.2, 0.45).toFixed(3) + ')');
-  }
+    // The growing front: a bright cut edge with teeth of new crystal on it.
+    c.strokeStyle = 'rgba(255,255,255,0.75)';
+    c.lineWidth = 1.8;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(w, 0);
+    edge.forEach(([x, y]) => c.lineTo(x, y));
+    c.lineTo(0, h);
+    c.stroke();
+    for (let i = 0; i < edge.length - 1; i++) {
+      const [x1, y1] = edge[i];
+      const [x2, y2] = edge[i + 1];
+      const steps = 4;
+      for (let k = 0; k < steps; k++) {
+        const t = (k + 0.5) / steps;
+        const x = x1 + (x2 - x1) * t;
+        const y = y1 + (y2 - y1) * t;
+        const tooth = random(2.5, 7);
+        const a = Math.atan2(y2 - y1, x2 - x1) + Math.PI / 2; // out of the mass
+        c.strokeStyle = 'rgba(255,255,255,' + random(0.35, 0.7).toFixed(3) + ')';
+        c.lineWidth = random(0.7, 1.4);
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + Math.cos(a) * tooth, y + Math.sin(a) * tooth);
+        c.stroke();
+      }
+    }
 
-  // Water caught under the ice: round beads, cold rim, one sharp catch of light.
-  for (let i = 0; i < 34; i++) {
+    // Ferns reach off the rim into the clear glass, thinning as they go.
+    const limbs: number[][] = [];
+    edge.forEach(([x, y], index) => {
+      if (index % 2) return;
+      growFrost(limbs, x, y, Math.atan2(y, x) + random(-0.4, 0.4), random(short * 0.3, short * 0.5), 3);
+    });
+    for (let depth = limbs.length - 1; depth >= 0; depth--) {
+      const segs = limbs[depth];
+      if (!segs) continue;
+      const weight = Math.max(0.32, 1.15 - depth * 0.26);
+      const alpha = Math.min(0.8, 0.4 + depth * 0.13);
+      c.strokeStyle = 'rgba(200,230,248,' + (alpha * 0.4).toFixed(3) + ')';
+      c.lineWidth = weight * 2.4;
+      strokeSegs(c, segs);
+      c.strokeStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
+      c.lineWidth = weight;
+      strokeSegs(c, segs);
+    }
+  };
+
+  // Top-left, then bottom-right, turned about to save a second drawing.
+  c.save();
+  corner(width * 0.62, height * 0.66);
+  c.restore();
+  c.save();
+  c.translate(width, height);
+  c.scale(-1, -1);
+  corner(width * 0.58, height * 0.64);
+  c.restore();
+
+  // Water caught under the ice: round beads, cold rim, one catch of light.
+  for (let i = 0; i < 30; i++) {
     const dx = random(0, width);
     const dy = random(0, height);
-    const r = random(1.5, 4.6);
+    const r = random(1.5, 4.4);
     const g = c.createRadialGradient(dx - r * 0.32, dy - r * 0.36, 0, dx, dy, r);
-    g.addColorStop(0, 'rgba(255,255,255,0.5)');
-    g.addColorStop(0.62, 'rgba(198,224,240,0.22)');
-    g.addColorStop(1, 'rgba(118,166,198,0.18)');
+    g.addColorStop(0, 'rgba(255,255,255,0.55)');
+    g.addColorStop(0.62, 'rgba(200,226,242,0.24)');
+    g.addColorStop(1, 'rgba(118,166,198,0.2)');
     c.fillStyle = g;
     c.beginPath();
     c.arc(dx, dy, r, 0, Math.PI * 2);
     c.fill();
-    c.strokeStyle = 'rgba(240,250,255,0.4)';
+    c.strokeStyle = 'rgba(240,250,255,0.45)';
     c.lineWidth = 0.5;
     c.stroke();
-    disc(c, dx - r * 0.32, dy - r * 0.36, Math.max(0.45, r * 0.17), 'rgba(255,255,255,0.8)');
+    disc(c, dx - r * 0.32, dy - r * 0.36, Math.max(0.45, r * 0.17), 'rgba(255,255,255,0.85)');
+  }
+
+  // Glints where a crystal edge takes the light.
+  c.strokeStyle = 'rgba(255,255,255,0.7)';
+  c.lineWidth = 0.8;
+  for (let i = 0; i < 16; i++) {
+    const gx = random(0, width);
+    const gy = random(0, height);
+    const gr = random(1.2, 3);
+    c.beginPath();
+    c.moveTo(gx - gr, gy);
+    c.lineTo(gx + gr, gy);
+    c.moveTo(gx, gy - gr);
+    c.lineTo(gx, gy + gr);
+    c.stroke();
   }
 
   // A cold vignette, so the pane darkens toward its frame.
   const vg = c.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.42, width / 2, height / 2, Math.max(width, height) * 0.8);
   vg.addColorStop(0, 'rgba(25,80,135,0)');
-  vg.addColorStop(1, 'rgba(25,80,135,0.15)');
+  vg.addColorStop(1, 'rgba(25,80,135,0.16)');
   c.fillStyle = vg;
   c.fillRect(0, 0, width, height);
 }
@@ -969,6 +1034,20 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     return pts;
   }
 
+  /** A piece of broken ice is a splinter, never a pebble: three to five
+   *  straight sides, cut wherever the crack happened to run. */
+  function shardPoints(x: number, y: number, r: number): Array<[number, number]> {
+    const pts: Array<[number, number]> = [];
+    const n = 3 + Math.floor(Math.random() * 3);
+    let a = random(0, Math.PI * 2);
+    for (let i = 0; i < n; i++) {
+      const rr = r * random(0.7, 1.25);
+      pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]);
+      a += (Math.PI * 2) / n + random(-0.3, 0.3);
+    }
+    return pts;
+  }
+
   /** The crack web of a blow, grown fresh every time so no two hits split
    *  the same way: radial mains that wander, curve and fork, concentric
    *  stress rings whole or broken into arcs, hairline micro-cracks through
@@ -1136,7 +1215,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         const at = cells[Math.floor((k * (cells.length - 1)) / Math.max(1, drops - 1))];
         const cx = (at % COLS) * CELL + CELL / 2;
         const cy = (((at / COLS) | 0) * CELL) + CELL / 2;
-        const pts = blobPoints(cx + random(-4, 4), cy + random(-4, 4), CELL * 1.5);
+        const pts = shardPoints(cx + random(-4, 4), cy + random(-4, 4), CELL * 1.5);
         const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
         const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
         shards.push({
@@ -1172,7 +1251,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
         solid[i] = 0;
         freeze[i] = 0;
         if (Math.random() < 0.25) {
-          const pts = blobPoints(cx * CELL + CELL / 2, cy * CELL + CELL / 2, random(1.4, 2.2));
+          const pts = shardPoints(cx * CELL + CELL / 2, cy * CELL + CELL / 2, random(1.4, 2.2));
           const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
           const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
           shards.push({
@@ -1202,7 +1281,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     if (freeze[i] >= 1) {
       solid[i] = 0;
       freeze[i] = 0;
-      const pts = blobPoints(cx * CELL + CELL / 2, cy * CELL + CELL / 2, random(1.4, 2.6));
+      const pts = shardPoints(cx * CELL + CELL / 2, cy * CELL + CELL / 2, random(1.4, 2.6));
       const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
       const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
       shards.push({
@@ -1378,7 +1457,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     if (solidity < 0.12) {
       // Bare air: there is no ice to take a piece out of, only dust motes.
       for (let i = 0; i < 3; i++) {
-        const pts = blobPoints(x + random(-8, 8), y + random(-8, 8), random(1.2, 2.4));
+        const pts = shardPoints(x + random(-8, 8), y + random(-8, 8), random(1.2, 2.4));
         const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
         const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
         shards.push({
@@ -1404,14 +1483,14 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     }
     rings.push({ x, y, at: Date.now(), power });
     if (rings.length > 4) rings.shift();
-    const pieces = [blobPoints(x, y, r)];
-    for (let i = 0; i < 3; i++) pieces.push(blobPoints(x + random(-r, r), y + random(-r, r), r * random(0.3, 0.5)));
+    const pieces = [shardPoints(x, y, r)];
+    for (let i = 0; i < 3; i++) pieces.push(shardPoints(x + random(-r, r), y + random(-r, r), r * random(0.3, 0.5)));
     // The neighbours feel the blow too: smaller pieces give way nearby.
     const neighbours = 1 + Math.round(power * 3);
     for (let i = 0; i < neighbours; i++) {
       const a = random(0, Math.PI * 2);
       const d = r * random(1.3, 1.8);
-      pieces.push(blobPoints(x + Math.cos(a) * d, y + Math.sin(a) * d, r * random(0.35, 0.5)));
+      pieces.push(shardPoints(x + Math.cos(a) * d, y + Math.sin(a) * d, r * random(0.35, 0.5)));
     }
     // Cracks are masked to the ice that is actually there, so they never
     // float in the air over a hole broken open earlier.
@@ -1473,7 +1552,7 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     });
     const dust = Math.round(6 + power * 14);
     for (let i = 0; i < dust; i++) {
-      const pts = blobPoints(x + random(-6, 6), y + random(-6, 6), random(1.6, 3.6));
+      const pts = shardPoints(x + random(-6, 6), y + random(-6, 6), random(1.6, 3.6));
       const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
       const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
       shards.push({
@@ -1916,34 +1995,59 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
     c.translate(s.x, s.y);
     c.rotate(s.rot);
     c.globalAlpha = Math.max(0, Math.min(0.95, 1 - Math.max(0, s.age - (s.life - 0.6)) / 0.6));
+    tracePath(c, s.pts);
+    if (s.steam) {
+      // Vapour is the one thing here that is soft: it stays a puff.
+      c.fillStyle = 'rgba(240,248,255,0.42)';
+      c.fill();
+      c.restore();
+      return;
+    }
     let top = Infinity;
     let bot = -Infinity;
     s.pts.forEach((p) => {
       top = Math.min(top, p[1]);
       bot = Math.max(bot, p[1]);
     });
+    // Ice is lit from above: bright where the face turns up, blue where it
+    // turns away and thickens.
     const sg = c.createLinearGradient(0, top, 0, bot);
-    sg.addColorStop(0, 'rgba(230,248,255,0.92)');
-    sg.addColorStop(0.5, 'rgba(178,230,252,0.85)');
-    sg.addColorStop(1, 'rgba(120,195,235,0.88)');
-    tracePath(c, s.pts);
-    if (s.steam) {
-      c.fillStyle = 'rgba(240,248,255,0.42)';
-      c.fill();
-      c.restore();
-      return;
-    }
+    sg.addColorStop(0, 'rgba(250,254,255,0.96)');
+    sg.addColorStop(0.45, 'rgba(196,232,250,0.9)');
+    sg.addColorStop(1, 'rgba(122,180,220,0.92)');
     c.fillStyle = sg;
     c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.9)';
-    c.lineWidth = 1.1;
-    c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.45)';
-    c.lineWidth = 0.8;
+
+    // The fracture face: one half of the splinter catches the light, the other
+    // stays cold, with the lines where the crystal split.
+    c.save();
+    tracePath(c, s.pts);
+    c.clip();
     c.beginPath();
-    c.moveTo(0, 0);
-    const far = s.pts[0];
-    c.lineTo(far[0] * 0.7, far[1] * 0.7);
+    c.moveTo(s.pts[0][0], s.pts[0][1]);
+    c.lineTo(s.pts[1][0], s.pts[1][1]);
+    c.lineTo(0, 0);
+    c.closePath();
+    c.fillStyle = 'rgba(255,255,255,0.3)';
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.4)';
+    c.lineWidth = 0.6;
+    s.pts.forEach(([x, y], i) => {
+      if (i > 2) return;
+      c.beginPath();
+      c.moveTo(x * 0.15, y * 0.15);
+      c.lineTo(x * 0.95, y * 0.95);
+      c.stroke();
+    });
+    c.restore();
+
+    // The cut rim: bright on the side the light comes from, cold under it.
+    tracePath(c, s.pts);
+    c.strokeStyle = 'rgba(255,255,255,0.95)';
+    c.lineWidth = 1.2;
+    c.stroke();
+    c.strokeStyle = 'rgba(96,150,190,0.4)';
+    c.lineWidth = 0.8;
     c.stroke();
     c.restore();
   }
