@@ -11,6 +11,7 @@ import { TIME_CONTROLS, type Color, type TimeControl } from '../chess/game.ts';
 import { ComputerController, savedComputerGame, type Opponent } from '../play/computer.ts';
 import { settingsScreen } from './settings.ts';
 import { ENGINE_ELO_MAX, ENGINE_ELO_MIN, LEVEL_PRESETS, clampElo, resolveLevel } from '../play/stockfish.ts';
+import { maiaRating } from '../play/maia.ts';
 import { gameScreen } from './game.ts';
 
 const KEY = 'p2pawn.computer-setup';
@@ -48,10 +49,11 @@ export function computerScreen(): Screen {
     const strength =
       level.elo === null
         ? 'Maximum strength'
-        : level.rating === null
-          ? 'Under 800 Elo, made weaker on purpose'
-          : level.rating + ' Elo';
-    setText(detail, level.title + ' · ' + strength + ' — ' + level.blurb);
+        : opponent === 'maia'
+          ? 'Elo ' + maiaRating(level) + ', human-like'
+          : 'Elo ' + level.rating;
+    setText(detail, strength + ' — ' + level.blurb);
+    if (customReadout) setText(customReadout, 'Set to ' + customElo + ' Elo.');
   }
 
   const customSlider = h('input', {
@@ -67,11 +69,12 @@ export function computerScreen(): Screen {
     customElo = clampElo(parseInt(customSlider.value, 10));
     paintDetail();
   });
-  const customField = field('Custom Elo (' + ENGINE_ELO_MIN + '–' + ENGINE_ELO_MAX + ')', customSlider);
+  const customReadout = h('p', { class: 'muted' });
+  const customField = field('Set Elo (' + ENGINE_ELO_MIN + '–' + ENGINE_ELO_MAX + ')', h('div', null, customSlider, customReadout));
   customField.style.display = presetId === 'custom' ? '' : 'none';
 
   const levelOptions = LEVEL_PRESETS.map((preset) => ({ label: preset.label, value: preset.id }));
-  levelOptions.push({ label: 'Custom', value: 'custom' });
+  levelOptions.push({ label: 'Set Elo', value: 'custom' });
 
   function start(): void {
     const me: Color = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
@@ -103,6 +106,7 @@ export function computerScreen(): Screen {
     maiaChip.classList.toggle('on', opponent === 'maia');
     rodentChip.setAttribute('aria-pressed', opponent === 'rodent' ? 'true' : 'false');
     maiaChip.setAttribute('aria-pressed', opponent === 'maia' ? 'true' : 'false');
+    paintDetail();
     const heading = levelSection.querySelector('h2');
     if (heading) setText(heading as HTMLElement, foeName() + ' level');
     setText(loadNote, foeName() + ' loads only when the computer has to move.');

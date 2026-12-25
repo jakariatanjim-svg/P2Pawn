@@ -6,15 +6,14 @@
 // limited that far, and else its own Skill Level. Nothing here fakes weakness
 // by playing a random move — a level must mean what it says.
 // The built-in Rodent stops at 800, so nothing under that is given a rating.
-export const ENGINE_ELO_MIN = 200;
+export const ENGINE_ELO_MIN = 800;
 /** The highest the built-in engine can be told to play; it clamps above this. */
 export const ENGINE_ELO_MAX = 2800;
-const UCI_ELO_MIN = 1350;
-/** The built-in Rodent cannot be limited under this, whatever a preset says. */
-const RODENT_ELO_MIN = 800;
 
 export interface LevelPreset {
   id: string;
+  /** The rating the engine is actually set to, written first, so a name can
+      never claim more than the engine delivers. */
   label: string;
   /** Null only for the unrated maximum preset. */
   elo: number | null;
@@ -22,21 +21,18 @@ export interface LevelPreset {
 }
 
 export const LEVEL_PRESETS: LevelPreset[] = [
-  { id: 'newbie', label: 'Newbie', elo: 200, blurb: 'Extra easy — poor moves on purpose, made to learn against.' },
-  { id: 'beginner', label: 'Beginner', elo: 400, blurb: 'Very easy, with frequent weak moves.' },
-  { id: 'novice', label: 'Novice', elo: 600, blurb: 'Still learning the basics, with fewer free pieces.' },
-  { id: 'improving', label: 'Improving', elo: 800, blurb: 'A casual game that punishes bigger mistakes.' },
-  { id: 'intermediate', label: 'Intermediate', elo: 1000, blurb: 'Solid club-night chess without deep calculation.' },
-  { id: 'club', label: 'Club Player', elo: 1200, blurb: 'Careful moves, and real tactics start to appear.' },
-  { id: 'advanced', label: 'Advanced', elo: 1400, blurb: 'Strong amateur chess.' },
-  { id: 'expert', label: 'Expert', elo: 1600, blurb: 'Sharp tactics and few free gifts.' },
-  { id: 'master', label: 'Master', elo: 1800, blurb: 'Expert-level pressure for most club players.' },
-  { id: 'national', label: 'National Master', elo: 2000, blurb: 'Deep, accurate, unforgiving chess.' },
-  { id: 'candidate', label: 'Candidate Master', elo: 2200, blurb: 'Tournament master strength.' },
-  { id: 'fide-master', label: 'FIDE Master', elo: 2300, blurb: 'FIDE-title strength.' },
-  { id: 'international', label: 'International Master', elo: 2400, blurb: 'Near-grandmaster calculation.' },
-  { id: 'grandmaster', label: 'Grandmaster', elo: 2500, blurb: 'Grandmaster-level chess.' },
-  { id: 'super-gm', label: 'Super Grandmaster', elo: 2700, blurb: 'Elite human level.' },
+  { id: 'improving', label: '800 · Casual', elo: 800, blurb: 'The weakest the built-in engine can play without faking it.' },
+  { id: 'intermediate', label: '1000 · Improver', elo: 1000, blurb: 'Punishes loose pieces, still gives chances.' },
+  { id: 'club', label: '1200 · Club player', elo: 1200, blurb: 'Careful moves, and real tactics start to appear.' },
+  { id: 'advanced', label: '1400 · Advanced', elo: 1400, blurb: 'Strong amateur chess.' },
+  { id: 'expert', label: '1600 · Expert', elo: 1600, blurb: 'Sharp tactics and few free gifts.' },
+  { id: 'master', label: '1800 · Master', elo: 1800, blurb: 'Expert-level pressure for most club players.' },
+  { id: 'national', label: '2000 · National master', elo: 2000, blurb: 'Deep, accurate, unforgiving chess.' },
+  { id: 'candidate', label: '2200 · Candidate master', elo: 2200, blurb: 'Tournament master strength.' },
+  { id: 'fide-master', label: '2300 · FIDE master', elo: 2300, blurb: 'FIDE-title strength.' },
+  { id: 'international', label: '2400 · International master', elo: 2400, blurb: 'Near-grandmaster calculation.' },
+  { id: 'grandmaster', label: '2500 · Grandmaster', elo: 2500, blurb: 'Grandmaster-level chess.' },
+  { id: 'super-gm', label: '2700 · Super grandmaster', elo: 2700, blurb: 'Elite human level.' },
   { id: 'maximum', label: 'Maximum', elo: null, blurb: 'Full strength, with no limiting at all.' },
 ];
 
@@ -79,39 +75,33 @@ export interface ResolvedLevel {
 }
 
 function resolve(presetId: string, customElo: number | null, elo: number | null, label: string, blurb: string): ResolvedLevel {
-  const title = elo === null ? 'Super Grandmaster' : titleForElo(elo);
+  const title = elo === null ? 'Super grandmaster' : titleForElo(elo);
   if (elo === null) {
     return {
       presetId, customElo, label, title, rating: null, elo: null,
       uciElo: null, skill: 20, movetime: 1800, blurb,
     };
   }
-  if (elo >= UCI_ELO_MIN) {
-    const movetime = elo >= 2500 ? 1500 : elo >= 2000 ? 1000 : 700;
-    return {
-      presetId, customElo, label, title, rating: elo, elo,
-      uciElo: elo, skill: 20, movetime, blurb,
-    };
-  }
-  const t = Math.max(0, Math.min(1, (elo - ENGINE_ELO_MIN) / (UCI_ELO_MIN - ENGINE_ELO_MIN)));
+  // The engine is told the rating and does the weakening itself. Nothing here
+  // plays a random move in its place, so the number is what the player faces.
+  const limit = Math.max(ENGINE_ELO_MIN, Math.min(ENGINE_ELO_MAX, elo));
   return {
-    presetId, customElo, label, title,
-    // Rodent's own limiting stops at 800, so no rating is claimed below it:
-    // the rest of the weakness is deliberate poor moves, not a rating.
-    rating: elo >= RODENT_ELO_MIN ? elo : null,
-    elo,
-    uciElo: null,
-    skill: Math.round(t * 10),
-    movetime: 120 + Math.round(t * 480),
+    presetId, customElo, label, title, rating: limit, elo,
+    uciElo: limit,
+    skill: 20,
+    movetime: elo >= 2500 ? 1500 : elo >= 2000 ? 1000 : 700,
     blurb,
   };
 }
 
 /** Turns a preset id, or a custom Elo, into the settings the engine uses. */
 export function resolveLevel(presetId: string, customElo: number | null): ResolvedLevel {
+  // Presets the engine could never honour (under its 800 floor) now fold into
+  // the weakest real one, so an old saved preference stays playable.
+  if (presetId === 'newbie' || presetId === 'beginner' || presetId === 'novice') presetId = 'improving';
   if (presetId === 'custom') {
     const elo = clampElo(customElo === null ? 1200 : customElo);
-    return resolve('custom', elo, elo, 'Custom', 'Your own strength, from Newbie easy to Super Grandmaster hard.');
+    return resolve('custom', elo, elo, 'Set Elo', 'Your own number, handed straight to the engine.');
   }
   for (let i = 0; i < LEVEL_PRESETS.length; i++) {
     const preset = LEVEL_PRESETS[i];
