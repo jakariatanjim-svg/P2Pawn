@@ -13,6 +13,8 @@ export interface SameSetup {
 
 export interface SavedSameGame extends SameSetup {
   game: SavedGame;
+  /** Comments for the movetext, such as a take-back, keyed by ply. */
+  notes?: { [ply: number]: string };
 }
 
 const KEY = 'p2pawn.same-phone';
@@ -28,11 +30,16 @@ export class SamePhoneController extends Emitter implements Controller {
   readonly canRematch = true;
   game: Game;
   private setup: SameSetup;
+  private notes: { [ply: number]: string } = {};
 
   constructor(setup: SameSetup, saved?: SavedGame) {
     super();
     this.setup = { white: setup.white, black: setup.black, tc: setup.tc };
     this.game = saved ? Game.restore(saved) : new Game(setup.tc);
+    if (saved) {
+      const stored = savedSameGame();
+      this.notes = stored && stored.notes ? stored.notes : {};
+    }
     if (saved && !saved.result && this.game.ply() > 0 && setup.tc) this.game.startClock(this.game.turn());
   }
 
@@ -96,7 +103,20 @@ export class SamePhoneController extends Emitter implements Controller {
   }
 
   undo(): void {
-    if (this.game.undo()) this.changed();
+    if (!this.game.undo()) return;
+    // The saved score says what happened: a move came back off the board.
+    this.note('take-back: 1 move undone');
+    this.changed();
+  }
+
+  /** Comments to place in the movetext, keyed by ply. */
+  pgnNotes(): { [ply: number]: string } {
+    return this.notes;
+  }
+
+  private note(text: string): void {
+    const ply = this.game.ply();
+    this.notes[ply] = this.notes[ply] ? this.notes[ply] + '; ' + text : text;
   }
 
   /** One move back, and only after the table agrees — never two. */
@@ -149,6 +169,7 @@ export class SamePhoneController extends Emitter implements Controller {
       black: this.setup.black,
       tc: this.setup.tc,
       game: this.game.snapshot(),
+      notes: Object.keys(this.notes).length ? this.notes : undefined,
     };
     writeJson(KEY, saved);
   }
