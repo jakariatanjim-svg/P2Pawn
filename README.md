@@ -118,3 +118,44 @@ The Lichess website needs a fairly new browser. In P2Pawn, choose **Use token** 
 
 Pieces: Tatiana by sadsnake1 and Caliente by avi (CC BY-NC-SA 4.0), Modern adapted from RhosGFX (CC0) and Classic by Alexis Luengas (Apache 2.0), with details in the [pieces notice](web/static/pieces/NOTICE.txt).
 Icons: Lucide (ISC). Font: Instrument Serif (OFL). Rules: chess.js (BSD). Computer opponent: Rodent IV (GPL-3.0), with its license and source links in the [engine notice](web/static/engine/NOTICE.txt); the optional downloadable MAIA-3 (AGPL-3.0) is credited there too.
+
+## More about P2Pawn
+
+<details>
+<summary><b>About P2Pawn, in more detail</b></summary>
+<br>
+
+P2Pawn is a chess app for Android. You can play a friend on another phone over the internet, on the same Wi-Fi or a hotspot, or over Bluetooth, and two people can share one phone. It needs no account, no phone number and no email, and it has no tracking and no ads. The only account it uses is your own Lichess account, and only if you choose to play on Lichess.
+
+Other things it covers:
+
+- **Chess puzzles, offline:** 900+ positions from the Lichess puzzle database, sorted by rating, with hints and short lessons on thirteen common ideas such as the fork, the pin and the skewer.
+- **Computer opponents:** the built-in Rodent IV plays at any strength from 800 to 2800 Elo, and the optional MAIA engine plays in a more human way.
+- **Six seasons of Bangladesh:** the app follows the Bangla calendar, so the home screen and the board change with the season's colours, weather and sounds.
+- **Voice chat during a friend game:** tap the microphone to keep the line open, or press and hold it to talk only while your finger is down.
+- **Friends:** add people by their public ID, send invitations and leave messages for later.
+
+### Frequently asked questions
+
+**Can I play chess with a friend without internet?**
+Yes. Use Nearby mode over Wi-Fi, a mobile hotspot or Bluetooth. Both phones need P2Pawn.
+
+**Do I need an account?**
+No. Only Lichess needs your own Lichess account, and only if you choose to play on Lichess.
+
+**Which Android phones does it run on?**
+Android 5.0 (Lollipop) and newer. On older phones the visual effects start switched off, so the app runs lighter.
+
+**Is P2Pawn on the Google Play Store?**
+No. Get the latest APK from the [releases page](https://github.com/jakariatanjim-svg/P2Pawn/releases/latest).
+
+**Does it track me or show ads?**
+No. There is no tracking and no ads. Moves between friends are encrypted with your game code.
+
+**Can I practise chess puzzles without internet?**
+Yes. The 900+ puzzles are inside the app, and your progress stays on your phone.
+
+**Can I set the computer to my own level?**
+Yes. Choose any strength from 800 to 2800 Elo, or type in your own rating number.
+
+</details>
