@@ -9,6 +9,7 @@
 // personalities change how it judges positions; the app leaves the default
 // personality in place. It cannot hear a stop request while searching, so
 // stopping it ends its worker and the next search starts a new one.
+import { record } from '../app/log.ts';
 import { engineBase } from '../app/platform.ts';
 import type { EngineResult, ResolvedLevel } from './levels.ts';
 
@@ -54,6 +55,7 @@ export class RodentEngine {
         new Promise<EngineResult>((resolve, reject) => {
           if (this.search) this.stop();
           const timer = window.setTimeout(() => {
+            record('engine', 'Rodent did not answer within ' + (level.movetime + 6000) + ' ms');
             const search = this.search;
             this.killWorker();
             if (search) search.reject(new Error('engine timeout'));
@@ -67,6 +69,7 @@ export class RodentEngine {
           }
           this.sendNow('setoption name MultiPV value 1');
           this.sendNow(history.length ? 'position startpos moves ' + history.join(' ') : 'position fen ' + fen);
+          record('engine', 'Rodent asked for a move: ' + level.movetime + ' ms, elo ' + (elo === null ? 'its full strength' : String(elo)));
           this.sendNow('go movetime ' + level.movetime);
         }),
     );
@@ -90,8 +93,10 @@ export class RodentEngine {
     let worker: Worker;
     try {
       worker = new Worker(workerUrl());
+      record('engine', 'Rodent worker started from ' + workerUrl());
     } catch (error) {
       this.failed = true;
+      record('engine', 'Rodent worker refused: ' + String((error && (error as any).message) || error));
       return Promise.reject(error);
     }
     this.worker = worker;
@@ -109,13 +114,17 @@ export class RodentEngine {
     worker.onerror = () => this.fail(new Error('engine worker failed'));
     this.readyPromise = this.waitFor((line) => line === 'uciok', 15000)
       .then(() => {
+        record('engine', 'Rodent answered uciok');
         this.sendNow('setoption name UseBook value false');
         this.sendNow('isready');
         return this.waitFor((line) => line === 'readyok', 15000);
       })
-      .then(() => undefined);
+      .then(() => {
+        record('engine', 'Rodent answered readyok');
+      });
     this.sendNow('uci');
-    this.readyPromise.catch(() => {
+    this.readyPromise.catch((error) => {
+      record('engine', 'Rodent did not start: ' + String((error && error.message) || error));
       if (this.run === run) this.failed = true;
     });
     return this.readyPromise;
@@ -157,6 +166,7 @@ export class RodentEngine {
     window.clearTimeout(search.timer);
     const parts = line.split(/\s+/);
     let uci = parts.length > 1 ? parts[1] : '';
+    record('engine', 'Rodent answered ' + (uci || 'no move'));
     search.resolve({ uci, score: search.score });
   }
 
@@ -178,6 +188,7 @@ export class RodentEngine {
   }
 
   private fail(error: any): void {
+    record('engine', 'Rodent worker failed: ' + String((error && error.message) || error));
     this.failed = true;
     const search = this.search;
     this.killWorker();
