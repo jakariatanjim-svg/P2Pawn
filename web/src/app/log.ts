@@ -4,7 +4,7 @@
 // capped and pushed out oldest-first, and the Log screen shows them and copies
 // them when the player asks. Two kinds of line matter most: a script that threw,
 // and an engine that never answered — both used to leave nothing behind.
-import { APP_COMMIT, APP_VERSION, isApp } from './platform.ts';
+import { APP_COMMIT, APP_VERSION, isApp, onNative } from './platform.ts';
 
 /** Where the lines are kept between runs. */
 const KEY = 'p2pawn.log';
@@ -137,6 +137,12 @@ export function installLog(): void {
     record('error', args.map(reason).join(' '));
     error(...args);
   };
+
+  // The app's own side of the page — a console line, a page that had to fall
+  // back to the copy inside the APK — writes here too, so one page holds both.
+  onNative('log', (message: any) => {
+    if (message && message.text) record(String(message.area || 'app'), String(message.text));
+  });
 
   window.addEventListener('pagehide', () => record('app', 'closed'));
 }

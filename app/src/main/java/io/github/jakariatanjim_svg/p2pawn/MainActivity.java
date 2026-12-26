@@ -136,6 +136,7 @@ public class MainActivity extends Activity {
                 // callback: Android 5 and 6 reach the older form below instead.
                 String why = Build.VERSION.SDK_INT >= 23 ? String.valueOf(error.getDescription()) : "";
                 Log.w(TAG, "The app address failed, loading the page from the APK: " + why);
+                bridge.log("page", "the app address failed, loading the page from the APK: " + why);
                 view.loadUrl(FALLBACK);
             }
 
@@ -146,6 +147,7 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, int code, String description, String failing) {
                 if (failing == null || !failing.startsWith(ORIGIN)) return;
                 Log.w(TAG, "The app address failed, loading the page from the APK: " + description);
+                bridge.log("page", "the app address failed, loading the page from the APK: " + description);
                 view.loadUrl(FALLBACK);
             }
         });
@@ -154,6 +156,11 @@ public class MainActivity extends Activity {
             public boolean onConsoleMessage(ConsoleMessage message) {
                 Log.d(TAG, message.messageLevel() + " " + message.message() + " at "
                         + message.sourceId() + ":" + message.lineNumber());
+                // The same line goes to the app's own log, which the player can
+                // read and copy without a cable and a logcat.
+                String where = message.sourceId() == null ? "" : message.sourceId().replaceAll("^.*/", "");
+                bridge.log("console", message.messageLevel() + " " + message.message()
+                        + (where.isEmpty() ? "" : " (" + where + ":" + message.lineNumber() + ")"));
                 return true;
             }
 

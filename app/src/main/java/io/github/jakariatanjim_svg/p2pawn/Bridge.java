@@ -54,6 +54,15 @@ final class Bridge {
         });
     }
 
+    /** One line for the app's own log: what this side of the app saw. */
+    void log(String area, String text) {
+        try {
+            emit("log", new JSONObject().put("area", area).put("text", text));
+        } catch (JSONException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
     void opened(String url) {
         try {
             emit("open", new JSONObject().put("url", url));
