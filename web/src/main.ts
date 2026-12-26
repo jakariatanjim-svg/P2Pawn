@@ -1,5 +1,6 @@
 import './polyfills.ts';
-// Runs before anything reads the store: see the file for why.
+// Started before anything else, so a failure anywhere after this is written down.
+import { installLog, record } from './app/log.ts';
 import './app/import-storage.ts';
 import { back, push, reset } from './app/router.ts';
 import { applySeason } from './app/season.ts';
@@ -10,6 +11,8 @@ import { finishLogin } from './net/lichess-api.ts';
 import { homeScreen } from './screens/home.ts';
 import { lichessScreen } from './screens/lichess.ts';
 import { toast } from './ui/widgets.ts';
+
+installLog();
 
 // Android asks this before closing the app on "back".
 (window as any).p2pawnBack = back;
@@ -40,6 +43,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 reset(homeScreen());
+record('screen', 'home drawn');
 
 // The first screen is up: the boot knight bows out.
 const boot = document.getElementById('boot');
