@@ -22,7 +22,7 @@ android {
         // Android 17 asks before apps targeting 37 use the local network;
         // at 36 Wi-Fi games work without that prompt.
         targetSdk = 36
-        versionCode = major * 100 + minor * 10 + patch // grows across 1.2 and 1.2.3 alike
+        versionCode = major * 10000 + minor * 100 + patch // always grows, even past 9 in the first place
         versionName = appVersion
     }
 
