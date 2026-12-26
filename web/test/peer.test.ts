@@ -141,3 +141,49 @@ test('running out of time', () => {
   assert.deepEqual(host.game.result, { winner: 'w', reason: 'timeout' });
   assert.deepEqual(guest.game.result, { winner: 'w', reason: 'timeout' });
 });
+
+test('an agreed take-back is written into the score on both phones', () => {
+  const { host, guest } = start();
+  move(host, 'e2', 'e4');
+  move(guest, 'e7', 'e5');
+  move(host, 'g1', 'f3');
+  guest.requestUndo();
+  flush();
+  assert.match(host.notice()!.text, /asks to take back/);
+  host.notice()!.actions[1].run(); // Accept
+  flush();
+  assert.deepEqual(host.game.uciList(), ['e2e4', 'e7e5']);
+  assert.deepEqual(guest.game.uciList(), ['e2e4', 'e7e5']);
+  const note = { 2: 'take-back: 1 move undone by agreement' };
+  assert.deepEqual(host.pgnNotes(), note);
+  assert.deepEqual(guest.pgnNotes(), note);
+  assert.match(
+    host.game.pgn('Tanjim', 'Rafi', {}, host.pgnNotes()),
+    /\{take-back: 1 move undone by agreement\}/,
+  );
+});
+
+test('a resumed game that has already ended keeps its clocks', () => {
+  const session: PeerSession = {
+    id: 'session',
+    peerId: 'friend',
+    peerName: 'Rafi',
+    name: 'Tanjim',
+    hosting: true,
+    started: true,
+    round: 1,
+    me: 'w',
+    // Saved ten minutes ago, with both clocks still on them.
+    at: 1_000_000 - 600_000,
+    game: {
+      tc: { base: 60, inc: 0 },
+      moves: ['e2e4', 'e7e5'],
+      clocks: { w: 45000, b: 40000 },
+      result: { winner: 'w', reason: 'resignation' },
+    },
+  };
+  const host = new PeerController({ link: new FakeLink(), title: 'Friend game', name: 'Tanjim', resume: session });
+  // A finished game has no running clock to charge for the time away.
+  assert.equal(host.game.timeLeft('w'), 45000);
+  assert.equal(host.game.timeLeft('b'), 40000);
+});

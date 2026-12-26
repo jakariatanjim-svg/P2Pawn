@@ -42,3 +42,11 @@ test('every stored line is legal, move for move', () => {
 test('the first puzzle is one a beginner can solve', () => {
   assert.ok(pack.puzzles[0].rating <= 700, 'the easiest puzzle should be around 600');
 });
+
+test('the app carries the whole pack itself, with no read of any kind', async () => {
+  const { loadPack } = await import('../src/play/pack.ts');
+  const bundled = await loadPack();
+  assert.equal(bundled.length, pack.puzzles.length, 'the bundled pack and the shipped file should agree');
+  assert.ok(bundled.length > 900);
+  assert.ok(bundled[0].fen && bundled[0].moves && bundled[0].theme);
+});
