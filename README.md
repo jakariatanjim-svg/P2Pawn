@@ -111,7 +111,7 @@ The Lichess website needs a fairly new browser. In P2Pawn, choose **Use token** 
 |:---|:---|
 | Internet | Games over the internet, Lichess and updates |
 | Wi-Fi multicast, Bluetooth / nearby devices | Finding and connecting to the other phone |
-| Microphone | Talking to a friend during a game, and only after you press the mic button |
+| Microphone | Talking to a friend during a game, and only after you press the mic button — or only while you hold it down |
 | Install unknown apps | Installing P2Pawn's own updates |
 
 ## Credits
