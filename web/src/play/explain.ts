@@ -108,7 +108,11 @@ export function mateStory(chess: Chess): string {
     parts.push('Two pieces give check at once — ' + each(names) + ' — so nothing can block them both.');
   } else if (checkers.length === 1) {
     parts.push('The check comes from ' + names[0] + '.');
-    if (between(king, checkers[0] as Square).length) {
+    const checker = chess.get(checkers[0] as Square);
+    if (checker && (checker.type === 'n' || checker.type === 'p')) {
+      // A knight or a pawn checks over the pieces, so there is no line to block.
+      parts.push('A ' + pieceName(checker.type) + ' cannot be blocked, and nothing can take it.');
+    } else if (between(king, checkers[0] as Square).length) {
       // A line check: a piece could in principle step in, but nothing can.
       parts.push('Nothing can step between it and the king, and nothing can take it.');
     } else {
