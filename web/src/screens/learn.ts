@@ -290,7 +290,7 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
 
   const el = h(
     'div',
-    { class: 'screen learn' },
+    { class: 'puzzle-tab' },
     options.withHeader === false ? null : head,
     h('main', { class: 'page learn-page' }, body),
   );

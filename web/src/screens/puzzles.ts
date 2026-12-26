@@ -25,7 +25,7 @@ export function puzzlesScreen(): Screen {
   };
 
   const tabBar = h('div', { class: 'tabs', role: 'tablist' });
-  const body = h('main', { class: 'page puzzles-page' }, tabBar);
+  const body = h('div', { class: 'puzzles-body' });
 
   function paintTabs(): void {
     fill(
@@ -48,7 +48,7 @@ export function puzzlesScreen(): Screen {
 
   function mount(): void {
     mounted = pages[tab];
-    fill(body, tabBar, mounted.el);
+    fill(body, mounted.el);
     if (mounted.onShow) mounted.onShow();
   }
 
@@ -60,7 +60,13 @@ export function puzzlesScreen(): Screen {
     if (visible) mount();
   }
 
-  const el = h('div', { class: 'screen puzzles' }, header('Puzzles', pop), body);
+  const el = h(
+    'div',
+    { class: 'screen puzzles' },
+    header('Puzzles', pop),
+    h('div', { class: 'puzzles-tabs' }, tabBar),
+    body,
+  );
   paintTabs();
 
   return {

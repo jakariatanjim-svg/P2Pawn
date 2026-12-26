@@ -117,7 +117,7 @@ export function puzzlePlayScreen(options: { withHeader?: boolean } = {}): Screen
 
   const el = h(
     'div',
-    { class: 'screen puzzle' },
+    { class: 'puzzle-tab' },
     options.withHeader === false ? null : header('Puzzles', pop),
     h(
       'main',

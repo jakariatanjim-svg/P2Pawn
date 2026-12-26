@@ -2482,6 +2482,44 @@ input.code-input {
 /* ----------------------------------------------------------- friends tabs */
 
 /* One surface, three tabs: people, requests, and the ways to add someone. */
+/* The Puzzles screen: one tab fills the page area under its own tab bar. */
+.puzzles-tabs {
+  padding: 0 16px;
+}
+
+.puzzles-tabs .tabs {
+  max-width: 520px;
+  margin: 8px auto 12px;
+}
+
+.puzzles-body {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* One tab's content: a column that gives its own scrolling page the height. */
+.puzzle-tab {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-box-flex: 1;
+  -webkit-flex: 1;
+  flex: 1;
+  min-height: 0;
+}
+
 .tabs {
   display: -webkit-box;
   display: -webkit-flex;
