@@ -96,7 +96,16 @@ export class RodentEngine {
     }
     this.worker = worker;
     const run = ++this.run;
-    worker.onmessage = (event: any) => this.onLine(String(event.data).trim());
+    // One message may carry more than one line. Reading the whole message as a
+    // single line would lose an answer that came behind another one, and a
+    // bestmove that is never read is an engine that looks asleep.
+    worker.onmessage = (event: any) =>
+      String(event.data)
+        .split(/\r?\n/)
+        .forEach((line) => {
+          const text = line.trim();
+          if (text) this.onLine(text);
+        });
     worker.onerror = () => this.fail(new Error('engine worker failed'));
     this.readyPromise = this.waitFor((line) => line === 'uciok', 15000)
       .then(() => {
