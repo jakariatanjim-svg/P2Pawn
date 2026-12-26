@@ -3445,3 +3445,20 @@ input.code-input {
   border-radius: 50%;
   background: rgba(126, 196, 255, 0.55);
 }
+
+/* The log screen: plain lines, monospaced, scrolling inside the page. */
+.log-lines {
+  margin: 0;
+  padding: 14px 16px;
+  max-height: 60vh;
+  overflow: auto;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--ink-soft, #c6cad2);
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  -webkit-overflow-scrolling: touch;
+}
