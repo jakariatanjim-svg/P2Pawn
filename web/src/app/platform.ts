@@ -293,6 +293,20 @@ export function engineBaseUrl(): string {
   return '';
 }
 
+/**
+ * The engine address, but only when it is this page's own origin. A worker
+ * built from any other origin — or from none — is refused outright by the
+ * browser, so a foreign address is dropped here and the files are taken from
+ * the page itself, which is where they are served anyway.
+ */
+export function engineBase(): string {
+  const base = engineBaseUrl();
+  if (!base) return '';
+  const origin = window.location.origin;
+  if (!origin || origin === 'null' || base.indexOf(origin) !== 0) return '';
+  return base.charAt(base.length - 1) === '/' ? base : base + '/';
+}
+
 export interface InstalledMaia {
   version: string;
 }

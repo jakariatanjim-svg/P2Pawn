@@ -9,7 +9,7 @@
 // personalities change how it judges positions; the app leaves the default
 // personality in place. It cannot hear a stop request while searching, so
 // stopping it ends its worker and the next search starts a new one.
-import { engineBaseUrl } from '../app/platform.ts';
+import { engineBase } from '../app/platform.ts';
 import type { EngineResult, ResolvedLevel } from './levels.ts';
 
 export const RODENT_FILE = 'rodent.js';
@@ -35,7 +35,7 @@ interface Search {
 }
 
 function workerUrl(): string {
-  const base = engineBaseUrl();
+  const base = engineBase();
   return base ? base + RODENT_FILE : 'engine/' + RODENT_FILE;
 }
 

@@ -10,7 +10,7 @@
 // Releases come from GuilhemAI/maia3-web. Update in Settings simply
 // downloads the newest release's file set and replaces the old one.
 import { Chess } from 'chess.js';
-import { engineBaseUrl } from '../app/platform.ts';
+import { engineBase } from '../app/platform.ts';
 import { fetchAssets, fetchTag } from '../app/releases.ts';
 import type { EngineResult, ResolvedLevel } from './levels.ts';
 
@@ -105,7 +105,7 @@ interface Pending {
 }
 
 function workerUrl(): string {
-  const base = engineBaseUrl();
+  const base = engineBase();
   return base ? base + 'maia/maia-worker.mjs' : 'maia/maia-worker.mjs';
 }
 
