@@ -1,0 +1,142 @@
+// What the app saw, kept so a problem on a phone can be read afterwards.
+//
+// Nothing here is sent anywhere. The lines live in this phone's own storage,
+// capped and pushed out oldest-first, and the Log screen shows them and copies
+// them when the player asks. Two kinds of line matter most: a script that threw,
+// and an engine that never answered — both used to leave nothing behind.
+import { APP_COMMIT, APP_VERSION, isApp } from './platform.ts';
+
+/** Where the lines are kept between runs. */
+const KEY = 'p2pawn.log';
+/** Enough to cover a startup and a game, small enough to stay cheap. */
+const MAX = 300;
+
+interface Line {
+  at: number;
+  area: string;
+  text: string;
+}
+
+let lines: Line[] = [];
+let ready = false;
+
+function stamp(at: number): string {
+  const date = new Date(at);
+  const pad = (value: number, size: number) => ('000' + value).slice(-size);
+  return (
+    pad(date.getHours(), 2) +
+    ':' +
+    pad(date.getMinutes(), 2) +
+    ':' +
+    pad(date.getSeconds(), 2) +
+    '.' +
+    pad(date.getMilliseconds(), 3)
+  );
+}
+
+function load(): void {
+  if (ready) return;
+  ready = true;
+  try {
+    const stored = window.localStorage.getItem(KEY);
+    if (stored) lines = JSON.parse(stored) as Line[];
+    if (!Array.isArray(lines)) lines = [];
+  } catch (error) {
+    // An unreadable log is not worth failing the app over.
+    lines = [];
+  }
+}
+
+function save(): void {
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(lines));
+  } catch (error) {
+    // Full or blocked storage: the lines stay in memory for this run.
+  }
+}
+
+/** Adds one line: the area it came from, and what happened. */
+export function record(area: string, message: string): void {
+  load();
+  const whole = String(message === undefined || message === null ? '' : message).replace(/\s+/g, ' ').trim();
+  if (!whole) return;
+  // One run-away line must not push everything else out of the log.
+  const text = whole.length > 300 ? whole.slice(0, 300) + '…' : whole;
+  lines.push({ at: Date.now(), area, text });
+  if (lines.length > MAX) lines = lines.slice(lines.length - MAX);
+  save();
+}
+
+/** The log as plain text, oldest line first — what Copy hands over. */
+export function logText(): string {
+  load();
+  if (!lines.length) return 'Nothing recorded yet.';
+  return lines.map((line) => stamp(line.at) + '  ' + line.area + '  ' + line.text).join('\n');
+}
+
+export function clearLog(): void {
+  load();
+  lines = [];
+  save();
+}
+
+/** A short reason from anything that was thrown. */
+export function reason(error: any): string {
+  if (!error) return 'unknown';
+  if (typeof error === 'string') return error;
+  if (error.message) return String(error.message);
+  try {
+    return JSON.stringify(error);
+  } catch (failed) {
+    return String(error);
+  }
+}
+
+/**
+ * Starts the log for this run: what the app is, on which page, and every script
+ * error or failed promise after that. Called first, so anything that goes wrong
+ * later is written down.
+ */
+export function installLog(): void {
+  load();
+  const where = typeof location === 'undefined' ? '' : location.href.split('?')[0];
+  record('app', 'started ' + APP_VERSION + ' (' + APP_COMMIT + ')' + (isApp ? ' in the app' : ' in a browser') + ' at ' + where);
+
+  // A run that ended without the page unloading left its last line behind; the
+  // next start says so, which is how a crash across restarts becomes visible.
+  const previous = lines.length ? lines[lines.length - 1] : null;
+  record('app', 'previous run ' + (previous && previous.area === 'app' && previous.text === 'closed' ? 'closed cleanly' : 'did not close cleanly'));
+
+  (window as any).__p2pawnLog = record;
+
+  window.addEventListener('error', (event: any) => {
+    const target = event && event.target;
+    const tag = target && target.tagName ? String(target.tagName).toLowerCase() : '';
+    if (tag) {
+      const src = String(target.src || target.href || '').replace(/^.*\//, '');
+      record('failed to load', tag + ' ' + src);
+      return;
+    }
+    const at = event && event.filename ? ' (' + String(event.filename).replace(/^.*\//, '') + ':' + event.lineno + ')' : '';
+    record('error', String((event && event.message) || 'a script failed') + at);
+  }, true);
+
+  window.addEventListener('unhandledrejection', (event: any) => {
+    const failed = event && event.reason;
+    record('error', 'promise ' + reason(failed));
+  });
+
+  // The engine and the network speak through the console; keep their warnings.
+  const warn = console.warn.bind(console);
+  const error = console.error.bind(console);
+  console.warn = (...args: any[]) => {
+    record('console', args.map(reason).join(' '));
+    warn(...args);
+  };
+  console.error = (...args: any[]) => {
+    record('error', args.map(reason).join(' '));
+    error(...args);
+  };
+
+  window.addEventListener('pagehide', () => record('app', 'closed'));
+}
