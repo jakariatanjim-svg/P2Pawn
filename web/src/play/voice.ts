@@ -3,6 +3,7 @@
 // candidates follow the same way. Media goes phone to phone when their
 // networks allow a direct path, found with public STUN servers.
 import { requestMicPermission } from '../app/platform.ts';
+import { iceServers } from './turn.ts';
 
 export type VoiceState = 'off' | 'connecting' | 'on' | 'muted' | 'denied' | 'unsupported' | 'failed';
 
@@ -40,14 +41,6 @@ async function capture(): Promise<MediaStream> {
     return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
   }
 }
-
-const ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun2.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
-  { urls: 'stun:stun.nextcloud.com:443' },
-];
 
 /** How long a path is given to open before it is tried again. */
 const CONNECT_TIMEOUT = 20000;
@@ -126,7 +119,7 @@ export class VoiceChat {
       return;
     }
     const pc = new RTCPeerConnection({
-      iceServers: ICE_SERVERS,
+      iceServers: await iceServers(),
       // Candidates gathered before they are needed, so the path is found sooner.
       iceCandidatePoolSize: 2,
       bundlePolicy: 'max-bundle',
