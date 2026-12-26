@@ -56,14 +56,38 @@
         if (boot.parentNode) boot.parentNode.removeChild(boot);
       }, 350);
     }
+    /* The app's own log is not running yet when a file fails to arrive; the
+       line still goes into the same place, so the next run can read it. */
+    function write(area, text) {
+      try {
+        if (window.__p2pawnLog) {
+          window.__p2pawnLog(area, text);
+          return;
+        }
+        var key = 'p2pawn.log';
+        var lines = JSON.parse(window.localStorage.getItem(key) || '[]');
+        if (!Array.isArray(lines)) lines = [];
+        lines.push({ at: Date.now(), area: area, text: String(text) });
+        if (lines.length > 300) lines = lines.slice(lines.length - 300);
+        window.localStorage.setItem(key, JSON.stringify(lines));
+      } catch (error) {
+        /* Nothing else can be done from here. */
+      }
+    }
     window.addEventListener('error', function (event) {
       var failed = event && event.target;
       var tag = failed && failed.tagName ? String(failed.tagName).toLowerCase() : '';
       var what = tag ? tag + ' could not be loaded' : 'a script failed';
+      if (tag && failed && (failed.src || failed.href)) {
+        write('failed to load', tag + ' ' + String(failed.src || failed.href).replace(/^.*\//, ''));
+      } else {
+        write('error', String((event && (event.message || event.error)) || what));
+      }
       trouble = trouble || String((event && (event.message || event.error)) || what);
     }, true);
     window.addEventListener('unhandledrejection', function (event) {
       var reason = event && event.reason;
+      write('error', 'promise ' + String((reason && (reason.message || reason)) || 'failed'));
       trouble = trouble || String((reason && (reason.message || reason)) || 'a promise failed');
     });
     function say() {

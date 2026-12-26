@@ -1,10 +1,9 @@
 // What the app recorded, shown as it is — the page a problem is read from.
 import { h } from '../ui/dom.ts';
 import { button, header, section, toast } from '../ui/widgets.ts';
-import { pop, push, type Screen } from '../app/router.ts';
+import { pop, type Screen } from '../app/router.ts';
 import { copyText } from '../app/platform.ts';
 import { clearLog, logText } from '../app/log.ts';
-import { settingsScreen } from './settings.ts';
 
 export function logScreen(): Screen {
   const body = h('pre', { class: 'log-lines' }, logText());
@@ -46,7 +45,6 @@ export function logScreen(): Screen {
           ),
         ),
       ),
-      section('Also useful', h('div', { class: 'row' }, button('Settings', () => push(settingsScreen()), 'ghost'))),
     ),
   );
   return { el, onShow: refresh };
