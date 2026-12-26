@@ -1,4 +1,5 @@
 // A stack of screens. Android's back button walks it.
+import { busy } from './busy.ts';
 import { clear } from '../ui/dom.ts';
 import { closeAllLayers, closeTopLayer } from '../ui/widgets.ts';
 
@@ -18,6 +19,8 @@ function top(): Screen | undefined {
 }
 
 function show(screen: Screen): void {
+  // A screen being built is heavy work, not a slow phone.
+  busy(1200);
   const root = document.getElementById('app') as HTMLElement;
   clear(root);
   root.appendChild(screen.el);

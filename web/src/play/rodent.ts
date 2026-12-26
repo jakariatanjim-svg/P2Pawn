@@ -9,6 +9,7 @@
 // personalities change how it judges positions; the app leaves the default
 // personality in place. It cannot hear a stop request while searching, so
 // stopping it ends its worker and the next search starts a new one.
+import { busy } from '../app/busy.ts';
 import { record } from '../app/log.ts';
 import { engineBase } from '../app/platform.ts';
 import type { EngineResult, ResolvedLevel } from './levels.ts';
@@ -94,6 +95,8 @@ export class RodentEngine {
     try {
       worker = new Worker(workerUrl());
       record('engine', 'Rodent worker started from ' + workerUrl());
+      // Compiling an engine costs seconds of frames; the watcher must not read it.
+      busy(4000);
     } catch (error) {
       this.failed = true;
       record('engine', 'Rodent worker refused: ' + String((error && (error as any).message) || error));

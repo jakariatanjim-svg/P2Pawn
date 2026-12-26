@@ -10,6 +10,7 @@
 // Releases come from GuilhemAI/maia3-web. Update in Settings simply
 // downloads the newest release's file set and replaces the old one.
 import { Chess } from 'chess.js';
+import { busy } from '../app/busy.ts';
 import { record } from '../app/log.ts';
 import { engineBase } from '../app/platform.ts';
 import { fetchAssets, fetchTag } from '../app/releases.ts';
@@ -210,6 +211,8 @@ export class MaiaEngine {
     try {
       worker = new Worker(workerUrl(), { type: 'module' } as WorkerOptions);
       record('engine', 'MAIA worker started from ' + workerUrl());
+      // Compiling an engine costs seconds of frames; the watcher must not read it.
+      busy(4000);
     } catch (error) {
       this.failed = true;
       record('engine', 'MAIA worker refused: ' + String((error && (error as any).message) || error));

@@ -1,4 +1,5 @@
 // What the board does: light round a king in check, and a festival for a win.
+import { busy } from '../app/busy.ts';
 import type { SeasonId } from '../app/season.ts';
 import { devicePreset } from '../app/device.ts';
 import { downpour, lightning, show } from './events.ts';
@@ -538,6 +539,8 @@ function sparkFountain(at: { x: number; y: number }, colors: string[]): void {
 }
 
 export function celebrate(season: SeasonId, at?: { x: number; y: number }): void {
+  // The heaviest moment the app has on purpose; never read as a slow phone.
+  busy(2500);
   const { width, height } = screen;
   const center = at || { x: width / 2, y: height * 0.42 };
   const colors = WIN_COLORS[season];
