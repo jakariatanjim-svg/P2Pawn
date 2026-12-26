@@ -138,7 +138,20 @@ public class MainActivity extends Activity {
                 if (!request.isForMainFrame()) return;
                 String url = request.getUrl() == null ? "" : request.getUrl().toString();
                 if (!url.startsWith(ORIGIN)) return;
-                Log.w(TAG, "The app address failed, loading the page from the APK: " + error.getDescription());
+                // getDescription reads only on 23 and up, the same age as this
+                // callback: Android 5 and 6 reach the older form below instead.
+                String why = Build.VERSION.SDK_INT >= 23 ? String.valueOf(error.getDescription()) : "";
+                Log.w(TAG, "The app address failed, loading the page from the APK: " + why);
+                view.loadUrl(FALLBACK);
+            }
+
+            // Android 5 and 6 report a failed page here, and need the same answer,
+            // or the app is blank for them when the app address cannot be served.
+            @SuppressWarnings("deprecation")
+            @Override
+            public void onReceivedError(WebView view, int code, String description, String failing) {
+                if (failing == null || !failing.startsWith(ORIGIN)) return;
+                Log.w(TAG, "The app address failed, loading the page from the APK: " + description);
                 view.loadUrl(FALLBACK);
             }
         });
