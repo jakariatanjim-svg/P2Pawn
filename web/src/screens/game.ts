@@ -143,9 +143,17 @@ export function gameScreen(ctl: Controller): Screen {
     h('div', { class: 'game-body' }, main, side),
   );
 
+  /** The side at the bottom, kept on the last side once the game has ended. */
+  let lastBottom: Color = 'w';
+
   function bottomColor(): Color {
-    let color: Color = ctl.me || 'w';
-    if (ctl.me === null && settings.table === 'flip') color = ctl.game.turn();
+    if (ctl.me === null && settings.table === 'flip') {
+      // A table that turns with the player still does not turn on the last
+      // move: the mate belongs to the side that played it, right side up.
+      if (!ctl.game.result) lastBottom = ctl.game.turn();
+      return flipped ? other(lastBottom) : lastBottom;
+    }
+    const color: Color = ctl.me || 'w';
     return flipped ? other(color) : color;
   }
 
