@@ -246,12 +246,15 @@ export class ComputerController extends Emitter implements Controller {
   }
 
   canUndo(): boolean {
-    return this.game.ply() > 0 && !this.thinking && !this.searching;
+    return this.game.ply() > 0 && !this.thinking;
   }
 
   undo(): void {
-    if (this.thinking || this.searching || this.game.ply() === 0) return;
+    if (this.thinking || this.game.ply() === 0) return;
     this.cancelTimer();
+    // Taking a move back while the engine is still thinking cancels its search:
+    // the button stays usable, and nothing waits on an answer nobody needs.
+    this.searching = false;
     this.engine.stop();
     const moves = this.game.moves();
     const last = moves.length ? moves[moves.length - 1] : null;
