@@ -284,7 +284,12 @@ public class MainActivity extends Activity {
         if (dir == null || name.isEmpty() || name.contains("/")) return missing();
         File file = new File(dir, name);
         if (!file.isFile()) return missing();
+        // The same isolation the engine's own files get: MAIA's model runs on
+        // threads, and a worker that is not itself cross-origin isolated has
+        // no SharedArrayBuffer to run them on.
         Map<String, String> headers = new HashMap<>();
+        headers.put("Cross-Origin-Opener-Policy", "same-origin");
+        headers.put("Cross-Origin-Embedder-Policy", "require-corp");
         headers.put("Cross-Origin-Resource-Policy", "same-origin");
         headers.put("Cache-Control", "no-store");
         return new WebResourceResponse(mimeOf(name), null, 200, "OK", headers, new FileInputStream(file));
