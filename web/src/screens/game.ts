@@ -86,7 +86,8 @@ export function gameScreen(ctl: Controller): Screen {
       onState: (state) => {
         voiceState = state;
         if (state === 'denied') toast('Microphone permission denied');
-        if (state === 'failed') toast('Voice could not start. Tap Voice again, or check the phone microphone.');
+        if (state === 'failed')
+          toast('Voice could not connect. Tap Voice again — it needs both phones online for the call.');
         if (state === 'unsupported') toast('Voice chat is not supported on this phone');
         renderActions();
       },

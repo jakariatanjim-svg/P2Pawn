@@ -43,8 +43,18 @@ async function capture(): Promise<MediaStream> {
 
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.nextcloud.com:443' },
 ];
+
+/** How long a path is given to open before it is tried again. */
+const CONNECT_TIMEOUT = 20000;
+/** Tries on its own, then the player is told it did not work. */
+const MAX_RESTARTS = 3;
+/** What a voice call needs; more than this is battery for no gain. */
+const VOICE_BITRATE = 32000;
 
 export class VoiceChat {
   private readonly opts: VoiceOptions;
@@ -55,10 +65,26 @@ export class VoiceChat {
   private iceQueue: RTCIceCandidateInit[] = [];
   private starting = false;
   private closed = false;
+  private timer = 0;
+  private restarts = 0;
 
   constructor(opts: VoiceOptions) {
     this.opts = opts;
+    // Android plays what is in the page; an element that was never attached
+    // is not reliably heard, so it goes in, invisible.
     this.audio.autoplay = true;
+    this.audio.setAttribute('playsinline', '');
+    this.audio.style.display = 'none';
+    document.body.appendChild(this.audio);
+  }
+
+  /** Sound starts by itself; a page that is not allowed yet opens on a tap. */
+  private play(): void {
+    const played = this.audio.play();
+    if (!played) return;
+    played.catch(() => {
+      document.addEventListener('pointerdown', () => this.play(), { once: true });
+    });
   }
 
   private setState(state: VoiceState): void {
@@ -76,6 +102,7 @@ export class VoiceChat {
 
   async start(): Promise<void> {
     if (this.pc || this.starting || this.closed) return;
+    this.restarts = 0;
     if (!this.supported()) {
       this.setState('unsupported');
       return;
@@ -98,7 +125,13 @@ export class VoiceChat {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({
+      iceServers: ICE_SERVERS,
+      // Candidates gathered before they are needed, so the path is found sooner.
+      iceCandidatePoolSize: 2,
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+    });
     this.pc = pc;
     this.stream = stream;
     pc.onicecandidate = (event) => {
@@ -108,38 +141,122 @@ export class VoiceChat {
     };
     pc.ontrack = (event) => {
       this.audio.srcObject = event.streams[0];
-      const played = this.audio.play();
-      if (played) played.catch(() => {});
+      this.play();
     };
     pc.onconnectionstatechange = () => {
-      if (this.closed) return;
+      if (this.closed || this.pc !== pc) return;
       if (pc.connectionState === 'connected') {
+        this.restarts = 0;
+        this.clearTimer();
         const muted = !!this.stream && this.stream.getAudioTracks().some((track) => !track.enabled);
         this.setState(muted ? 'muted' : 'on');
+      } else if (pc.connectionState === 'disconnected') {
+        // A short break often heals by itself; the watchdog waits before acting.
+        this.setState('connecting');
+        this.watch();
       } else if (pc.connectionState === 'failed') {
-        this.setState('failed');
+        this.revive();
       }
     };
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    this.tune();
+    this.watch();
     this.starting = false;
     const queued = this.pending;
     this.pending = [];
     queued.forEach((signal) => void this.handleSignal(signal));
     if (this.opts.isHost && !queued.some((signal) => signal && signal.kind === 'offer')) {
-      try {
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        if (!this.closed) this.opts.send({ kind: 'offer', description: pc.localDescription });
-      } catch (error) {
-        if (!this.closed) this.setState('failed');
-      }
+      await this.negotiate(false);
     }
+  }
+
+  /** A fresh offer, with a new set of network paths when the old one died. */
+  private async negotiate(restart: boolean): Promise<void> {
+    const pc = this.pc;
+    if (!pc || this.closed) return;
+    try {
+      const offer = await pc.createOffer(restart ? { iceRestart: true } : undefined);
+      if (this.closed || this.pc !== pc) return;
+      await pc.setLocalDescription(offer);
+      if (!this.closed) this.opts.send({ kind: 'offer', description: pc.localDescription });
+    } catch (error) {
+      if (!this.closed) this.setState('failed');
+    }
+  }
+
+  /** A path that has not opened in time is tried again, then said plainly. */
+  private watch(): void {
+    this.clearTimer();
+    this.timer = window.setTimeout(() => {
+      this.timer = 0;
+      if (this.closed || (this.pc && this.pc.connectionState === 'connected')) return;
+      this.revive();
+      // One last look, then the truth: it did not work, tap to try again.
+      this.timer = window.setTimeout(() => {
+        this.timer = 0;
+        if (this.closed || (this.pc && this.pc.connectionState === 'connected')) return;
+        this.setState('failed');
+      }, 10000);
+    }, CONNECT_TIMEOUT);
+  }
+
+  /**
+   * Tries the call again. Only the host can start a new offer, so a guest asks
+   * for one over the game's own link instead of sitting there swapped.
+   */
+  private revive(): void {
+    if (this.closed) return;
+    if (this.restarts >= MAX_RESTARTS) {
+      this.setState('failed');
+      return;
+    }
+    this.restarts++;
+    this.setState('connecting');
+    if (this.opts.isHost) void this.negotiate(true);
+    else this.opts.send({ kind: 'please-restart' });
+  }
+
+  /** Asks for the codec a call wants, at the bitrate a call needs. */
+  private tune(): void {
+    const pc = this.pc;
+    if (!pc) return;
+    try {
+      const capabilities =
+        typeof RTCRtpSender !== 'undefined' && RTCRtpSender.getCapabilities
+          ? RTCRtpSender.getCapabilities('audio')
+          : null;
+      const opus = (capabilities && capabilities.codecs ? capabilities.codecs : []).filter(
+        (codec) => String(codec.mimeType).toLowerCase() === 'audio/opus',
+      );
+      if (opus.length) {
+        pc.getTransceivers().forEach((transceiver: any) => {
+          if (typeof transceiver.setCodecPreferences === 'function') transceiver.setCodecPreferences(opus);
+        });
+      }
+      pc.getSenders().forEach((sender) => {
+        const track = sender.track;
+        if (!track || track.kind !== 'audio') return;
+        const parameters = sender.getParameters();
+        if (!parameters.encodings || !parameters.encodings.length) parameters.encodings = [{}];
+        parameters.encodings[0].maxBitrate = VOICE_BITRATE;
+        const applied = sender.setParameters(parameters);
+        if (applied) applied.catch(() => {});
+      });
+    } catch (error) {
+      // Tuning is a preference; the call runs without it.
+    }
+  }
+
+  private clearTimer(): void {
+    if (this.timer) window.clearTimeout(this.timer);
+    this.timer = 0;
   }
 
   /** Drops the current call and starts a fresh one, when the user taps again. */
   restart(): void {
     if (this.closed) return;
     this.cleanup();
+    this.restarts = 0;
     void this.start();
   }
 
@@ -157,7 +274,14 @@ export class VoiceChat {
   async handleSignal(data: any): Promise<void> {
     if (this.closed || !data || typeof data !== 'object') return;
     if (!this.pc) {
-      if (data.kind === 'offer' || data.kind === 'answer' || data.kind === 'ice') this.pending.push(data);
+      if (
+        data.kind === 'offer' ||
+        data.kind === 'answer' ||
+        data.kind === 'ice' ||
+        data.kind === 'please-restart'
+      ) {
+        this.pending.push(data);
+      }
       return;
     }
     try {
@@ -170,6 +294,8 @@ export class VoiceChat {
       } else if (data.kind === 'answer') {
         await this.pc.setRemoteDescription(new RTCSessionDescription(data.description));
         await this.flushIce();
+      } else if (data.kind === 'please-restart') {
+        if (this.opts.isHost) await this.negotiate(true);
       } else if (data.kind === 'ice' && data.candidate) {
         if (this.pc.remoteDescription) {
           await this.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
@@ -186,10 +312,12 @@ export class VoiceChat {
     if (this.closed) return;
     this.closed = true;
     this.cleanup();
+    this.audio.remove();
     this.setState('off');
   }
 
   private cleanup(): void {
+    this.clearTimer();
     this.starting = false;
     this.pending = [];
     this.iceQueue = [];
