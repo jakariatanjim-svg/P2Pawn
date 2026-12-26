@@ -39,6 +39,70 @@
   <div class="boot-dots"><i>.</i><i>.</i><i>.</i></div>
 </div>
 <div id="app"></div>
+<script>
+  /* The knight bows out the moment the first screen is on the page — not by a
+     clock, and not by the app remembering to say so. If the bundle ever stops
+     before it can remove this splash, the splash still goes as soon as the app
+     paints, and a script that threw outright says what it threw instead of
+     leaving the dots breathing for ever. */
+  (function () {
+    var boot = document.getElementById('boot');
+    var app = document.getElementById('app');
+    var trouble = '';
+    function off() {
+      if (!boot || !boot.parentNode) return;
+      boot.className += ' done';
+      setTimeout(function () {
+        if (boot.parentNode) boot.parentNode.removeChild(boot);
+      }, 350);
+    }
+    window.addEventListener('error', function (event) {
+      var failed = event && event.target;
+      var tag = failed && failed.tagName ? String(failed.tagName).toLowerCase() : '';
+      var what = tag ? tag + ' could not be loaded' : 'a script failed';
+      trouble = trouble || String((event && (event.message || event.error)) || what);
+    }, true);
+    window.addEventListener('unhandledrejection', function (event) {
+      var reason = event && event.reason;
+      trouble = trouble || String((reason && (reason.message || reason)) || 'a promise failed');
+    });
+    function say() {
+      if (!trouble || !boot || !boot.parentNode) return;
+      boot.innerHTML = '';
+      var box = document.createElement('div');
+      box.setAttribute('style', 'max-width:21em;padding:0 1.4em;text-align:center');
+      var title = document.createElement('div');
+      title.setAttribute('style', 'font-size:15px;letter-spacing:2px;text-transform:uppercase;color:#f6f3ec');
+      title.textContent = 'P2Pawn could not start';
+      var why = document.createElement('div');
+      why.setAttribute('style', 'margin-top:14px;font-size:13px;line-height:1.5;color:#c6cad2;word-break:break-word');
+      why.textContent = trouble;
+      var again = document.createElement('button');
+      again.textContent = 'Reload';
+      again.setAttribute('style', 'margin-top:18px;padding:10px 22px;border:0;border-radius:10px;background:#2f6f4f;color:#f6f3ec;font-size:14px');
+      again.onclick = function () {
+        location.reload();
+      };
+      box.appendChild(title);
+      box.appendChild(why);
+      box.appendChild(again);
+      boot.appendChild(box);
+    }
+    if (!app) return;
+    if (app.firstElementChild) off();
+    new MutationObserver(function () {
+      if (app.firstElementChild) off();
+    }).observe(app, { childList: true });
+    /* Only a script that actually threw, or a file that never arrived, is worth
+       a card; a slow phone is not, so nothing here runs on a clock. */
+    window.addEventListener('error', function () {
+      setTimeout(say, 0);
+    });
+    window.addEventListener('unhandledrejection', function () {
+      setTimeout(say, 0);
+    });
+  })();
+</script>
 <script src="app.js"></script>
 </body>
 </html>
