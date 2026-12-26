@@ -1,50 +1,36 @@
 package io.github.jakariatanjim_svg.p2pawn;
 
 import android.content.Context;
-import android.content.res.AssetManager;
 import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 
 /**
- * Serves the built-in engine worker files (Rodent) and the optional
- * downloaded MAIA model on the loopback address only. The page comes from the
- * file origin, and a Web Worker cannot be constructed from that origin —
- * served over http from this same phone, with a wildcard CORS header, it
- * can. Nothing leaves the device: only loopback connections are accepted,
- * and only the fixed engine filenames are ever answered.
+ * Keeps the optional MAIA model: which version is installed, where it lives,
+ * and the download that installs the next one. The page serves the model's
+ * files itself, so nothing here opens a port or answers a request.
  *
  * MAIA lives in this app's own files directory, one folder per version. A new
  * download lands in a temporary folder first; only a complete set replaces the
  * old version, and every older version folder is then deleted — this app's
  * MAIA storage only, never anything else.
  */
-final class EngineServer {
+final class EngineStore {
     /** Sends a message back to the web app on the engine channel. */
     interface Sink {
         void onEvent(JSONObject message);
     }
 
-    private static final String RODENT_SCRIPT = "rodent.js";
-    private static final String RODENT_WASM = "rodent.wasm";
     /** Files the downloaded MAIA worker needs beside it in its folder. */
     private static final String[] MAIA_REQUIRED = {
         "maia-worker.mjs",
@@ -56,44 +42,26 @@ final class EngineServer {
     };
 
     private final Context context;
-    private final AssetManager assets;
     private final File maiaRoot;
-    private final ServerSocket server;
-    private final int port;
     private volatile boolean closed;
     private boolean busy;
     private Sink sink;
 
-    EngineServer(AssetManager assets, Context context) throws IOException {
-        this.assets = assets;
+    EngineStore(Context context) {
         this.context = context;
         maiaRoot = new File(context.getFilesDir(), "engine/maia");
         // Older builds could download a second, much larger engine; nothing
         // reads it any more, so that folder is cleared once instead of sitting
         // in this app's storage for ever.
         deleteTree(new File(context.getFilesDir(), "engine/full"));
-        server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
-        port = server.getLocalPort();
-        Thread thread = new Thread(this::serve, "p2pawn-engine");
-        thread.setDaemon(true);
-        thread.start();
     }
 
     void setSink(Sink sink) {
         this.sink = sink;
     }
 
-    String url() {
-        return "http://127.0.0.1:" + port + "/";
-    }
-
     void close() {
         closed = true;
-        try {
-            server.close();
-        } catch (IOException ignored) {
-            // Already closed; the loop exits on its own.
-        }
     }
 
     // ---------------- the downloaded MAIA model
@@ -281,100 +249,5 @@ final class EngineServer {
         File[] children = file.listFiles();
         if (children != null) for (File child : children) deleteTree(child);
         file.delete();
-    }
-
-    // ---------------- serving the worker files
-
-    private void serve() {
-        while (!closed) {
-            try {
-                Socket socket = server.accept();
-                Thread handler = new Thread(() -> handle(socket), "p2pawn-engine-client");
-                handler.setDaemon(true);
-                handler.start();
-            } catch (IOException e) {
-                if (!closed) Log.w(MainActivity.TAG, "Engine server stopped", e);
-                return;
-            }
-        }
-    }
-
-    private void handle(Socket socket) {
-        try (Socket client = socket) {
-            BufferedReader reader =
-                    new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
-            String request = reader.readLine();
-            String header;
-            while ((header = reader.readLine()) != null && !header.isEmpty()) {
-                // Headers are not needed; the file choice is by name only.
-            }
-            if (request == null) return;
-            String[] parts = request.split(" ");
-            String target = parts.length > 1 ? parts[1] : "";
-            int query = target.indexOf('?');
-            if (query >= 0) target = target.substring(0, query);
-            String name = target.startsWith("/") ? target.substring(1) : target;
-            OutputStream mOut = client.getOutputStream();
-            if (name.startsWith("maia/")) {
-                String fileName = name.substring("maia/".length());
-                File dir = activeMaiaDir();
-                File file =
-                        dir == null || fileName.contains("/") || fileName.contains("..")
-                                ? null
-                                : new File(dir, fileName);
-                if (file == null || !file.isFile() || !"GET".equals(parts[0])) {
-                    reply(mOut, 404, "Not Found", "text/plain; charset=utf-8", "Not found".getBytes(StandardCharsets.UTF_8));
-                    return;
-                }
-                String mType =
-                        fileName.endsWith(".wasm")
-                                ? "application/wasm"
-                                : fileName.endsWith(".onnx")
-                                        ? "application/octet-stream"
-                                        : "text/javascript; charset=utf-8";
-                byte[] mBody;
-                try (InputStream in = new FileInputStream(file)) {
-                    mBody = readAll(in);
-                }
-                reply(mOut, 200, "OK", mType, mBody);
-                return;
-            }
-            String type = name.endsWith(".wasm") ? "application/wasm" : "text/javascript; charset=utf-8";
-            boolean isNeeded = RODENT_SCRIPT.equals(name) || RODENT_WASM.equals(name);
-            OutputStream out = client.getOutputStream();
-            if (!isNeeded || !"GET".equals(parts[0])) {
-                reply(out, 404, "Not Found", "text/plain; charset=utf-8", "Not found".getBytes(StandardCharsets.UTF_8));
-                return;
-            }
-            byte[] body;
-            try (InputStream in = assets.open("web/engine/" + name)) {
-                body = readAll(in);
-            }
-            reply(out, 200, "OK", type, body);
-        } catch (IOException ignored) {
-            // The worker went away mid-answer; nothing to clean up beyond the socket.
-        }
-    }
-
-    private static void reply(OutputStream out, int status, String text, String type, byte[] body) throws IOException {
-        String head =
-                "HTTP/1.1 " + status + " " + text + "\r\n"
-                        + "Content-Type: " + type + "\r\n"
-                        + "Content-Length: " + body.length + "\r\n"
-                        + "Access-Control-Allow-Origin: *\r\n"
-                        + "Cross-Origin-Resource-Policy: cross-origin\r\n"
-                        + "Cache-Control: no-store\r\n"
-                        + "Connection: close\r\n"
-                        + "\r\n";
-        out.write(head.getBytes(StandardCharsets.UTF_8));
-        out.write(body);
-        out.flush();
-    }
-
-    private static byte[] readAll(InputStream in) throws IOException {
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        byte[] chunk = new byte[8192];
-        for (int n; (n = in.read(chunk)) > 0; ) buffer.write(chunk, 0, n);
-        return buffer.toByteArray();
     }
 }

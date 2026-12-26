@@ -30,10 +30,10 @@ final class Bridge {
     private final Http http;
     private final LocalLink local;
     private final Updater updater;
-    private final EngineServer engines;
+    private final EngineStore engines;
     private volatile boolean destroyed;
 
-    Bridge(MainActivity activity, WebView web, EngineServer engines) {
+    Bridge(MainActivity activity, WebView web, EngineStore engines) {
         this.activity = activity;
         this.web = web;
         this.engines = engines;

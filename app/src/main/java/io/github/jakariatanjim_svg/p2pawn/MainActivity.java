@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
     private String launchUrl = "";
     private WebView web;
     private Bridge bridge;
-    private EngineServer engines;
+    private EngineStore engines;
 
     @Override
     @SuppressWarnings("deprecation")
@@ -103,15 +103,9 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false); // assets stay readable
         settings.setAllowContentAccess(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        // The engine worker is served from this phone's loopback address
-        // (EngineServer); the page itself stays on the file origin.
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-
-        try {
-            engines = new EngineServer(getAssets(), getApplicationContext());
-        } catch (IOException e) {
-            Log.w(TAG, "Engine server unavailable", e);
-        }
+        // The page and every engine file are answered by this app on one
+        // address, so nothing here is mixed content and nothing is remote.
+        engines = new EngineStore(getApplicationContext());
         bridge = new Bridge(this, web, engines);
         web.addJavascriptInterface(bridge, "P2PawnNative");
         web.setWebViewClient(new WebViewClient() {
