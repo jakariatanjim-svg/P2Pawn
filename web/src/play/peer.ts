@@ -35,6 +35,8 @@ export interface PeerSession {
   game: SavedGame;
   /** When this was saved, to charge the running clock for the time away. */
   at: number;
+  /** Comments for the movetext, such as a take-back, keyed by ply. */
+  notes?: { [ply: number]: string };
 }
 
 export class PeerController extends Emitter implements Controller {
@@ -67,6 +69,8 @@ export class PeerController extends Emitter implements Controller {
   private drawOut = false;
   private takeIn = false;
   private takeOut = false;
+  /** Comments for the movetext — a take-back, agreed by both phones. */
+  private notes: { [ply: number]: string } = {};
   private rematchIn = false;
   private rematchOut = false;
   private timer = 0;
@@ -246,8 +250,21 @@ export class PeerController extends Emitter implements Controller {
     if (!this.takeIn) return;
     this.takeIn = false;
     this.post({ t: 'takeback', d: accept ? 'ok' : 'no' });
-    if (accept && this.game.undo()) toast('Move taken back');
+    if (accept && this.game.undo()) {
+      this.note('take-back: 1 move undone by agreement');
+      toast('Move taken back');
+    }
     this.emit();
+  }
+
+  /** Comments to place in the movetext, keyed by ply. */
+  pgnNotes(): { [ply: number]: string } {
+    return this.notes;
+  }
+
+  private note(text: string): void {
+    const ply = this.game.ply();
+    this.notes[ply] = this.notes[ply] ? this.notes[ply] + '; ' + text : text;
   }
 
   leaveWarning(): string | null {
@@ -291,6 +308,7 @@ export class PeerController extends Emitter implements Controller {
       me: this.me,
       game: this.game.snapshot(),
       at: Date.now(),
+      notes: Object.keys(this.notes).length ? this.notes : undefined,
     });
   }
 
@@ -301,8 +319,10 @@ export class PeerController extends Emitter implements Controller {
     this.hosting = saved.hosting;
     this.started = saved.started;
     this.load(saved.round, saved.me, saved.game);
+    this.notes = saved.notes || {};
     const turn = this.game.turn();
-    if (this.game.runningColor() === turn) {
+    // A finished game has no clock to charge for the time away.
+    if (!this.game.result && this.game.runningColor() === turn) {
       this.game.setClock(turn, saved.game.clocks[turn] - (Date.now() - saved.at));
     }
   }
@@ -363,7 +383,10 @@ export class PeerController extends Emitter implements Controller {
         this.takeIn = true;
       } else if (message.d === 'ok' && this.takeOut) {
         this.takeOut = false;
-        if (this.game.undo()) toast('Move taken back');
+        if (this.game.undo()) {
+          this.note('take-back: 1 move undone by agreement');
+          toast('Move taken back');
+        }
       } else if (message.d === 'no') {
         this.takeOut = false;
         toast(this.peerName + ' said no to the take-back');
@@ -414,6 +437,8 @@ export class PeerController extends Emitter implements Controller {
   }
 
   private load(round: number, color: Color, state: SavedGame): void {
+    // A new round is a new score, so last round's comments go with it.
+    if (round !== this.round) this.notes = {};
     this.round = round;
     this.me = color;
     this.tc = state.tc;
