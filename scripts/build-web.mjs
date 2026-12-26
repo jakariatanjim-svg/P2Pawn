@@ -78,6 +78,9 @@ await Promise.all([
   // The pack itself is bundled into app.js (see web/src/play/pack.ts); only the
   // licence notice is shipped as a file.
   cp(path.join(source, 'static/puzzles/NOTICE.txt'), path.join(out, 'puzzles/NOTICE.txt')),
+  // The page that hands over what was saved under the app's old file address.
+  // MainActivity opens it from android_asset/migrate.html, one level above web/.
+  cp(path.join(source, 'static/migrate.html'), path.join(root, 'app/src/main/assets/migrate.html')),
 ]);
 // Stamp the bundle with its own hash, so a new build is always a new URL and
 // no cached copy from an earlier build can be served in its place.

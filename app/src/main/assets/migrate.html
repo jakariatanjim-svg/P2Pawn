@@ -1,39 +1,46 @@
-<!DOCTYPE html>
-<!--
-  Runs once, before the app opens for the first time on its own address.
-
-  The app used to open its page from a file address; it now opens from
-  https://appassets.androidplatform.net, which counts as a different origin to
-  the phone's storage. This page is still on the old address, so it can read
-  what the old one saved: it hands the whole store to the app and then the app
-  opens itself on the new address, where web/src/app/import-storage.ts puts it
-  back. Nothing is sent anywhere — the copy goes into this app's own settings.
--->
-<meta charset="utf-8" />
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>P2Pawn</title>
 <style>
-  html,
+  html, body { height: 100%; margin: 0; }
   body {
-    height: 100%;
-    margin: 0;
-    background: #1c2f43;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 42%, #1d2029, #12141a 70%);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
+  img { width: 84px; height: 84px; animation: breathe 2.4s ease-in-out infinite; }
+  @keyframes breathe { 0%, 100% { opacity: .55; transform: scale(.97); } 50% { opacity: 1; transform: scale(1.02); } }
+  @media (prefers-reduced-motion: reduce) { img { animation: none; opacity: .9; } }
 </style>
+</head>
+<body>
+<img src="web/pieces/tatiana/wN.svg" alt="">
 <script>
+  /* The page the app opened before it moved to its own address. Everything the
+     player had saved lives under this origin, so nothing else can read it: this
+     page copies the lot into the app's own preferences and the app puts it back
+     on the new address. It runs once, and the app opens either way — by this
+     page's answer, or by the wait in MainActivity running out. */
   (function () {
     var saved = {};
     try {
-      for (var i = 0; i < window.localStorage.length; i++) {
+      for (var i = 0; i < window.localStorage.length; i += 1) {
         var key = window.localStorage.key(i);
-        if (key) saved[key] = window.localStorage.getItem(key);
+        var value = window.localStorage.getItem(key);
+        if (key && typeof value === 'string') saved[key] = value;
       }
     } catch (error) {
-      // Nothing readable: the app starts with its own defaults.
+      /* An unreadable old store still lets the app open with a clean one. */
     }
     try {
       window.P2PawnNative.keepStorage(JSON.stringify(saved));
     } catch (error) {
-      // The app's own timeout opens the page if this cannot be delivered.
+      /* No bridge: MainActivity's own wait opens the app. */
     }
   })();
 </script>
+</body>
+</html>
