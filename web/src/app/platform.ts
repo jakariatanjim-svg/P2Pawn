@@ -223,6 +223,30 @@ export function openUrl(url: string): void {
  * a newer one than Android 5 and 6 shipped, and searching the store for it by
  * hand almost never finds it, so the button says where to go.
  */
+/**
+ * What this phone's Android System WebView cannot do yet, named the way a
+ * player would notice it. Android 5 and 6 shipped with a WebView older than
+ * these features, so a phone that has never updated it loses them — the list
+ * is empty on a WebView that has kept up, and nothing is said to those phones.
+ */
+export function webViewGaps(): string[] {
+  const gaps: string[] = [];
+  const windowAny = window as any;
+  if (typeof RTCPeerConnection === 'undefined' || typeof navigator.mediaDevices === 'undefined') {
+    gaps.push('voice chat');
+  } else if (typeof windowAny.AudioEncoder !== 'function') {
+    gaps.push('voice on a strict network');
+  }
+  if (typeof WebAssembly === 'undefined') gaps.push('the computer opponent');
+  if (!window.crypto || !window.crypto.subtle) gaps.push('friends');
+  return gaps;
+}
+
+/** Whether a WebView update would turn anything on: the update button's question. */
+export function needsWebViewUpdate(): boolean {
+  return webViewGaps().length > 0;
+}
+
 export function openWebViewUpdate(): void {
   const page = 'https://play.google.com/store/apps/details?id=com.google.android.webview';
   // The app asks the store app first; the bridge falls back to the page itself

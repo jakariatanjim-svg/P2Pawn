@@ -3,6 +3,7 @@ import type { PieceSymbol, Square } from 'chess.js';
 import type { Controller } from '../play/controller.ts';
 import { PeerController } from '../play/peer.ts';
 import { VoiceChat, type VoiceState } from '../play/voice.ts';
+import { openWebViewUpdate } from '../app/platform.ts';
 import { formatClock, other, resultText, type Color } from '../chess/game.ts';
 import { BoardView, pieceUrl } from '../ui/board.ts';
 import { fill, h, setText } from '../ui/dom.ts';
@@ -88,7 +89,17 @@ export function gameScreen(ctl: Controller): Screen {
         if (state === 'denied') toast('Microphone permission denied');
         if (state === 'failed')
           toast('Voice could not connect. Tap Voice again — it needs both phones online for the call.');
-        if (state === 'unsupported') toast('Voice chat is not supported on this phone');
+        if (state === 'unsupported') {
+          // Not a phone that cannot do it — a WebView that has never been
+          // updated. The store page is the way out, and the button goes there.
+          void confirmDialog(
+            'Voice needs a newer WebView',
+            'This phone\'s Android System WebView is too old for voice chat. Updating it in the Play Store turns voice on, and helps the rest of the app.',
+            'Update',
+          ).then((go) => {
+            if (go) openWebViewUpdate();
+          });
+        }
         renderActions();
       },
     });

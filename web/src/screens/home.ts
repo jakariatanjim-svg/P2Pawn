@@ -5,6 +5,7 @@ import { button, iconButton } from '../ui/widgets.ts';
 import { push, type Screen } from '../app/router.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
 import { currentFestival, currentSeason, currentSky, onSeasonChange, SEASONS } from '../app/season.ts';
+import { isApp, openWebViewUpdate, webViewGaps } from '../app/platform.ts';
 import { greeting } from '../app/festivals.ts';
 import { festivalArt } from '../ui/festival.ts';
 import { applySkyBodies, sceneSvg } from '../ui/scene.ts';
@@ -174,8 +175,17 @@ export function homeScreen(): Screen {
     const saved = savedSameGame();
     const computer = savedComputerGame();
     const computerLevel = computer ? resolveLevel(computer.levelPreset, computer.customElo) : null;
+    // Only the app has an Android System WebView to update; a browser has its own.
+    const gaps = isApp() ? webViewGaps() : [];
     fill(
       resume,
+      gaps.length
+        ? card(
+            'Update Android System WebView',
+            'This phone is missing ' + gaps.join(', ') + '. One update in the Play Store turns them on.',
+            button('Update', openWebViewUpdate, 'primary', 'download'),
+          )
+        : null,
       pendingInvites().map((invite) => {
         const from = friendList().find((item) => item.id === invite.friendId);
         return card(
