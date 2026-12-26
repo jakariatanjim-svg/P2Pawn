@@ -95,10 +95,14 @@ export function watchLag(): void {
   });
 
   const tick = (now: number) => {
-    if (!first) {
-      first = now;
+    if (!first) first = now;
+    // A window that was thrown away starts again on the next frame, otherwise
+    // one busy moment would stop the measuring for the rest of the session.
+    if (!since) {
       since = now;
       last = now;
+      frames = [];
+      hitches = 0;
     }
     const delta = now - last;
     last = now;
