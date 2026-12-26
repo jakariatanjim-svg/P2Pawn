@@ -107,8 +107,8 @@ jobs:
           # The compile errors first, then the last lines, which is where Gradle
           # puts its own account of what went wrong.
           {
-            grep -aE "^e: |error:|^FAILURE:" "$log" | head -5
-            tail -n 12 "$log"
+            grep -aE "^e: |error:" "$log" | head -5
+            awk '/What went wrong/{seen=1} seen' "$log" | head -18
           } | while IFS= read -r line; do
             [ -n "$line" ] || continue
             echo "::error::$(printf '%s' "$line" | cut -c1-900)"
