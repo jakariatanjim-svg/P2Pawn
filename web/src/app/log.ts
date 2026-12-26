@@ -55,6 +55,19 @@ function save(): void {
   }
 }
 
+/**
+ * Writing on every line would write hundreds of times while an engine talks to
+ * the console; the lines are gathered for a moment first and written once.
+ */
+let saving = 0;
+function saveSoon(): void {
+  if (saving) return;
+  saving = window.setTimeout(() => {
+    saving = 0;
+    save();
+  }, 500);
+}
+
 /** Adds one line: the area it came from, and what happened. */
 export function record(area: string, message: string): void {
   load();
@@ -64,7 +77,7 @@ export function record(area: string, message: string): void {
   const text = whole.length > 300 ? whole.slice(0, 300) + '…' : whole;
   lines.push({ at: Date.now(), area, text });
   if (lines.length > MAX) lines = lines.slice(lines.length - MAX);
-  save();
+  saveSoon();
 }
 
 /** The log as plain text, oldest line first — what Copy hands over. */
@@ -77,6 +90,10 @@ export function logText(): string {
 export function clearLog(): void {
   load();
   lines = [];
+  if (saving) {
+    window.clearTimeout(saving);
+    saving = 0;
+  }
   save();
 }
 
@@ -100,12 +117,12 @@ export function reason(error: any): string {
 export function installLog(): void {
   load();
   const where = typeof location === 'undefined' ? '' : location.href.split('?')[0];
-  record('app', 'started ' + APP_VERSION + ' (' + APP_COMMIT + ')' + (isApp ? ' in the app' : ' in a browser') + ' at ' + where);
-
-  // A run that ended without the page unloading left its last line behind; the
-  // next start says so, which is how a crash across restarts becomes visible.
+  // Read before this run writes a line of its own: whether the run before it
+  // ended by itself is only visible in the last line it left behind.
   const previous = lines.length ? lines[lines.length - 1] : null;
-  record('app', 'previous run ' + (previous && previous.area === 'app' && previous.text === 'closed' ? 'closed cleanly' : 'did not close cleanly'));
+  const ended = !previous || (previous.area === 'app' && previous.text === 'closed');
+  record('app', 'started ' + APP_VERSION + ' (' + APP_COMMIT + ')' + (isApp ? ' in the app' : ' in a browser') + ' at ' + where);
+  record('app', 'previous run ' + (ended ? 'closed cleanly' : 'did not close cleanly'));
 
   (window as any).__p2pawnLog = record;
 
@@ -144,5 +161,12 @@ export function installLog(): void {
     if (message && message.text) record(String(message.area || 'app'), String(message.text));
   });
 
-  window.addEventListener('pagehide', () => record('app', 'closed'));
+  window.addEventListener('pagehide', () => {
+    record('app', 'closed');
+    if (saving) {
+      window.clearTimeout(saving);
+      saving = 0;
+    }
+    save();
+  });
 }
