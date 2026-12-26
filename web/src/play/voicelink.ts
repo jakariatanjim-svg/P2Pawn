@@ -21,7 +21,7 @@ const BUFFER = 0.08;
 export type LinkVoiceState = 'off' | 'connecting' | 'on' | 'muted' | 'denied' | 'unsupported' | 'failed';
 
 export interface LinkVoiceOptions {
-  send: (data: any) => void;
+  send: (data: any, options?: { qos?: 0 | 1 }) => void;
   isHost: boolean;
   onState: (state: LinkVoiceState) => void;
 }
@@ -59,6 +59,9 @@ export class LinkVoice {
   /** When the next piece is played, on the audio clock. */
   private nextAt = 0;
   private frames = 0;
+  /** Pieces waiting for the next message out. */
+  private out: Uint8Array[] = [];
+  private flushTimer = 0;
 
   constructor(opts: LinkVoiceOptions) {
     this.opts = opts;
@@ -172,7 +175,7 @@ export class LinkVoice {
     }
   }
 
-  /** A squeezed piece, on its way to the other phone. */
+  /** A squeezed piece, kept for the next message out. */
   private squeezed(chunk: any): void {
     if (this.closed) return;
     const size = chunk.byteLength;
@@ -180,26 +183,72 @@ export class LinkVoice {
     try {
       const buffer = new Uint8Array(size);
       chunk.copyTo(buffer);
-      this.opts.send({ kind: 'vframe', d: base64(buffer) });
+      this.out.push(buffer);
+      this.schedule();
     } catch (error) {
       // One lost piece is a syllable, not the call.
     }
     chunk.close();
   }
 
-  /** A piece from the other phone, unsqueezed and put in line to be played. */
+  /**
+   * Ten messages a second, each holding five pieces. One message per piece
+   * would be fifty a second, and a relay carrying a whole game alongside
+   * cannot take that: it would fall behind, then drop the connection.
+   */
+  private schedule(): void {
+    if (this.flushTimer) return;
+    this.flushTimer = window.setTimeout(() => {
+      this.flushTimer = 0;
+      this.flush();
+    }, 100);
+  }
+
+  /** The pieces go out as one message, each with its own length in front. */
+  private flush(): void {
+    const pieces = this.out;
+    this.out = [];
+    if (!pieces.length || this.closed) return;
+    let total = 0;
+    for (let i = 0; i < pieces.length; i++) total += pieces[i].length + 2;
+    const joined = new Uint8Array(total);
+    let at = 0;
+    for (let i = 0; i < pieces.length; i++) {
+      const piece = pieces[i];
+      joined[at] = (piece.length >> 8) & 0xff;
+      joined[at + 1] = piece.length & 0xff;
+      joined.set(piece, at + 2);
+      at += piece.length + 2;
+    }
+    try {
+      // Sound asks for no acknowledgement: a piece that has to be resent
+      // arrives too late to be heard anyway.
+      this.opts.send({ kind: 'vframe', d: base64(joined) }, { qos: 0 });
+    } catch (error) {
+      // The link carries the next pieces; a lost syllable is not a lost call.
+    }
+  }
+
+  /** The pieces from the other phone, unsqueezed and put in line to be played. */
   async handleSignal(data: any): Promise<void> {
     if (this.closed || !this.decoder) return;
     if (!data || data.kind !== 'vframe' || typeof data.d !== 'string') return;
-    if (data.d.length > 2000) return; // a voice piece is far smaller than this
+    if (data.d.length > 20000) return; // far more than five pieces of sound
     const windowAny = window as any;
-    try {
-      this.decoder.decode(
-        new windowAny.EncodedAudioChunk({ type: 'key', timestamp: 0, data: bytes(data.d) }),
-      );
-      this.frames++;
-    } catch (error) {
-      // A piece that cannot be read is dropped; the next one is a fresh start.
+    const blob = bytes(data.d);
+    let at = 0;
+    while (at + 2 <= blob.length) {
+      const size = (blob[at] << 8) | blob[at + 1];
+      at += 2;
+      if (size <= 0 || at + size > blob.length) break;
+      const piece = blob.subarray(at, at + size);
+      at += size;
+      try {
+        this.decoder.decode(new windowAny.EncodedAudioChunk({ type: 'key', timestamp: 0, data: piece }));
+        this.frames++;
+      } catch (error) {
+        // A piece that cannot be read is dropped; the next one is a fresh start.
+      }
     }
   }
 
@@ -267,6 +316,9 @@ export class LinkVoice {
 
   private cleanup(): void {
     this.running = false;
+    if (this.flushTimer) window.clearTimeout(this.flushTimer);
+    this.flushTimer = 0;
+    this.out = [];
     if (this.processor) {
       this.processor.onaudioprocess = null;
       try {

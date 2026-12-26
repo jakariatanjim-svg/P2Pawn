@@ -81,7 +81,7 @@ export function gameScreen(ctl: Controller): Screen {
       renderActions();
     };
     voice = new VoiceChat({
-      send: (data) => peer.sendVoiceSignal(data),
+      send: (data, options) => peer.sendVoiceSignal(data, options),
       isHost: peer.isHost(),
       onState: (state) => {
         voiceState = state;

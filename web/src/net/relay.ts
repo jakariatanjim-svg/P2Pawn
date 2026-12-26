@@ -104,7 +104,9 @@ export class RelayLink implements Link {
     return this.clients.filter(Boolean).length > 0;
   }
 
-  send(message: object, retained = false): void {
+  send(message: object, options: { qos?: 0 | 1; retained?: boolean } = {}): void {
+    const retained = !!options.retained;
+    const qos = options.qos === 0 ? 0 : 1;
     const envelope = Object.assign({}, message, { s: this.sender, n: ++this.sequence });
     const nonce = randomBytes(24);
     const box = nacl.secretbox(utf8Encode(JSON.stringify(envelope)), nonce, this.key);
@@ -116,7 +118,7 @@ export class RelayLink implements Link {
       try {
         const packet = new MQTT.Message(payload);
         packet.destinationName = this.topic;
-        packet.qos = 1;
+        packet.qos = qos;
         packet.retained = retained;
         client.send(packet);
       } catch (error) {

@@ -215,9 +215,9 @@ export class PeerController extends Emitter implements Controller {
     this.post({ t: 'chat', text: clean });
   }
 
-  sendVoiceSignal(data: unknown): void {
+  sendVoiceSignal(data: unknown, options?: { qos?: 0 | 1 }): void {
     if (!this.started || this.closed) return;
-    this.post({ t: 'voice', d: data });
+    this.post({ t: 'voice', d: data }, options);
   }
 
   peerReady(): boolean {
@@ -329,8 +329,8 @@ export class PeerController extends Emitter implements Controller {
 
   // ---------------- protocol
 
-  private post(message: { t: string; [key: string]: unknown }): void {
-    this.link.send(Object.assign({ from: this.id, g: this.round }, message));
+  private post(message: { t: string; [key: string]: unknown }, options?: { qos?: 0 | 1 }): void {
+    this.link.send(Object.assign({ from: this.id, g: this.round }, message), options);
   }
 
   private heartbeat(): void {

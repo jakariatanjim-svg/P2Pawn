@@ -9,7 +9,7 @@ import { LinkVoice } from './voicelink.ts';
 export type VoiceState = 'off' | 'connecting' | 'on' | 'muted' | 'denied' | 'unsupported' | 'failed';
 
 interface VoiceOptions {
-  send: (data: any) => void;
+  send: (data: any, options?: { qos?: 0 | 1 }) => void;
   isHost: boolean;
   onState: (state: VoiceState) => void;
 }
@@ -220,7 +220,7 @@ export class VoiceChat {
   private useLink(): void {
     if (this.closed || this.link) return;
     const link = new LinkVoice({
-      send: (data) => this.opts.send(data),
+      send: (data, options) => this.opts.send(data, options),
       isHost: this.opts.isHost,
       onState: (state) => {
         if (this.closed) return;
