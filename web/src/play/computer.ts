@@ -65,6 +65,13 @@ export class ComputerController extends Emitter implements Controller {
   private engine: ComputerEngine;
   private timer = 0;
   private thinking = false;
+  /**
+   * True from the moment the engine is asked until its answer arrives. Without
+   * it the hundred-millisecond tick sees a bot turn that nobody seems to be
+   * working on, asks again, and the new ask kills the search the old one had
+   * just started — a loop no engine can ever answer out of.
+   */
+  private searching = false;
   private closed = false;
   private engineFailed = false;
   private failReason = '';
@@ -138,7 +145,9 @@ export class ComputerController extends Emitter implements Controller {
   status(): string {
     if (this.game.result) return '';
     if (this.engineFailed) return this.foe + ' stopped — match paused';
-    if (this.game.turn() === this.botColor && this.thinking) return this.foe + ' is thinking…';
+    if (this.game.turn() === this.botColor && (this.thinking || this.searching)) {
+      return this.foe + ' is thinking…';
+    }
     if (this.drawLine && Date.now() - this.drawLineAt < 6000) return this.drawLine;
     const turn = this.player(this.game.turn()).name + ' to move';
     return this.game.checkSquare() ? 'Check · ' + turn : turn;
@@ -206,7 +215,7 @@ export class ComputerController extends Emitter implements Controller {
       this.end(this.game.timeoutResult(running));
       return;
     }
-    if (this.thinking || this.engineFailed) return;
+    if (this.thinking || this.searching || this.engineFailed) return;
     if (this.game.turn() !== this.botColor) return;
     this.thinking = true;
     this.emit();
@@ -220,6 +229,7 @@ export class ComputerController extends Emitter implements Controller {
 
   rematch(): void {
     this.cancelTimer();
+    this.searching = false;
     this.engine.stop();
     // A rematch is a new game: an engine that failed last time gets a chance.
     this.engineFailed = false;
@@ -236,11 +246,11 @@ export class ComputerController extends Emitter implements Controller {
   }
 
   canUndo(): boolean {
-    return this.game.ply() > 0 && !this.thinking;
+    return this.game.ply() > 0 && !this.thinking && !this.searching;
   }
 
   undo(): void {
-    if (this.thinking || this.game.ply() === 0) return;
+    if (this.thinking || this.searching || this.game.ply() === 0) return;
     this.cancelTimer();
     this.engine.stop();
     const moves = this.game.moves();
@@ -280,23 +290,33 @@ export class ComputerController extends Emitter implements Controller {
   private botMove(): void {
     const fen = this.game.fen();
     const history = this.game.uciList();
-    this.engine.choose(fen, history, this.setup.level).then(
-      (result) => {
-        if (this.closed || this.game.result || this.game.turn() !== this.botColor) return;
-        if (this.engineNote) this.engineNote = '';
-        this.lastScore = result.score;
-        if (result.score !== null && result.score < this.resignAt() && this.game.ply() >= 36) {
-          this.end({ winner: this.me, reason: 'resignation' });
-          return;
-        }
-        this.applyUci(result.uci);
-      },
-      (error) => {
-        if (this.closed) return;
-        if (error && error.message === 'engine cancelled') return;
-        this.pause(this.reasonFor(error));
-      },
-    );
+    this.searching = true;
+    this.emit();
+    const arrived = (result: EngineResult) => {
+      this.searching = false;
+      if (this.closed || this.game.result || this.game.turn() !== this.botColor) return;
+      if (this.engineNote) this.engineNote = '';
+      this.lastScore = result.score;
+      if (result.score !== null && result.score < this.resignAt() && this.game.ply() >= 36) {
+        this.end({ winner: this.me, reason: 'resignation' });
+        return;
+      }
+      this.applyUci(result.uci);
+    };
+    const wentWrong = (error: any) => {
+      this.searching = false;
+      if (this.closed) return;
+      if (error && error.message === 'engine cancelled') return;
+      this.pause(this.reasonFor(error));
+    };
+    try {
+      this.engine.choose(fen, history, this.setup.level).then(arrived, wentWrong);
+    } catch (error) {
+      // An engine that throws before it even starts still ends the search,
+      // or the turn would sit waiting on it for ever.
+      this.searching = false;
+      this.pause(this.reasonFor(error));
+    }
   }
 
   private resignAt(): number {
