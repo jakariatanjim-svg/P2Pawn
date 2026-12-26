@@ -289,10 +289,8 @@ public class MainActivity extends Activity {
         headers.put("Cross-Origin-Embedder-Policy", "require-corp");
         headers.put("Cross-Origin-Resource-Policy", "same-origin");
         headers.put("Cache-Control", "no-store");
-        WebResourceResponse answer =
-                new WebResourceResponse(type, "utf-8", 200, "OK", headers, new ByteArrayInputStream(bytes));
-        answer.setContentLength(bytes.length);
-        return answer;
+        headers.put("Content-Length", Integer.toString(bytes.length));
+        return new WebResourceResponse(type, "utf-8", 200, "OK", headers, new ByteArrayInputStream(bytes));
     }
 
     /** A downloaded MAIA file, from this app's own folder for the active version. */
@@ -309,12 +307,10 @@ public class MainActivity extends Activity {
         headers.put("Cross-Origin-Embedder-Policy", "require-corp");
         headers.put("Cross-Origin-Resource-Policy", "same-origin");
         headers.put("Cache-Control", "no-store");
-        WebResourceResponse answer =
-                new WebResourceResponse(mimeOf(name), null, 200, "OK", headers, new FileInputStream(file));
         // A model file is tens of megabytes; without its length the WebWorker
         // that loads it fails before it starts, the same way the bundle did.
-        answer.setContentLength(file.length());
-        return answer;
+        headers.put("Content-Length", Long.toString(file.length()));
+        return new WebResourceResponse(mimeOf(name), null, 200, "OK", headers, new FileInputStream(file));
     }
 
     private static WebResourceResponse missing() {
