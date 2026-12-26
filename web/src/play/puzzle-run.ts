@@ -22,6 +22,9 @@ export class PuzzleRun {
   step = 0;
   done = false;
   puzzle: PuzzleData | null = null;
+  /** The side being taught, fixed when the position loads: the board is seen
+   *  from here to the end, mate or not. */
+  solver: 'w' | 'b' = 'w';
   pending = 0;
   private changed: () => void;
 
@@ -34,6 +37,7 @@ export class PuzzleRun {
     this.pending = 0;
     this.puzzle = puzzle;
     this.chess = new Chess(puzzle.fen);
+    this.solver = this.chess.turn();
     this.line = puzzle.moves.split(' ');
     this.step = 0;
     this.done = false;

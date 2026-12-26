@@ -40,7 +40,9 @@ export function paintPuzzleBoard(board: BoardView, run: PuzzleRun): void {
   board.render({
     rows,
     ply: run.chess.history().length,
-    orientation: turn === 'b' ? 'b' : 'w',
+    // Never the side now to move: after mate that is the mated king, and the
+    // board would turn over exactly as the win lands.
+    orientation: run.solver,
     lastMove: null,
     check,
     turned: null,
