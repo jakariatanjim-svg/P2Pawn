@@ -1,10 +1,13 @@
 // Learn: the same puzzles, arranged as lessons. Each lesson is one idea, said
 // in a few lines, then shown on the board — you can try it, ask for a hint, or
 // watch the stored answer play itself out slowly.
+//
+// This is the Learn tab of the Puzzles screen; puzzles.ts puts the tabs around
+// it and supplies the header.
 import { type PieceSymbol, type Square } from 'chess.js';
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, header } from '../ui/widgets.ts';
-import { pop, push, type Screen } from '../app/router.ts';
+import { pop, type Screen } from '../app/router.ts';
 import { loadPack } from '../play/pack.ts';
 import { paintPuzzleBoard, puzzleBoard } from '../play/puzzle-board.ts';
 import { readJson, writeJson } from '../app/store.ts';
@@ -13,7 +16,6 @@ import { boardFxOn } from '../app/effects.ts';
 import { celebrate } from '../ui/celebrate.ts';
 import { playSound } from '../ui/sound.ts';
 import { PuzzleRun, type PuzzleData } from '../play/puzzle-run.ts';
-import { puzzlesScreen } from './puzzles.ts';
 
 interface Lesson {
   theme: string;
@@ -111,7 +113,7 @@ interface LearnProgress {
   solved: { [id: string]: number };
 }
 
-export function learnScreen(): Screen {
+export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void } = {}): Screen {
   const progress = readJson<LearnProgress>(KEY, { solved: {} });
   let all: PuzzleData[] = [];
   let lesson: Lesson | null = null;
@@ -127,7 +129,7 @@ export function learnScreen(): Screen {
   const status = h('p', { class: 'status', 'aria-live': 'polite' });
   const actions = h('div', { class: 'row' });
   const body = h('div', null);
-  const head = header('Learn puzzles', () => (lesson ? backToList() : pop()));
+  const head = header('Learn', () => (lesson ? backToList() : pop()));
 
   /**
    * The examples a lesson uses: the easiest four of its theme, and never a
@@ -253,7 +255,9 @@ export function learnScreen(): Screen {
         ),
       );
     });
-    nodes.push(h('div', { class: 'row' }, button('All 900+ puzzles', () => push(puzzlesScreen()), 'ghost')));
+    if (options.onPlay) {
+      nodes.push(h('div', { class: 'row' }, button('All 900+ puzzles', options.onPlay, 'ghost')));
+    }
     fill(body, nodes);
   }
 
@@ -284,9 +288,13 @@ export function learnScreen(): Screen {
     board.setSize(size);
   }
 
-  const el = h('div', { class: 'screen learn' }, head, h('main', { class: 'page learn-page' }, body));
+  const el = h(
+    'div',
+    { class: 'screen learn' },
+    options.withHeader === false ? null : head,
+    h('main', { class: 'page learn-page' }, body),
+  );
   const onResize = () => layout();
-  window.addEventListener('resize', onResize);
 
   fill(body, [h('p', { class: 'muted' }, 'Loading lessons…')]);
   loadPack().then((pack) => {
@@ -304,6 +312,8 @@ export function learnScreen(): Screen {
   return {
     el,
     onShow() {
+      // The screen may be shown and hidden many times inside the Puzzles tabs.
+      window.addEventListener('resize', onResize);
       window.setTimeout(layout, 30);
       paintAll();
     },

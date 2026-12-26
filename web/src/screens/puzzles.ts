@@ -1,156 +1,81 @@
-// Puzzles: 900+ positions from the Lichess puzzle database (CC0), picked and
-// checked when the pack was built. The line is exact — the defence the pack
-// stores is the defence that gets played — so a solution either works or the
-// player is told it does not. Nothing here needs the internet.
-import { type PieceSymbol, type Square } from 'chess.js';
-import { fill, h, setText } from '../ui/dom.ts';
-import { button, header, toast } from '../ui/widgets.ts';
+// Puzzles: one screen, two ways to use the same pack. Learn takes the ideas
+// one at a time; Play drops you into the full set, hardest first solved. Both
+// tabs are the same positions, so an idea learned here turns up there.
+import { fill, h } from '../ui/dom.ts';
+import { header } from '../ui/widgets.ts';
 import { pop, type Screen } from '../app/router.ts';
-import { loadPack } from '../play/pack.ts';
-import { paintPuzzleBoard, puzzleBoard } from '../play/puzzle-board.ts';
-import { readJson, writeJson } from '../app/store.ts';
-import { currentSeason } from '../app/season.ts';
-import { boardFxOn } from '../app/effects.ts';
-import { celebrate } from '../ui/celebrate.ts';
-import { playSound } from '../ui/sound.ts';
-import { PuzzleRun, type PuzzleData } from '../play/puzzle-run.ts';
+import { learnScreen } from './learn.ts';
+import { puzzlePlayScreen } from './puzzle-play.ts';
 
-const KEY = 'p2pawn.puzzles';
+type Tab = 'learn' | 'play';
 
-interface Progress {
-  solved: { [id: string]: number };
-}
+const TABS: Array<{ key: Tab; label: string }> = [
+  { key: 'learn', label: 'Learn' },
+  { key: 'play', label: 'Play' },
+];
 
 export function puzzlesScreen(): Screen {
-  const progress = readJson<Progress>(KEY, { solved: {} });
-  let puzzles: PuzzleData[] = [];
-  let at = 0;
+  let tab: Tab = 'learn';
+  let mounted: Screen | null = null;
+  let visible = false;
 
-  const status = h('p', { class: 'status', 'aria-live': 'polite' });
-  const goal = h('p', { class: 'puzzle-goal' });
-  const said = h('p', { class: 'muted' });
-  const actions = h('div', { class: 'row' });
-  const solvedCount = () => Object.keys(progress.solved).length;
+  const pages: { [key in Tab]: Screen } = {
+    learn: learnScreen({ withHeader: false, onPlay: () => pick('play') }),
+    play: puzzlePlayScreen({ withHeader: false }),
+  };
 
-  const run = new PuzzleRun(() => paintBoard());
-  const board = puzzleBoard(run, (from, to, promotion) => attempt(from, to, promotion));
+  const tabBar = h('div', { class: 'tabs', role: 'tablist' });
+  const body = h('main', { class: 'page puzzles-page' }, tabBar);
 
-  function say(text: string): void {
-    setText(said, text);
-  }
-
-  function paintBoard(): void {
-    paintPuzzleBoard(board, run);
-    layout();
-  }
-
-  function paintActions(): void {
+  function paintTabs(): void {
     fill(
-      actions,
-      button('Hint', () => say(run.hint()), 'ghost'),
-      button('Reset', () => load(), 'ghost'),
-      button('Next', () => {
-        at = (at + 1) % Math.max(1, puzzles.length);
-        load();
-      }, 'ghost'),
+      tabBar,
+      TABS.map((item) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            role: 'tab',
+            class: 'tab' + (item.key === tab ? ' on' : ''),
+            'aria-selected': item.key === tab ? 'true' : 'false',
+            onclick: () => pick(item.key),
+          },
+          item.label,
+        ),
+      ),
     );
   }
 
-  function load(): void {
-    if (!puzzles.length) {
-      setText(status, 'No puzzles on this phone.');
-      return;
-    }
-    const puzzle = puzzles[at];
-    run.load(puzzle);
-    setText(goal, puzzle.goal + ' · ' + puzzle.rating);
-    setText(
-      status,
-      (run.chess.turn() === 'w' ? 'White' : 'Black') + ' to play · ' + solvedCount() + ' of ' + puzzles.length + ' solved',
-    );
-    say(progress.solved[puzzle.id] ? 'Solved before. Try it again.' : 'Your move.');
-    paintActions();
-    paintBoard();
+  function mount(): void {
+    mounted = pages[tab];
+    fill(body, tabBar, mounted.el);
+    if (mounted.onShow) mounted.onShow();
   }
 
-  function attempt(from: Square, to: Square, promotion?: PieceSymbol): void {
-    const result = run.attempt(from, to, promotion);
-    if (result === 'wrong') {
-      say('Not this one. The move that ends it is still there.');
-      paintBoard();
-      return;
-    }
-    playSound(result === 'solved' ? 'end' : 'move');
-    if (result === 'solved') finish();
-    else say('Good. The answer comes — and then?');
-    paintBoard();
+  function pick(next: Tab): void {
+    if (next === tab && mounted) return;
+    if (mounted && mounted.onHide) mounted.onHide();
+    tab = next;
+    paintTabs();
+    if (visible) mount();
   }
 
-  function finish(): void {
-    const puzzle = run.puzzle;
-    if (!puzzle) return;
-    progress.solved[puzzle.id] = Date.now();
-    writeJson(KEY, progress);
-    if (boardFxOn()) celebrate(currentSeason().id);
-    setText(status, 'Solved · ' + solvedCount() + ' of ' + puzzles.length);
-    say('Solved. Next?');
-    fill(
-      actions,
-      button('Next puzzle', () => {
-        at = (at + 1) % Math.max(1, puzzles.length);
-        window.setTimeout(load, 900);
-      }, 'primary'),
-      button('Stay', () => load(), 'ghost'),
-    );
-    toast('Solved');
-  }
-
-  function layout(): void {
-    const page = el.querySelector('.puzzle-page') as HTMLElement | null;
-    if (!page) return;
-    const size = Math.max(200, Math.min(page.clientWidth - 8, window.innerHeight * 0.52));
-    board.setSize(size);
-  }
-
-  const el = h(
-    'div',
-    { class: 'screen puzzle' },
-    header('Puzzles', pop),
-    h(
-      'main',
-      { class: 'page puzzle-page' },
-      goal,
-      status,
-      board.el,
-      said,
-      actions,
-      h('p', { class: 'muted' }, 'Puzzles from the Lichess puzzle database (CC0). Every line was played out when the pack was built.'),
-    ),
-  );
-
-  const onResize = () => layout();
-  window.addEventListener('resize', onResize);
-
-  setText(status, 'Loading puzzles…');
-  loadPack().then((pack) => {
-    if (!pack.length) {
-      setText(status, 'The puzzle pack could not be read.');
-      return;
-    }
-    puzzles = pack;
-    const next = puzzles.findIndex((puzzle) => !progress.solved[puzzle.id]);
-    at = next < 0 ? 0 : next;
-    load();
-  });
+  const el = h('div', { class: 'screen puzzles' }, header('Puzzles', pop), body);
+  paintTabs();
 
   return {
     el,
     onShow() {
-      window.setTimeout(layout, 30);
+      visible = true;
+      mount();
+    },
+    // The phone's back gesture leaves a lesson before it leaves the screen.
+    onBack() {
+      return !!(mounted && mounted.onBack && mounted.onBack());
     },
     onHide() {
-      window.removeEventListener('resize', onResize);
-      run.stop();
+      visible = false;
+      if (mounted && mounted.onHide) mounted.onHide();
     },
   };
 }
