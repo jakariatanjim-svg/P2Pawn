@@ -73,6 +73,14 @@ export function gameScreen(ctl: Controller): Screen {
   let chatList: HTMLElement | null = null;
   let voiceState: VoiceState = 'off';
   let voice: VoiceChat | null = null;
+  /** A finger pressed on the microphone, waiting to see if it stays down. */
+  let holdTimer = 0;
+  /** A held finger has opened the microphone, and is still down. */
+  let holding = false;
+  /** When the finger went down, so a long press is never counted as a tap. */
+  let pressedAt = 0;
+  /** When a held finger let go, so the tap that follows it is not counted twice. */
+  let releasedAt = 0;
   if (peer) {
     peer.onChat = (text) => {
       chatLines.push({ mine: false, text });
@@ -331,20 +339,7 @@ export function gameScreen(ctl: Controller): Screen {
               renderActions();
             }),
           ],
-      peer
-        ? actionButton(
-            voiceState === 'on'
-              ? 'Mute'
-              : voiceState === 'muted'
-                ? 'Unmute'
-                : voiceState === 'connecting'
-                  ? 'Voice…'
-                  : 'Voice',
-            voiceState === 'muted' ? 'micoff' : 'mic',
-            toggleVoice,
-            voiceState === 'connecting',
-          )
-        : null,
+      peer ? microphoneButton() : null,
       peer ? actionButton(unreadChat ? 'Chat (' + unreadChat + ')' : 'Chat', 'message', showChat) : null,
       actionButton('Moves', 'list', showMoves),
       actionButton('Settings', 'settings', showSettings),
@@ -504,10 +499,86 @@ export function gameScreen(ctl: Controller): Screen {
     return h('table', { class: 'scoresheet' }, h('tbody', null, rows));
   }
 
-  function toggleVoice(): void {
+  /** Whether the microphone is open and left open by a tap. */
+  function handsFree(): boolean {
+    return voiceState === 'on';
+  }
+
+  /**
+   * The microphone, used two ways. A tap leaves the line open until the next
+   * tap closes it — hands-free, for a long chat. A finger held down is a
+   * walkie-talkie: the line is open only while it is held, and letting go
+   * closes it at once, so nothing is sent by accident.
+   *
+   * The release is heard on the window, not on the button: the row is redrawn
+   * the moment the state changes, which replaces the button under the finger.
+   * A finger picked up after that would otherwise be heard by nobody, and the
+   * microphone would stay open.
+   */
+  function microphoneButton(): HTMLElement {
+    const button = actionButton(
+      handsFree()
+        ? 'Mute'
+        : voiceState === 'muted'
+          ? 'Unmute'
+          : voiceState === 'connecting'
+            ? 'Voice…'
+            : 'Voice',
+      voiceState === 'muted' ? 'micoff' : 'mic',
+      tapVoice,
+      voiceState === 'connecting',
+    );
+    button.addEventListener('pointerdown', () => {
+      pressedAt = Date.now();
+      holdStart();
+    });
+    return button;
+  }
+
+  function canVoiceNow(): boolean {
+    return (
+      !!voice &&
+      voiceState !== 'connecting' &&
+      voiceState !== 'off' &&
+      voiceState !== 'failed' &&
+      voiceState !== 'unsupported' &&
+      voiceState !== 'denied'
+    );
+  }
+
+  function holdStart(): void {
+    if (!canVoiceNow() || holdTimer) return;
+    // Held while the line is already open: there is nothing to open.
+    if (handsFree()) return;
+    holdTimer = window.setTimeout(() => {
+      holdTimer = 0;
+      if (!voice || holding) return;
+      holding = true;
+      voice.setMuted(false);
+      window.addEventListener('pointerup', holdEnd, { once: true });
+      window.addEventListener('pointercancel', holdEnd, { once: true });
+    }, 240);
+  }
+
+  function holdEnd(): void {
+    if (holdTimer) {
+      window.clearTimeout(holdTimer);
+      holdTimer = 0;
+    }
+    if (!holding) return;
+    holding = false;
+    releasedAt = Date.now();
+    if (voice) voice.setMuted(true);
+  }
+
+  function tapVoice(): void {
     if (!voice) return;
+    // A press and hold ends as a tap too; that one has already been answered,
+    // and a long press is never a tap even when it had nothing to open.
+    if (Date.now() - releasedAt < 400) return;
+    if (pressedAt && Date.now() - pressedAt > 400) return;
     if (voiceState === 'on' || voiceState === 'muted') {
-      voice.toggleMute();
+      voice.setMuted(handsFree());
       return;
     }
     if (voiceState === 'connecting') return;
@@ -843,6 +914,13 @@ export function gameScreen(ctl: Controller): Screen {
       return true;
     },
     destroy() {
+      // A finger still down when the game closes takes nothing with it.
+      if (holdTimer) {
+        window.clearTimeout(holdTimer);
+        holdTimer = 0;
+      }
+      holding = false;
+      pressedAt = 0;
       if (voice) voice.stop();
       ctl.close();
     },

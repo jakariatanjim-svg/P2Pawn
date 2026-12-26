@@ -283,19 +283,26 @@ export class VoiceChat {
     void this.start();
   }
 
-  toggleMute(): void {
+  /**
+   * Opens or closes the microphone, told which way rather than flipped: a
+   * finger held down and a finger tapped must not fight over the same switch.
+   */
+  setMuted(muted: boolean): void {
     if (this.link) {
-      this.link.toggleMute();
+      this.link.setMuted(muted);
       return;
     }
     if (!this.stream) return;
     const tracks = this.stream.getAudioTracks();
     if (!tracks.length) return;
-    const enabled = !tracks[0].enabled;
     tracks.forEach((track) => {
-      track.enabled = enabled;
+      track.enabled = !muted;
     });
-    this.setState(enabled ? 'on' : 'muted');
+    if (!this.pc) return;
+    // A call still finding its path keeps saying so; only a call that is up can
+    // be said to be open or muted.
+    const connected = this.pc.connectionState === 'connected';
+    this.setState(muted ? 'muted' : connected ? 'on' : 'connecting');
   }
 
   async handleSignal(data: any): Promise<void> {

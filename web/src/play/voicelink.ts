@@ -291,15 +291,17 @@ export class LinkVoice {
     return this.frames > 0;
   }
 
-  toggleMute(): void {
+  /** Opens or closes the microphone; says which way, so a held button and a
+      tapped one cannot disagree about it. */
+  setMuted(muted: boolean): void {
     if (!this.stream) return;
     const tracks = this.stream.getAudioTracks();
     if (!tracks.length) return;
-    this.muted = !this.muted;
+    this.muted = muted;
     tracks.forEach((track) => {
-      track.enabled = !this.muted;
+      track.enabled = !muted;
     });
-    this.setState(this.muted ? 'muted' : 'on');
+    this.setState(muted ? 'muted' : 'on');
   }
 
   async restart(): Promise<void> {
