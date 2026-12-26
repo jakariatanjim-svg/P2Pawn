@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -18,19 +19,42 @@ import android.Manifest;
 import android.webkit.ConsoleMessage;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Calendar;
 
 /** The app is one WebView showing assets/web, built from the web/ folder. */
 public class MainActivity extends Activity {
     static final String TAG = "P2Pawn";
-    private static final String PAGE = "file:///android_asset/web/index.html";
+    /**
+     * The page is served from the app's own https address rather than from a
+     * file. A file page has the origin "null", and a Web Worker cannot be built
+     * from that origin at all, which is why neither engine ever started on a
+     * phone. On this address the page, the engine worker and MAIA all share one
+     * origin, so the worker is an ordinary same-origin script.
+     *
+     * Nothing leaves the phone: every request to this address is answered from
+     * the APK's own assets or from this app's own files (shouldInterceptRequest).
+     */
+    private static final String ORIGIN_HOST = "appassets.androidplatform.net";
+    private static final String ORIGIN = "https://" + ORIGIN_HOST + "/";
+    private static final String PAGE = ORIGIN + "index.html";
+    /** The old page address, opened once to hand over what the app had saved. */
+    private static final String MIGRATE = "file:///android_asset/migrate.html";
+    private static final String PREFS = "p2pawn-shell";
+    private static final String STORAGE_MOVED = "storage-moved";
+    private static final String STORAGE_IMPORT = "storage-import";
     // The Lichess sign-in comes back to this scheme (reverse-domain notation).
     private static final String AUTH_SCHEME = "io.github.jakariatanjim-svg.p2pawn";
     private static final int ENABLE_BLUETOOTH = 1000;
@@ -89,9 +113,16 @@ public class MainActivity extends Activity {
             // Only the bundled app may use the bridge; anything else opens in a browser.
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url.startsWith("file:///android_asset/web/")) return false;
+                if (url.startsWith(ORIGIN)) return false;
                 bridge.openUrl(url);
                 return true;
+            }
+
+            // Every request for the app's address is answered here, from the APK
+            // or from this app's own files — never from the network.
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return answer(request.getUrl());
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -129,7 +160,20 @@ public class MainActivity extends Activity {
 
         Uri data = getIntent().getData();
         if (data != null && AUTH_SCHEME.equals(data.getScheme())) launchUrl = data.toString();
-        web.loadUrl(PAGE);
+        if (prefs().getBoolean(STORAGE_MOVED, false)) {
+            web.loadUrl(PAGE);
+        } else {
+            // The old page address hands over what the app has saved, then opens
+            // the app itself. If it cannot (an old WebView, a broken store), the
+            // app opens anyway once the wait below runs out.
+            web.loadUrl(MIGRATE);
+            web.postDelayed(() -> {
+                if (!prefs().getBoolean(STORAGE_MOVED, false)) {
+                    prefs().edit().putBoolean(STORAGE_MOVED, true).apply();
+                    web.loadUrl(PAGE);
+                }
+            }, 2000);
+        }
     }
 
     /** The Lichess sign-in comes back here as io.github.jakariatanjim-svg.p2pawn://oauth?... */
@@ -147,12 +191,89 @@ public class MainActivity extends Activity {
         return url;
     }
 
+    /**
+     * Where the engine files live, as the page sees them: its own origin. The
+     * worker is then an ordinary same-origin script, and Rodent's .wasm and
+     * MAIA's model load beside it without any cross-origin request.
+     */
     String engineUrl() {
-        return engines == null ? "" : engines.url();
+        return ORIGIN;
     }
 
     String maiaVersion() {
         return engines == null ? "" : engines.installedMaiaVersion();
+    }
+
+    // ---------------- the app's own address
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE);
+    }
+
+    /** Keeps what the old page had saved, then opens the app on its own address. */
+    void keepStorage(String json) {
+        prefs().edit().putString(STORAGE_IMPORT, json).putBoolean(STORAGE_MOVED, true).apply();
+        runOnUiThread(() -> web.loadUrl(PAGE));
+    }
+
+    /** The saved store, once; empty afterwards, so it is imported a single time. */
+    String takeStorageImport() {
+        SharedPreferences prefs = prefs();
+        String json = prefs.getString(STORAGE_IMPORT, "");
+        if (json == null || json.isEmpty()) return "";
+        prefs.edit().remove(STORAGE_IMPORT).apply();
+        return json;
+    }
+
+    /** One request for the app's address, answered from inside the APK. */
+    private WebResourceResponse answer(Uri url) {
+        if (!ORIGIN_HOST.equals(url.getHost())) return null;
+        String path = url.getPath() == null ? "/" : url.getPath();
+        if (path.contains("..")) return missing();
+        try {
+            if ("/".equals(path) || "/index.html".equals(path)) {
+                return assetFile("web/index.html", "text/html; charset=utf-8");
+            }
+            if (path.startsWith("/maia/")) return maiaFile(path.substring("/maia/".length()));
+            return assetFile("web" + path, mimeOf(path));
+        } catch (IOException error) {
+            return missing();
+        }
+    }
+
+    private WebResourceResponse assetFile(String name, String type) throws IOException {
+        return new WebResourceResponse(type, "utf-8", getAssets().open(name));
+    }
+
+    /** A downloaded MAIA file, from this app's own folder for the active version. */
+    private WebResourceResponse maiaFile(String name) throws IOException {
+        File dir = engines == null ? null : engines.maiaFolder();
+        if (dir == null || name.isEmpty() || name.contains("/")) return missing();
+        File file = new File(dir, name);
+        if (!file.isFile()) return missing();
+        return new WebResourceResponse(mimeOf(name), null, new FileInputStream(file));
+    }
+
+    private static WebResourceResponse missing() {
+        return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static String mimeOf(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".html")) return "text/html; charset=utf-8";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "text/javascript; charset=utf-8";
+        if (lower.endsWith(".css")) return "text/css; charset=utf-8";
+        if (lower.endsWith(".json")) return "application/json; charset=utf-8";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".woff")) return "font/woff";
+        if (lower.endsWith(".ttf")) return "font/ttf";
+        if (lower.endsWith(".wasm")) return "application/wasm";
+        if (lower.endsWith(".txt")) return "text/plain; charset=utf-8";
+        return "application/octet-stream";
     }
 
     /**

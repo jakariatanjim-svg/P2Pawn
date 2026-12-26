@@ -98,6 +98,11 @@ final class EngineServer {
 
     // ---------------- the downloaded MAIA model
 
+    /** Where the downloaded MAIA files are, for the page's own origin. */
+    File maiaFolder() {
+        return activeMaiaDir();
+    }
+
     String installedMaiaVersion() {
         File active = activeMaiaDir();
         return active == null ? "" : active.getName();

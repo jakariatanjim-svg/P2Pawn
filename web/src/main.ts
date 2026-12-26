@@ -1,4 +1,6 @@
 import './polyfills.ts';
+// Runs before anything reads the store: see the file for why.
+import './app/import-storage.ts';
 import { back, push, reset } from './app/router.ts';
 import { applySeason } from './app/season.ts';
 import { initEffects } from './app/effects.ts';

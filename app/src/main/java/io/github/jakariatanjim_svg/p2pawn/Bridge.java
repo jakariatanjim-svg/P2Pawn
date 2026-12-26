@@ -120,6 +120,16 @@ final class Bridge {
     }
 
     @JavascriptInterface
+    public void keepStorage(String json) {
+        activity.keepStorage(json);
+    }
+
+    @JavascriptInterface
+    public String takeStorageImport() {
+        return activity.takeStorageImport();
+    }
+
+    @JavascriptInterface
     public void setSeasonIcon(String season) {
         SeasonIcon.show(activity.getApplicationContext(), season);
     }

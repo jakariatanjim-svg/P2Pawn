@@ -26,12 +26,26 @@ interface NativeBridge {
   downloadMaia(filesJson: string, version: string, total: number): void;
   deleteMaia(): void;
   requestMicrophone(): void;
+  takeStorageImport(): string;
   setSeasonIcon(season: string): void;
   xOnlyPublicKey(secretHex: string): string;
 }
 
 const native: NativeBridge | null = (window as any).P2PawnNative || null;
 export const isApp = native !== null;
+
+/**
+ * What the app saved under its old page address, on the one launch that moves
+ * it across. Empty once it has been taken, and always empty in a browser.
+ */
+export function takeStorageImport(): string {
+  if (!native || typeof native.takeStorageImport !== 'function') return '';
+  try {
+    return native.takeStorageImport() || '';
+  } catch (error) {
+    return '';
+  }
+}
 
 type Listener = (message: any) => void;
 const listeners: { [channel: string]: Listener[] } = {};
