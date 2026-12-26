@@ -6,7 +6,7 @@
 // phone. Bundled, the pack is simply part of the script and needs no origin,
 // no network and no read of any kind.
 import type { PuzzleData } from './puzzle-run.ts';
-import pack from '../../static/puzzles/pack.json';
+import pack from '../../static/puzzles/pack.json' with { type: 'json' };
 
 const ALL: PuzzleData[] = ((pack as { puzzles?: PuzzleData[] }).puzzles || []).slice();
 
