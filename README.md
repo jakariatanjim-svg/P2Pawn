@@ -25,7 +25,7 @@ Made to run on older Android phones too.
 | 📶 | **Nearby** over Wi-Fi, a hotspot or Bluetooth, with no internet at all. |
 | 📱 | **Same phone**: two players share one screen, face to face. |
 | ⚔️ | **Lichess**: play with your free [lichess.org](https://lichess.org) account. |
-| 🤖 | **Computer**: play the built-in Rodent IV at any strength from 800 to 2800 Elo (or type your own number), or install the optional human-like MAIA engine from Settings → Engines. |
+| 🤖 | **Computer**: play the built-in Rodent IV at any strength from 800 to 2800 Elo (or type your own number), or install the optional human-like MAIA engine from Settings → Engines. MAIA is a download, it needs internet once to install, and it wants an up-to-date Android System WebView. |
 
 Only Lichess needs an account.
 
@@ -33,7 +33,7 @@ Only Lichess needs an account.
 
 | | |
 |:---:|:---|
-| 🎓 | **Learn puzzles.** Thirteen ideas — the fork, the pin, the skewer, back-rank mate, discovered attack and the rest — each said in a line and then shown on the board. Try it yourself, ask for a hint, or watch the answer play out slowly. The lessons run easiest first, and each one counts how far you have got. |
+| 🎓 | **Learn puzzles.** Thirteen ideas — the fork, the pin, the skewer, back-rank mate, discovered attack and the rest — each shown on the board a move at a time. The coach names the piece and both its squares, says what it took and what it now attacks, and when a move is mate it tells you why: who gives the check, that nothing can block or take it, and that the king has no square left. The piece it means glows under itself, the squares are ringed, and you answer with the same marks in front of you. The lessons run easiest first, and each one counts how far you have got. |
 | 🧩 | **900+ puzzles, offline.** Real positions from the Lichess puzzle database (CC0), sorted by rating from 600 upwards: mates in one and two, forks, pins, skewers, discovered attacks, hanging pieces and sacrifices. Each one names its theme and its rating, and every line was played out before it shipped. Progress is kept on the phone, and solved puzzles are skipped for you. |
 
 ## Features
@@ -53,7 +53,7 @@ Only Lichess needs an account.
 | ❄️ | **Weather worth watching.** Snow falls through winter, frost creeps over the window, autumn leaves catch on the glass and birds cross the sky in their own patterns. Each effect has its own switch, the app opens light with them off, and a **Fast** button inside the game turns them all off the moment a phone starts to lag. |
 | 🎨 | **Four piece sets.** Choose Tatiana, Caliente, Modern or Classic in Settings, and let the icon follow the season too. |
 | 👥 | **Friends and an inbox.** Add a friend by their public ID, accept requests and send invitations from the Friends tab, and let messages wait in an inbox while you are away. |
-| 🎙 | **Talk while you play.** In a game with a friend over the internet, a microphone button turns your voice on and off. |
+| 🎙 | **Talk while you play.** A microphone button turns your voice on and off in a game with a friend, over the internet or on the same Wi-Fi. The call tries the shortest route first, then a free public relay when the two networks will not talk, and as a last resort carries the sound over the same link your moves use — so if the game got through, the voice does too. A call that drops finds its way back by itself before it says so, and the microphone is only ever opened after you press the button. |
 | 🔊 | **Warm piece sounds.** Every piece lands with its own wooden knock, from a deep king to a light pawn. |
 | 📱 | **Kind to older phones.** Every effect starts off, so the app opens light anywhere. **Reset to device recommendation** in Settings then turns on what your phone can carry — everything on a modern one, the cheap half on an older one, and its own tune for the Galaxy J7 family — and the big celebrations are drawn smaller there too. |
 | ♟ | **Updates inside the app** whenever a new version comes out. |
@@ -63,6 +63,7 @@ Only Lichess needs an account.
 - Android 5.0 (Lollipop) or newer
 - One phone for *Same phone*, or one for each player otherwise
 - Internet for *Play a friend* and *Lichess*
+- **Android System WebView** updated from the Play Store for voice chat on a strict network and for the optional MAIA engine — the home screen says so if this phone's is out of date, with a button that opens its Play Store page
 
 ## Install
 
@@ -102,6 +103,7 @@ The Lichess website needs a fairly new browser. In P2Pawn, choose **Use token** 
 - No account, phone number or email, unless you choose to play on Lichess.
 - No tracking and no ads.
 - Moves between friends are encrypted with your game code. The public servers that pass them on can't read them.
+- Voice is encrypted the same way in all three of its routes: a relay or a server only passes the sound on. Nobody at the other end can hear the call.
 - Your Lichess sign-in stays on your phone, and backups of it are turned off.
 - Updates are downloaded from this project's GitHub releases.
 
