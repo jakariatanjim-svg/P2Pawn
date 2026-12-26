@@ -258,7 +258,7 @@ public class MainActivity extends Activity {
         if (path.contains("..")) return missing();
         try {
             if ("/".equals(path) || "/index.html".equals(path)) {
-                return assetFile("web/index.html", "text/html; charset=utf-8");
+                return assetFile("web/index.html", "text/html");
             }
             if (path.startsWith("/maia/")) return maiaFile(path.substring("/maia/".length()));
             return assetFile("web" + path, mimeOf(path));
@@ -310,7 +310,14 @@ public class MainActivity extends Activity {
         // A model file is tens of megabytes; without its length the WebWorker
         // that loads it fails before it starts, the same way the bundle did.
         headers.put("Content-Length", Long.toString(file.length()));
-        return new WebResourceResponse(mimeOf(name), null, 200, "OK", headers, new FileInputStream(file));
+        String type = mimeOf(name);
+        return new WebResourceResponse(type, isText(type) ? "utf-8" : null, 200, "OK", headers,
+                new FileInputStream(file));
+    }
+
+    /** Whether a type is read as characters rather than as bytes. */
+    private static boolean isText(String mime) {
+        return mime.startsWith("text/") || "application/json".equals(mime) || "image/svg+xml".equals(mime);
     }
 
     private static WebResourceResponse missing() {
@@ -318,12 +325,18 @@ public class MainActivity extends Activity {
                 new ByteArrayInputStream(new byte[0]));
     }
 
+    /**
+     * The bare type, never with "; charset=utf-8" and never with anything else
+     * after it: the charset belongs in the encoding argument of the response.
+     * A type carrying a charset is not a type the WebView knows, and it answered
+     * by printing the page as plain text — the app opened to its own source.
+     */
     private static String mimeOf(String name) {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
-        if (lower.endsWith(".html")) return "text/html; charset=utf-8";
-        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "text/javascript; charset=utf-8";
-        if (lower.endsWith(".css")) return "text/css; charset=utf-8";
-        if (lower.endsWith(".json")) return "application/json; charset=utf-8";
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "text/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json")) return "application/json";
         if (lower.endsWith(".svg")) return "image/svg+xml";
         if (lower.endsWith(".png")) return "image/png";
         if (lower.endsWith(".webp")) return "image/webp";
@@ -332,7 +345,7 @@ public class MainActivity extends Activity {
         if (lower.endsWith(".woff")) return "font/woff";
         if (lower.endsWith(".ttf")) return "font/ttf";
         if (lower.endsWith(".wasm")) return "application/wasm";
-        if (lower.endsWith(".txt")) return "text/plain; charset=utf-8";
+        if (lower.endsWith(".txt")) return "text/plain";
         return "application/octet-stream";
     }
 
