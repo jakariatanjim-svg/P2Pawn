@@ -51,9 +51,13 @@ final class EngineStore {
         this.context = context;
         maiaRoot = new File(context.getFilesDir(), "engine/maia");
         // Older builds could download a second, much larger engine; nothing
-        // reads it any more, so that folder is cleared once instead of sitting
-        // in this app's storage for ever.
-        deleteTree(new File(context.getFilesDir(), "engine/full"));
+        // reads it any more, so that folder is cleared once. It happens on its
+        // own thread: a big folder takes a moment, and this runs while the first
+        // screen is being drawn.
+        Thread tidy = new Thread(() -> deleteTree(new File(context.getFilesDir(), "engine/full")),
+                "p2pawn-engine-tidy");
+        tidy.setDaemon(true);
+        tidy.start();
     }
 
     void setSink(Sink sink) {

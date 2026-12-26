@@ -10,6 +10,8 @@
 // Releases come from GuilhemAI/maia3-web. Update in Settings simply
 // downloads the newest release's file set and replaces the old one.
 import { Chess } from 'chess.js';
+import { busy } from '../app/busy.ts';
+import { record } from '../app/log.ts';
 import { engineBase } from '../app/platform.ts';
 import { fetchAssets, fetchTag } from '../app/releases.ts';
 import type { EngineResult, ResolvedLevel } from './levels.ts';
@@ -134,6 +136,8 @@ export class MaiaEngine {
   private run = 0;
   private nextId = 1;
   private pending: { [id: number]: Pending } = {};
+  /** After the first few answers a move per line would only fill the log. */
+  private answers = 0;
 
   /** Asks MAIA for a move. Rejects if MAIA cannot run here. */
   choose(fen: string, history: string[], level: ResolvedLevel): Promise<EngineResult> {
@@ -145,19 +149,25 @@ export class MaiaEngine {
       () =>
         new Promise<EngineResult>((resolve, reject) => {
           const id = this.nextId++;
+          // A model that has not answered by now is not going to: the board is
+          // held the whole time the answer is awaited, so the wait stays short.
           const timer = window.setTimeout(() => {
+            record('engine', 'MAIA did not answer within 15 s');
             delete this.pending[id];
             this.killWorker();
             reject(new Error('engine timeout'));
-          }, 60000);
+          }, 15000);
           this.pending[id] = {
             resolve: (probs, wdl) => {
+              // Only the moves MAIA was actually asked about: a list that came
+              // back short or long must not shift which move a probability names.
+              const count = Math.min(probs.length, legal.length);
               let uci = legal[0];
               let total = 0;
-              for (let i = 0; i < probs.length; i++) total += Math.max(0, probs[i] || 0);
+              for (let i = 0; i < count; i++) total += Math.max(0, probs[i] || 0);
               if (total > 0) {
                 let ticket = Math.random() * total;
-                for (let i = 0; i < probs.length; i++) {
+                for (let i = 0; i < count; i++) {
                   ticket -= Math.max(0, probs[i] || 0);
                   if (ticket <= 0) {
                     uci = legal[i];
@@ -166,7 +176,7 @@ export class MaiaEngine {
                 }
               } else {
                 let best = -1;
-                for (let i = 0; i < probs.length; i++) {
+                for (let i = 0; i < count; i++) {
                   if ((probs[i] || 0) > best) {
                     best = probs[i] || 0;
                     uci = legal[i];
@@ -202,8 +212,12 @@ export class MaiaEngine {
     let worker: Worker;
     try {
       worker = new Worker(workerUrl(), { type: 'module' } as WorkerOptions);
+      record('engine', 'MAIA worker started from ' + workerUrl());
+      // Compiling an engine costs seconds of frames; the watcher must not read it.
+      busy(4000);
     } catch (error) {
       this.failed = true;
+      record('engine', 'MAIA worker refused: ' + String((error && (error as any).message) || error));
       return Promise.reject(error);
     }
     this.worker = worker;
@@ -229,6 +243,7 @@ export class MaiaEngine {
   private onMessage(message: any): void {
     if (!message || typeof message !== 'object') return;
     if (message.type === 'ready') {
+      record('engine', 'MAIA answered ready');
       const waiter = this.readyWaiter;
       this.readyWaiter = null;
       if (waiter) {
@@ -238,6 +253,10 @@ export class MaiaEngine {
       return;
     }
     if (message.type === 'prediction') {
+      this.answers += 1;
+      if (this.answers <= 3) {
+        record('engine', 'MAIA answered a prediction with ' + String((message.probs || []).length) + ' moves');
+      }
       const pending = this.pending[message.id];
       if (!pending) return;
       delete this.pending[message.id];
@@ -246,6 +265,7 @@ export class MaiaEngine {
       return;
     }
     if (message.type === 'error') {
+      record('engine', 'MAIA reported: ' + String(message.message || 'failed'));
       const error = new Error(String(message.message || 'MAIA failed'));
       if (message.id && this.pending[message.id]) {
         const pending = this.pending[message.id];
@@ -260,6 +280,7 @@ export class MaiaEngine {
 
   private killWorker(): void {
     this.run++;
+    this.answers = 0;
     const pending = this.pending;
     this.pending = {};
     Object.keys(pending).forEach((key) => {
@@ -278,6 +299,7 @@ export class MaiaEngine {
   }
 
   private fail(error: any): void {
+    record('engine', 'MAIA worker failed: ' + String((error && error.message) || error));
     this.failed = true;
     const pending = this.pending;
     this.pending = {};

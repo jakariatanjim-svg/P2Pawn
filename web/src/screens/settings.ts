@@ -23,6 +23,7 @@ import { BUILT_IN_RODENT_VERSION } from '../play/rodent.ts';
 import { applyPerformance, applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { enginesScreen } from './engines.ts';
+import { logScreen } from './log-screen.ts';
 import { nameField } from './peer-form.ts';
 
 const SOURCE = 'https://github.com/jakariatanjim-svg/P2Pawn';
@@ -338,6 +339,11 @@ export function settingsScreen(): Screen {
         h('div', { class: 'row' }, button('Reset to device recommendation', resetPreset, 'ghost')),
       ),
       engineSection,
+      section(
+        'If something goes wrong',
+        h('p', { class: 'muted' }, 'Keep a record of what the app did, so a problem can be read instead of guessed at.'),
+        h('div', { class: 'row' }, button('Open log', () => push(logScreen()), 'ghost')),
+      ),
       section(
         'About',
         h('p', { class: 'muted' }, 'P2Pawn ' + APP_VERSION + (APP_COMMIT ? ' (' + APP_COMMIT + ')' : '')),
