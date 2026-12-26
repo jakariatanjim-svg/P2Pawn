@@ -1423,6 +1423,42 @@ input.code-input {
 }
 
 /* The square takes a red edge when the check lands, once, and lets it go. */
+/* The piece a lesson is talking about glows under itself, so the eye finds it
+   before the words do. */
+.sq.spot:before {
+  content: "";
+  position: absolute;
+  top: 4%;
+  right: 4%;
+  bottom: 4%;
+  left: 4%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(120, 220, 160, 0.55), rgba(120, 220, 160, 0) 68%);
+  -webkit-animation: spot-breathe 1.7s ease-in-out infinite;
+  animation: spot-breathe 1.7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@-webkit-keyframes spot-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes spot-breathe {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 /* The coach points at one move: a ring on the square to lift from and a
    softer ring on the square to aim at. A lesson only — never a free answer. */
 .sq.guide-from:after,

@@ -19,6 +19,7 @@ import { celebrate } from '../ui/celebrate.ts';
 import { playSound } from '../ui/sound.ts';
 import { pieceUrl } from '../ui/board.ts';
 import { PuzzleRun, type PuzzleData } from '../play/puzzle-run.ts';
+import { explainLastMove, moveWords } from '../play/explain.ts';
 
 interface Lesson {
   theme: string;
@@ -115,45 +116,14 @@ const STEPS = 3;
 /** A lesson step is meant to be solvable, so it stays near the bottom. */
 const EASY = 1000;
 
-const NAMES: { [key: string]: string } = {
-  p: 'pawn',
-  n: 'knight',
-  b: 'bishop',
-  r: 'rook',
-  q: 'queen',
-  k: 'king',
-};
-
 interface LearnProgress {
   solved: { [id: string]: number };
 }
 
-/** "the knight from g5 to f7" — the squares, in the learner's words. */
+/** The move the coach is talking about, or an empty line at the end. */
 function pointAt(run: PuzzleRun): string {
   const move = run.nextMove();
-  if (!move) return '';
-  const piece = run.chess.get(move.from);
-  return 'the ' + (piece ? NAMES[piece.type] : 'piece') + ' from ' + move.from + ' to ' + move.to;
-}
-
-/** What just happened, in a line a beginner can follow. */
-function describe(move: Move, run: PuzzleRun): string {
-  const piece = NAMES[move.piece] || 'piece';
-  let text: string;
-  if (move.captured) {
-    text = 'The ' + piece + ' takes the ' + (NAMES[move.captured] || 'piece') + ' on ' + move.to;
-  } else if (move.promotion) {
-    text = 'The pawn reaches ' + move.to + ' and becomes a queen';
-  } else if (move.flags.indexOf('k') >= 0 || move.flags.indexOf('q') >= 0) {
-    text = 'The king castles to ' + move.to;
-  } else {
-    text = 'The ' + piece + ' goes to ' + move.to;
-  }
-  if (run.chess.isCheckmate()) text += ' — and that is mate.';
-  else if (run.chess.inCheck()) text += ' — check.';
-  else if (run.chess.isGameOver()) text += ' — and the game is over.';
-  else text += '.';
-  return text;
+  return move ? moveWords(run.chess, move.from, move.to) : '';
 }
 
 export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void } = {}): Screen {
@@ -202,9 +172,10 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
 
   function paintBoard(): void {
     if (!lesson) return;
-    // The two squares the coach is talking about, marked before the move is made.
-    const guide = stage === 'watch' || stage === 'try' ? run.nextMove() : null;
-    paintPuzzleBoard(board, run, guide);
+    // The piece and the two squares the coach is talking about, marked before
+    // the move is made: a glow under the piece, a ring on each square.
+    const next = stage === 'watch' || stage === 'try' ? run.nextMove() : null;
+    paintPuzzleBoard(board, run, { guide: next, spot: next ? next.from : null });
     layout();
   }
 
@@ -238,7 +209,9 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
   /** Watching: the coach names the move, marks it, and then plays it. */
   function watch(): void {
     stage = 'watch';
-    say('My move. Look at ' + pointAt(run) + ', marked on the board. Press Next for it.');
+    say(
+      'My move: ' + pointAt(run) + '. The glowing piece is the one that moves, and the two rings are where it goes from and to. Press Next.',
+    );
     fill(
       actions,
       button('Next move', () => step(), 'primary'),
@@ -247,9 +220,9 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     paintAll();
   }
 
-  /** The last move played, as words. */
+  /** The last move played, said in full — what it took, what it attacks, why. */
   function lastMove(): string {
-    return describe(run.chess.history({ verbose: true }).pop() as Move, run);
+    return explainLastMove(run.chess, run.chess.history({ verbose: true }).pop() as Move);
   }
 
   /** One move of the demonstration: what happened, then what is next. */
@@ -261,7 +234,7 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
       theEnd();
       return;
     }
-    say(lastMove() + ' Next: ' + pointAt(run) + '.');
+    say(lastMove() + ' Next: ' + pointAt(run) + ' — the glowing piece.');
     paintAll();
   }
 
@@ -276,7 +249,7 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
         theEnd();
         return;
       }
-      say(lastMove() + ' Next: ' + pointAt(run) + '.');
+      say(lastMove() + ' Next: ' + pointAt(run) + ' — the glowing piece.');
       paintBoard();
       run.pending = window.setTimeout(again, 900);
     };
@@ -295,7 +268,7 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     stage = 'try';
     run.load(steps[at]);
     solver = run.chess.turn();
-    say('Your turn: ' + pointAt(run) + '. Both squares are marked for you.');
+    say('Your turn: ' + pointAt(run) + '. The glowing piece is yours to move; both squares are marked.');
     fill(actions, button('Reset', () => tryIt(), 'ghost'), button('Show it again', () => ready(), 'ghost'));
     paintAll();
   }
@@ -311,7 +284,7 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     }
     playSound(result === 'solved' ? 'end' : 'move');
     if (result === 'solved') {
-      finish();
+      finish(run.chess.history({ verbose: true }).pop() as Move);
       return;
     }
     say('Yes. ' + lastMove());
@@ -320,19 +293,22 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     window.setTimeout(() => {
       if (stage !== 'try' || run.done) return;
       const reply = run.chess.history({ verbose: true }).pop() as Move;
-      say((reply && reply.color !== solver ? 'He: ' + lastMove() + ' ' : '') + 'Your turn: ' + pointAt(run) + '.');
+      say(
+      (reply && reply.color !== solver ? 'He plays: ' + lastMove() + ' ' : '') +
+        'Your turn: ' + pointAt(run) + ' — the glowing piece.',
+    );
       paintBoard();
     }, 520);
   }
 
-  function finish(): void {
+  function finish(last: Move): void {
     const puzzle = run.puzzle;
     if (!puzzle) return;
     progress.solved[puzzle.id] = Date.now();
     writeJson(KEY, progress);
     if (boardFxOn()) celebrate(currentSeason().id);
     paintBoard();
-    say('That is it. ' + lesson!.watch);
+    say(explainLastMove(run.chess, last) + ' ' + lesson!.watch);
     const next = at + 1 < steps.length;
     fill(
       actions,

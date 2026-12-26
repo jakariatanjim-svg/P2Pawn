@@ -28,6 +28,8 @@ export function puzzlePlayScreen(options: { withHeader?: boolean } = {}): Screen
   const progress = readJson<Progress>(KEY, { solved: {} });
   let puzzles: PuzzleData[] = [];
   let at = 0;
+  /** The piece a hint is pointing at, until the next move clears it. */
+  let spot: Square | null = null;
 
   const status = h('p', { class: 'status', 'aria-live': 'polite' });
   const goal = h('p', { class: 'puzzle-goal' });
@@ -43,14 +45,19 @@ export function puzzlePlayScreen(options: { withHeader?: boolean } = {}): Screen
   }
 
   function paintBoard(): void {
-    paintPuzzleBoard(board, run);
+    paintPuzzleBoard(board, run, { spot });
     layout();
   }
 
   function paintActions(): void {
     fill(
       actions,
-      button('Hint', () => say(run.hint()), 'ghost'),
+      button('Hint', () => {
+        const next = run.nextMove();
+        spot = next ? next.from : null;
+        say(run.hint());
+        paintBoard();
+      }, 'ghost'),
       button('Reset', () => load(), 'ghost'),
       button('Next', () => {
         at = (at + 1) % Math.max(1, puzzles.length);
@@ -60,6 +67,7 @@ export function puzzlePlayScreen(options: { withHeader?: boolean } = {}): Screen
   }
 
   function load(): void {
+    spot = null;
     if (!puzzles.length) {
       setText(status, 'No puzzles on this phone.');
       return;
@@ -77,6 +85,7 @@ export function puzzlePlayScreen(options: { withHeader?: boolean } = {}): Screen
   }
 
   function attempt(from: Square, to: Square, promotion?: PieceSymbol): void {
+    spot = null;
     const result = run.attempt(from, to, promotion);
     if (result === 'wrong') {
       say('Not this one. The move that ends it is still there.');

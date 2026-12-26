@@ -36,6 +36,8 @@ export interface BoardState {
   /** A move the coach is pointing at: the square to lift from and the one to
    *  land on. Only a lesson uses it, and it never answers a puzzle on its own. */
   guide?: { from: Square; to: Square } | null;
+  /** The square whose piece is being pointed out, glowing under it. */
+  spot?: Square | null;
 }
 
 export interface BoardActions {
@@ -338,6 +340,7 @@ export class BoardView {
       else if (queued && (queued.from === at.square || queued.to === at.square)) name += ' pre';
       else if (state.check === at.square) name += ' check';
       else if (last) name += ' last';
+      if (state.spot === at.square) name += ' spot';
       const guide = state.guide;
       if (guide && guide.from === at.square) name += ' guide-from';
       if (guide && guide.to === at.square) name += ' guide-to';
