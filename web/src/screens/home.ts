@@ -176,7 +176,7 @@ export function homeScreen(): Screen {
     const computer = savedComputerGame();
     const computerLevel = computer ? resolveLevel(computer.levelPreset, computer.customElo) : null;
     // Only the app has an Android System WebView to update; a browser has its own.
-    const gaps = isApp() ? webViewGaps() : [];
+    const gaps = isApp ? webViewGaps() : [];
     fill(
       resume,
       gaps.length
