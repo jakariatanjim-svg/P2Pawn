@@ -224,11 +224,11 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     for (let i = 0; i < steps.length; i++) {
       dots.appendChild(h('span', { class: 'learn-dot' + (i < solved ? ' on' : '') }));
     }
-    setText(
+    fill(
       status,
       'Step ' + (at + 1) + ' of ' + steps.length + ' · rated ' + steps[at].rating + ' · ' + lesson!.title,
+      h('span', { class: 'learn-dots-wrap' }, dots),
     );
-    status.appendChild(h('span', { class: 'learn-dots-wrap' }, dots));
   }
 
   /** Watch stage: the idea plays itself out, one said move at a time. */
