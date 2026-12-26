@@ -268,6 +268,20 @@ public class MainActivity extends Activity {
     }
 
     private WebResourceResponse assetFile(String name, String type) throws IOException {
+        // The whole file is read here rather than handed over as the APK's own
+        // stream: an asset that aapt stored compressed reports no length, and a
+        // page answered without a length arrives cut short or empty — which is
+        // how a 975 KB app.js came back as no script at all on a phone while it
+        // ran perfectly everywhere else. Reading it first and stating the length
+        // leaves the WebView nothing to guess.
+        byte[] bytes;
+        try (InputStream in = getAssets().open(name)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(Math.max(1024, in.available()));
+            byte[] chunk = new byte[16 * 1024];
+            int read;
+            while ((read = in.read(chunk)) != -1) out.write(chunk, 0, read);
+            bytes = out.toByteArray();
+        }
         // The page is cross-origin isolated so the model engine may use threads;
         // the header is harmless on every other file.
         Map<String, String> headers = new HashMap<>();
@@ -275,7 +289,10 @@ public class MainActivity extends Activity {
         headers.put("Cross-Origin-Embedder-Policy", "require-corp");
         headers.put("Cross-Origin-Resource-Policy", "same-origin");
         headers.put("Cache-Control", "no-store");
-        return new WebResourceResponse(type, "utf-8", 200, "OK", headers, getAssets().open(name));
+        WebResourceResponse answer =
+                new WebResourceResponse(type, "utf-8", 200, "OK", headers, new ByteArrayInputStream(bytes));
+        answer.setContentLength(bytes.length);
+        return answer;
     }
 
     /** A downloaded MAIA file, from this app's own folder for the active version. */
@@ -292,11 +309,17 @@ public class MainActivity extends Activity {
         headers.put("Cross-Origin-Embedder-Policy", "require-corp");
         headers.put("Cross-Origin-Resource-Policy", "same-origin");
         headers.put("Cache-Control", "no-store");
-        return new WebResourceResponse(mimeOf(name), null, 200, "OK", headers, new FileInputStream(file));
+        WebResourceResponse answer =
+                new WebResourceResponse(mimeOf(name), null, 200, "OK", headers, new FileInputStream(file));
+        // A model file is tens of megabytes; without its length the WebWorker
+        // that loads it fails before it starts, the same way the bundle did.
+        answer.setContentLength(file.length());
+        return answer;
     }
 
     private static WebResourceResponse missing() {
-        return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<>(),
+                new ByteArrayInputStream(new byte[0]));
     }
 
     private static String mimeOf(String name) {
