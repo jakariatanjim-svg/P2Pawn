@@ -10,6 +10,7 @@
 // Releases come from GuilhemAI/maia3-web. Update in Settings simply
 // downloads the newest release's file set and replaces the old one.
 import { Chess } from 'chess.js';
+import { record } from '../app/log.ts';
 import { engineBase } from '../app/platform.ts';
 import { fetchAssets, fetchTag } from '../app/releases.ts';
 import type { EngineResult, ResolvedLevel } from './levels.ts';
@@ -148,6 +149,7 @@ export class MaiaEngine {
           // A model that has not answered by now is not going to: the board is
           // held the whole time the answer is awaited, so the wait stays short.
           const timer = window.setTimeout(() => {
+            record('engine', 'MAIA did not answer within 15 s');
             delete this.pending[id];
             this.killWorker();
             reject(new Error('engine timeout'));
@@ -207,8 +209,10 @@ export class MaiaEngine {
     let worker: Worker;
     try {
       worker = new Worker(workerUrl(), { type: 'module' } as WorkerOptions);
+      record('engine', 'MAIA worker started from ' + workerUrl());
     } catch (error) {
       this.failed = true;
+      record('engine', 'MAIA worker refused: ' + String((error && (error as any).message) || error));
       return Promise.reject(error);
     }
     this.worker = worker;
@@ -234,6 +238,7 @@ export class MaiaEngine {
   private onMessage(message: any): void {
     if (!message || typeof message !== 'object') return;
     if (message.type === 'ready') {
+      record('engine', 'MAIA answered ready');
       const waiter = this.readyWaiter;
       this.readyWaiter = null;
       if (waiter) {
@@ -243,6 +248,7 @@ export class MaiaEngine {
       return;
     }
     if (message.type === 'prediction') {
+      record('engine', 'MAIA answered a prediction with ' + String((message.probs || []).length) + ' moves');
       const pending = this.pending[message.id];
       if (!pending) return;
       delete this.pending[message.id];
@@ -251,6 +257,7 @@ export class MaiaEngine {
       return;
     }
     if (message.type === 'error') {
+      record('engine', 'MAIA reported: ' + String(message.message || 'failed'));
       const error = new Error(String(message.message || 'MAIA failed'));
       if (message.id && this.pending[message.id]) {
         const pending = this.pending[message.id];
@@ -283,6 +290,7 @@ export class MaiaEngine {
   }
 
   private fail(error: any): void {
+    record('engine', 'MAIA worker failed: ' + String((error && error.message) || error));
     this.failed = true;
     const pending = this.pending;
     this.pending = {};
