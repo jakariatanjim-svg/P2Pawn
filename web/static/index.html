@@ -68,7 +68,7 @@
         var lines = JSON.parse(window.localStorage.getItem(key) || '[]');
         if (!Array.isArray(lines)) lines = [];
         lines.push({ at: Date.now(), area: area, text: String(text) });
-        if (lines.length > 300) lines = lines.slice(lines.length - 300);
+        if (lines.length > 200) lines = lines.slice(lines.length - 200);
         window.localStorage.setItem(key, JSON.stringify(lines));
       } catch (error) {
         /* Nothing else can be done from here. */

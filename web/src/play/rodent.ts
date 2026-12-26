@@ -48,6 +48,12 @@ export class RodentEngine {
   private run = 0;
   private waiters: Waiter[] = [];
   private search: Search | null = null;
+  /**
+   * Moves seen since the worker started. The first few prove the pipe works;
+   * after that a move per line would push everything worth reading out of the
+   * log, so only anything out of the ordinary is written down.
+   */
+  private moves = 0;
 
   /** Asks the engine for a move. Rejects if the engine cannot run here. */
   choose(fen: string, history: string[], level: ResolvedLevel): Promise<EngineResult> {
@@ -70,7 +76,9 @@ export class RodentEngine {
           }
           this.sendNow('setoption name MultiPV value 1');
           this.sendNow(history.length ? 'position startpos moves ' + history.join(' ') : 'position fen ' + fen);
-          record('engine', 'Rodent asked for a move: ' + level.movetime + ' ms, elo ' + (elo === null ? 'its full strength' : String(elo)));
+          if (this.moves < 3) {
+            record('engine', 'Rodent asked for a move: ' + level.movetime + ' ms, elo ' + (elo === null ? 'its full strength' : String(elo)));
+          }
           this.sendNow('go movetime ' + level.movetime);
         }),
     );
@@ -169,13 +177,17 @@ export class RodentEngine {
     window.clearTimeout(search.timer);
     const parts = line.split(/\s+/);
     let uci = parts.length > 1 ? parts[1] : '';
-    record('engine', 'Rodent answered ' + (uci || 'no move'));
+    this.moves += 1;
+    if (this.moves <= 3) record('engine', 'Rodent answered ' + (uci || 'no move'));
     search.resolve({ uci, score: search.score });
   }
 
   /** Ends the worker and clears the search timers, without rejecting by itself. */
   private killWorker(): void {
     this.run++;
+    // A fresh worker gets its first moves written down again: that is how a
+    // restart in the middle of a game shows up in the log.
+    this.moves = 0;
     if (this.search) {
       window.clearTimeout(this.search.timer);
       this.search = null;

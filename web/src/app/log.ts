@@ -8,8 +8,13 @@ import { APP_COMMIT, APP_VERSION, isApp, onNative } from './platform.ts';
 
 /** Where the lines are kept between runs. */
 const KEY = 'p2pawn.log';
-/** Enough to cover a startup and a game, small enough to stay cheap. */
-const MAX = 300;
+/**
+ * About twenty runs' worth. A run that goes well writes eight or ten lines, so
+ * this holds every start, every error and the beginnings of many games — while
+ * staying small enough to write to storage without being felt.
+ */
+export const KEPT = 200;
+const MAX = KEPT;
 
 interface Line {
   at: number;
@@ -85,6 +90,12 @@ export function logText(): string {
   load();
   if (!lines.length) return 'Nothing recorded yet.';
   return lines.map((line) => stamp(line.at) + '  ' + line.area + '  ' + line.text).join('\n');
+}
+
+/** How many lines are being kept right now. */
+export function logCount(): number {
+  load();
+  return lines.length;
 }
 
 export function clearLog(): void {

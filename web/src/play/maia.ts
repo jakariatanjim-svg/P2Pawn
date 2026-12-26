@@ -136,6 +136,8 @@ export class MaiaEngine {
   private run = 0;
   private nextId = 1;
   private pending: { [id: number]: Pending } = {};
+  /** After the first few answers a move per line would only fill the log. */
+  private answers = 0;
 
   /** Asks MAIA for a move. Rejects if MAIA cannot run here. */
   choose(fen: string, history: string[], level: ResolvedLevel): Promise<EngineResult> {
@@ -251,7 +253,10 @@ export class MaiaEngine {
       return;
     }
     if (message.type === 'prediction') {
-      record('engine', 'MAIA answered a prediction with ' + String((message.probs || []).length) + ' moves');
+      this.answers += 1;
+      if (this.answers <= 3) {
+        record('engine', 'MAIA answered a prediction with ' + String((message.probs || []).length) + ' moves');
+      }
       const pending = this.pending[message.id];
       if (!pending) return;
       delete this.pending[message.id];
@@ -275,6 +280,7 @@ export class MaiaEngine {
 
   private killWorker(): void {
     this.run++;
+    this.answers = 0;
     const pending = this.pending;
     this.pending = {};
     Object.keys(pending).forEach((key) => {
