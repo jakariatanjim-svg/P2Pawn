@@ -145,19 +145,24 @@ export class MaiaEngine {
       () =>
         new Promise<EngineResult>((resolve, reject) => {
           const id = this.nextId++;
+          // A model that has not answered by now is not going to: the board is
+          // held the whole time the answer is awaited, so the wait stays short.
           const timer = window.setTimeout(() => {
             delete this.pending[id];
             this.killWorker();
             reject(new Error('engine timeout'));
-          }, 60000);
+          }, 15000);
           this.pending[id] = {
             resolve: (probs, wdl) => {
+              // Only the moves MAIA was actually asked about: a list that came
+              // back short or long must not shift which move a probability names.
+              const count = Math.min(probs.length, legal.length);
               let uci = legal[0];
               let total = 0;
-              for (let i = 0; i < probs.length; i++) total += Math.max(0, probs[i] || 0);
+              for (let i = 0; i < count; i++) total += Math.max(0, probs[i] || 0);
               if (total > 0) {
                 let ticket = Math.random() * total;
-                for (let i = 0; i < probs.length; i++) {
+                for (let i = 0; i < count; i++) {
                   ticket -= Math.max(0, probs[i] || 0);
                   if (ticket <= 0) {
                     uci = legal[i];
@@ -166,7 +171,7 @@ export class MaiaEngine {
                 }
               } else {
                 let best = -1;
-                for (let i = 0; i < probs.length; i++) {
+                for (let i = 0; i < count; i++) {
                   if ((probs[i] || 0) > best) {
                     best = probs[i] || 0;
                     uci = legal[i];
