@@ -9,6 +9,7 @@
 import { type PieceSymbol, type Square } from 'chess.js';
 import { Emitter, type Controller, type Notice, type Player } from './controller.ts';
 import { Game, other, type Color, type Result, type SavedGame, type TimeControl } from '../chess/game.ts';
+import { record } from '../app/log.ts';
 import { readJson, removeKey, writeJson } from '../app/store.ts';
 import { confirmDialog } from '../ui/widgets.ts';
 import type { EngineResult, ResolvedLevel } from './levels.ts';
@@ -332,6 +333,7 @@ export class ComputerController extends Emitter implements Controller {
 
   /** Holds the match where it stands; nothing invents a move in its place. */
   private pause(reason: string): void {
+    record('game', this.foe + ' stopped the match: ' + reason);
     this.cancelTimer();
     this.engine.stop();
     this.engineFailed = true;
