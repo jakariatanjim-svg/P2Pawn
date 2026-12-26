@@ -9,9 +9,10 @@ import type { PuzzleRun } from './puzzle-run.ts';
 export function puzzleBoard(
   run: PuzzleRun,
   move: (from: Square, to: Square, promotion?: PieceSymbol) => void,
+  mayPick?: (square: Square) => boolean,
 ): BoardView {
   return new BoardView({
-    canPick: (square) => run.canPick(square),
+    canPick: (square) => (mayPick && !mayPick(square) ? false : run.canPick(square)),
     targets: (square) =>
       run.done || run.pending
         ? []

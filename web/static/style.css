@@ -3242,6 +3242,63 @@ input.code-input {
   font-size: 0.85em;
 }
 
+/* A lesson teaches before it asks: the idea, then the step, then the same
+   position in the learner's own hands. */
+.lesson-idea {
+  margin: 4px 0 10px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.learn-status {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 0.85em;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.learn-caption {
+  min-height: 46px;
+  margin: 10px 0 2px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.learn-dots-wrap {
+  display: -webkit-inline-box;
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  margin-left: 4px;
+}
+
+.learn-scale {
+  display: -webkit-inline-box;
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.learn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.learn-dot.on {
+  background: var(--text-2);
+}
+
 .lesson-title {
   margin: 4px 0 6px;
 }

@@ -1,10 +1,12 @@
-// Learn: the same puzzles, arranged as lessons. Each lesson is one idea, said
-// in a few lines, then shown on the board — you can try it, ask for a hint, or
-// watch the stored answer play itself out slowly.
+// Learn: the same puzzles, taught instead of tested.
 //
-// This is the Learn tab of the Puzzles screen; puzzles.ts puts the tabs around
-// it and supplies the header.
-import { type PieceSymbol, type Square } from 'chess.js';
+// A lesson opens by showing the idea: the board plays the answer out one move at
+// a time and every move is said in a line, so nothing is asked of the learner
+// before they have seen it work. Then they play the same position themselves, on
+// three steps that climb from the easiest puzzle of that theme. The words around
+// the board do the teaching — what moved, what it hit, and what to look for next
+// time — because a hard position with a hint button is a test, not a lesson.
+import { type Move, type PieceSymbol, type Square } from 'chess.js';
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, header } from '../ui/widgets.ts';
 import { pop, type Screen } from '../app/router.ts';
@@ -45,16 +47,16 @@ const LESSONS: Lesson[] = [
     watch: 'Knights fork best, because nothing they attack can see them coming. Look for two enemy pieces a knight-jump apart.',
   },
   {
-    theme: 'pin',
-    title: 'The pin',
-    idea: 'A piece cannot move because something more valuable stands behind it. Freeze it, then pile on.',
-    watch: 'Line up your bishop, rook or queen against the king or queen, with a lesser piece in between.',
-  },
-  {
     theme: 'hangingPiece',
     title: 'A piece is hanging',
     idea: 'Something on the board is defended by nobody. Take it, and check what can take back.',
     watch: 'Count attackers and defenders of every piece you can capture. More of yours than his means free material.',
+  },
+  {
+    theme: 'pin',
+    title: 'The pin',
+    idea: 'A piece cannot move because something more valuable stands behind it. Freeze it, then pile on.',
+    watch: 'Line up your bishop, rook or queen against the king or queen, with a lesser piece in between.',
   },
   {
     theme: 'mateIn2',
@@ -107,119 +109,208 @@ const LESSONS: Lesson[] = [
 ];
 
 const KEY = 'p2pawn.learn';
-const EXAMPLES = 4;
+/** Three steps per lesson: the easiest three of its theme, always in order. */
+const STEPS = 3;
+/** A lesson step is meant to be solvable, so it stays near the bottom. */
+const EASY = 1000;
+
+const NAMES: { [key: string]: string } = {
+  p: 'pawn',
+  n: 'knight',
+  b: 'bishop',
+  r: 'rook',
+  q: 'queen',
+  k: 'king',
+};
 
 interface LearnProgress {
   solved: { [id: string]: number };
+}
+
+/** What just happened, in a line a beginner can follow. */
+function describe(move: Move, run: PuzzleRun): string {
+  const piece = NAMES[move.piece] || 'piece';
+  let text: string;
+  if (move.captured) {
+    text = 'The ' + piece + ' takes the ' + (NAMES[move.captured] || 'piece') + ' on ' + move.to;
+  } else if (move.promotion) {
+    text = 'The pawn reaches ' + move.to + ' and becomes a queen';
+  } else if (move.flags.indexOf('k') >= 0 || move.flags.indexOf('q') >= 0) {
+    text = 'The king castles to ' + move.to;
+  } else {
+    text = 'The ' + piece + ' goes to ' + move.to;
+  }
+  if (run.chess.isCheckmate()) text += ' — and that is mate.';
+  else if (run.chess.inCheck()) text += ' — check.';
+  else if (run.chess.isGameOver()) text += ' — and the game is over.';
+  else text += '.';
+  return text;
 }
 
 export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void } = {}): Screen {
   const progress = readJson<LearnProgress>(KEY, { solved: {} });
   let all: PuzzleData[] = [];
   let lesson: Lesson | null = null;
-  let examples: PuzzleData[] = [];
+  let steps: PuzzleData[] = [];
   let at = 0;
-  /** Lessons that have examples, easiest first, worked out from the pack. */
+  /** Watching the idea first, or playing it. */
+  let stage: 'watch' | 'try' = 'watch';
+  /** The colour the learner plays in the current step. */
+  let solver: 'w' | 'b' = 'w';
+  /** A line that outranks the move captions, such as the lesson's closing note. */
+  let note = '';
   let order: Lesson[] = LESSONS.slice();
 
   const run = new PuzzleRun(() => paintBoard());
-  const board = puzzleBoard(run, (from, to, promotion) => attempt(from, to, promotion));
+  const board = puzzleBoard(
+    run,
+    (from, to, promotion) => attempt(from, to, promotion),
+    // Nothing is picked off the board while the idea is still being shown.
+    () => stage === 'try',
+  );
 
-  const said = h('p', { class: 'muted' });
-  const status = h('p', { class: 'status', 'aria-live': 'polite' });
+  const said = h('p', { class: 'learn-caption', 'aria-live': 'polite' });
+  const status = h('p', { class: 'learn-status' });
   const actions = h('div', { class: 'row' });
   const body = h('div', null);
   const head = header('Learn', () => (lesson ? backToList() : pop()));
 
-  /**
-   * The examples a lesson uses: the easiest four of its theme, and never a
-   * puzzle above 1100 unless the whole theme lives up there. A lesson that
-   * starts with a 1600 puzzle teaches despair, not chess.
-   */
-  function examplesFor(theme: string): PuzzleData[] {
-    const pool = all.filter((puzzle) => puzzle.theme === theme);
-    const easy = pool.filter((puzzle) => puzzle.rating <= 1100);
-    return (easy.length >= 3 ? easy : pool).slice(0, EXAMPLES);
+  /** The examples a lesson teaches: the easiest of its theme, easiest first. */
+  function stepsFor(theme: string): PuzzleData[] {
+    const pool = all.filter((puzzle) => puzzle.theme === theme).sort((a, b) => a.rating - b.rating);
+    const easy = pool.filter((puzzle) => puzzle.rating <= EASY);
+    return (easy.length >= STEPS ? easy : pool).slice(0, STEPS);
   }
 
-  function difficultyOf(lesson: Lesson): number {
-    const list = examplesFor(lesson.theme);
-    if (!list.length) return 9999;
-    return list.reduce((sum, puzzle) => sum + puzzle.rating, 0) / list.length;
+  function stepRating(theme: string): number {
+    const list = stepsFor(theme);
+    return list.length ? list[0].rating : 9999;
   }
 
   function solvedIn(theme: string): number {
-    return all.filter((puzzle) => puzzle.theme === theme && progress.solved[puzzle.id]).length;
+    return stepsFor(theme).filter((puzzle) => progress.solved[puzzle.id]).length;
   }
 
-  function say(text: string): void {
-    setText(said, text);
+  function save(): void {
+    writeJson(KEY, progress);
+  }
+
+  /** The last move played, said out loud, or the invitation to play one. */
+  function caption(): void {
+    if (note) {
+      setText(said, note);
+      return;
+    }
+    const history = run.chess.history({ verbose: true }) as Move[];
+    if (!history.length) {
+      if (stage === 'watch') setText(said, 'Watch first. Every move is said as it happens.');
+      else setText(said, 'Your turn. ' + run.hint());
+      return;
+    }
+    const last = history[history.length - 1];
+    setText(said, (last.color === solver ? 'You: ' : 'He: ') + describe(last, run));
   }
 
   function paintBoard(): void {
     if (!lesson) return;
     paintPuzzleBoard(board, run);
-    setText(status, (at + 1) + ' of ' + examples.length + ' · rated ' + run.puzzle!.rating + ' · ' + lesson.title);
+    caption();
     layout();
   }
 
+  function paintScale(): void {
+    const solved = steps.filter((puzzle) => progress.solved[puzzle.id]).length;
+    const dots = h('div', { class: 'learn-scale', 'aria-hidden': 'true' });
+    for (let i = 0; i < steps.length; i++) {
+      dots.appendChild(h('span', { class: 'learn-dot' + (i < solved ? ' on' : '') }));
+    }
+    setText(
+      status,
+      'Step ' + (at + 1) + ' of ' + steps.length + ' · rated ' + steps[at].rating + ' · ' + lesson!.title,
+    );
+    status.appendChild(h('span', { class: 'learn-dots-wrap' }, dots));
+  }
+
+  /** Watch stage: the idea plays itself out, one said move at a time. */
+  function watch(): void {
+    stage = 'watch';
+    note = '';
+    run.load(steps[at]);
+    solver = run.chess.turn();
+    fill(actions, button('Now you try', () => tryIt(), 'primary'));
+    paintBoard();
+    paintScale();
+    run.showSolution();
+  }
+
+  /** Try stage: the same position, now with nothing done for the learner. */
+  function tryIt(): void {
+    stage = 'try';
+    note = '';
+    run.load(steps[at]);
+    solver = run.chess.turn();
+    fill(
+      actions,
+      button('Watch it again', () => watch(), 'ghost'),
+      button('Reset', () => tryIt(), 'ghost'),
+    );
+    paintBoard();
+    paintScale();
+  }
+
   function attempt(from: Square, to: Square, promotion?: PieceSymbol): void {
+    if (stage !== 'try') return;
     const result = run.attempt(from, to, promotion);
     if (result === 'wrong') {
-      say('Not that one. ' + run.hint());
+      note = 'Not that one. ' + run.hint();
       paintBoard();
+      note = '';
       return;
     }
-    playSound(run.chess.history().length && run.chess.isGameOver() ? 'end' : 'move');
+    playSound(result === 'solved' ? 'end' : 'move');
     if (result === 'solved') finish();
-    else say('Good. He answers — and then?');
-    paintBoard();
+    else paintBoard();
   }
 
   function finish(): void {
     const puzzle = run.puzzle;
     if (!puzzle) return;
     progress.solved[puzzle.id] = Date.now();
-    writeJson(KEY, progress);
+    save();
     playSound('end');
     if (boardFxOn()) celebrate(currentSeason().id);
-    say('That is it. ' + lesson!.watch);
+    note = 'That is the idea. ' + lesson!.watch;
+    const next = at + 1 < steps.length;
     fill(
       actions,
-      at + 1 < examples.length
-        ? button('Next example', () => open(at + 1), 'primary')
-        : button('Back to lessons', backToList, 'primary'),
-      button('Show me again', () => {
-        run.load(puzzle);
-        run.showSolution();
-      }, 'ghost'),
+      next ? button('Next step', () => open(at + 1), 'primary') : button('Back to lessons', backToList, 'primary'),
+      button('Watch it again', () => watch(), 'ghost'),
     );
+    paintBoard();
+    paintScale();
   }
 
   function open(index: number): void {
-    // A lesson only opens when the pack really has an example for it.
-    if (!examples.length) return;
-    at = Math.max(0, Math.min(examples.length - 1, index));
-    run.load(examples[at]);
-    say('Your move.');
-    fill(
-      actions,
-      button('Hint', () => say(run.hint()), 'ghost'),
-      button('Show me', () => {
-        run.showSolution();
-        say('Watch the line: it is the idea, not a lucky move.');
-      }, 'ghost'),
-      button('Reset', () => {
-        run.load(examples[at]);
-        say('Your move.');
-      }, 'ghost'),
-    );
+    if (!steps.length) return;
+    at = Math.max(0, Math.min(steps.length - 1, index));
+    watch();
+  }
+
+  function openLesson(item: Lesson): void {
+    lesson = item;
+    steps = stepsFor(item.theme);
+    if (!steps.length) {
+      lesson = null;
+      return;
+    }
+    const firstUnpractised = steps.findIndex((puzzle) => !progress.solved[puzzle.id]);
     paintAll();
-    paintBoard();
+    open(firstUnpractised < 0 ? 0 : firstUnpractised);
   }
 
   function backToList(): void {
     lesson = null;
+    note = '';
     run.stop();
     paintAll();
   }
@@ -229,29 +320,33 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
       h(
         'p',
         { class: 'muted' },
-        'Thirteen ideas, one at a time. Each lesson says the idea in a line, then puts it on the board: try it, ask for a hint, or watch the answer play itself out.',
+        'Each lesson shows the idea first — the answer plays itself out and every move is said in a line — and then you play the same position yourself. Three steps per lesson, easiest first.',
       ),
     ];
     order.forEach((item, index) => {
-      const total = all.filter((puzzle) => puzzle.theme === item.theme).length;
-      if (!total) return;
-      const learned = solvedIn(item.theme);
+      const list = stepsFor(item.theme);
+      if (!list.length) return;
+      const learned = list.filter((puzzle) => progress.solved[puzzle.id]).length;
+      const dots = h('span', { class: 'learn-scale', 'aria-hidden': 'true' });
+      for (let i = 0; i < list.length; i++) {
+        dots.appendChild(h('span', { class: 'learn-dot' + (i < learned ? ' on' : '') }));
+      }
       nodes.push(
         h(
           'button',
           {
             type: 'button',
             class: 'card lesson',
-            onclick: () => {
-              lesson = item;
-              examples = examplesFor(item.theme);
-              paintAll();
-              open(0);
-            },
+            onclick: () => openLesson(item),
           },
           h('span', { class: 'lesson-no' }, String(index + 1)),
-          h('span', { class: 'lesson-text' }, h('strong', null, item.title), h('span', { class: 'muted' }, ' — ' + item.idea)),
-          h('span', { class: 'lesson-count' }, learned + '/' + Math.min(EXAMPLES, total)),
+          h(
+            'span',
+            { class: 'lesson-text' },
+            h('strong', null, item.title),
+            h('span', { class: 'muted' }, ' — ' + item.idea),
+          ),
+          h('span', { class: 'lesson-count' }, 'from ' + (list[0].rating || ''), dots),
         ),
       );
     });
@@ -265,13 +360,12 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     fill(
       body,
       h('h2', { class: 'lesson-title' }, lesson!.title),
-      h('p', null, lesson!.idea),
-      h('p', { class: 'muted' }, 'Watch for: ' + lesson!.watch),
-      board.el,
+      h('p', { class: 'lesson-idea' }, lesson!.idea),
       status,
+      board.el,
       said,
       actions,
-      h('p', { class: 'muted' }, 'Puzzles from the Lichess puzzle database (CC0). The answer that plays is the stored one.'),
+      h('p', { class: 'muted' }, 'Hints are free here: "Where to look" names the piece to start with, and "Watch it again" plays the whole idea out.'),
     );
   }
 
@@ -304,7 +398,7 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     }
     all = pack;
     order = LESSONS.filter((item) => all.some((puzzle) => puzzle.theme === item.theme)).sort(
-      (a, b) => difficultyOf(a) - difficultyOf(b),
+      (a, b) => stepRating(a.theme) - stepRating(b.theme),
     );
     paintAll();
   });
