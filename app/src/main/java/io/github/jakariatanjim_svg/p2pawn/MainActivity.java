@@ -19,6 +19,7 @@ import android.Manifest;
 import android.webkit.ConsoleMessage;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -33,6 +34,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Calendar;
+import java.util.HashMap;
+import java.util.Map;
 
 /** The app is one WebView showing assets/web, built from the web/ folder. */
 public class MainActivity extends Activity {
@@ -50,6 +53,8 @@ public class MainActivity extends Activity {
     private static final String ORIGIN_HOST = "appassets.androidplatform.net";
     private static final String ORIGIN = "https://" + ORIGIN_HOST + "/";
     private static final String PAGE = ORIGIN + "index.html";
+    /** The same page straight from the APK, if the https address fails. */
+    private static final String FALLBACK = "file:///android_asset/web/index.html";
     /** The old page address, opened once to hand over what the app had saved. */
     private static final String MIGRATE = "file:///android_asset/migrate.html";
     private static final String PREFS = "p2pawn-shell";
@@ -124,6 +129,18 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return answer(request.getUrl());
             }
+
+            // If the app's own address cannot be answered for any reason, the
+            // app still opens: the same page loads from the APK by file. The
+            // engines need the https address, so this is a last resort only.
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (!request.isForMainFrame()) return;
+                String url = request.getUrl() == null ? "" : request.getUrl().toString();
+                if (!url.startsWith(ORIGIN)) return;
+                Log.w(TAG, "The app address failed, loading the page from the APK: " + error.getDescription());
+                view.loadUrl(FALLBACK);
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -192,12 +209,14 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Where the engine files live, as the page sees them: its own origin. The
-     * worker is then an ordinary same-origin script, and Rodent's .wasm and
-     * MAIA's model load beside it without any cross-origin request.
+     * No separate engine address: Rodent lives in the APK and MAIA in this
+     * app's files, and both are now answered on the page's own origin, so the
+     * web app asks for "engine/rodent.js" and "maia/maia-worker.mjs" by
+     * relative path. An absolute address was the bug — a worker built from
+     * another origin, or from none, is refused outright.
      */
     String engineUrl() {
-        return ORIGIN;
+        return "";
     }
 
     String maiaVersion() {
@@ -242,7 +261,14 @@ public class MainActivity extends Activity {
     }
 
     private WebResourceResponse assetFile(String name, String type) throws IOException {
-        return new WebResourceResponse(type, "utf-8", getAssets().open(name));
+        // The page is cross-origin isolated so the model engine may use threads;
+        // the header is harmless on every other file.
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cross-Origin-Opener-Policy", "same-origin");
+        headers.put("Cross-Origin-Embedder-Policy", "require-corp");
+        headers.put("Cross-Origin-Resource-Policy", "same-origin");
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse(type, "utf-8", 200, "OK", headers, getAssets().open(name));
     }
 
     /** A downloaded MAIA file, from this app's own folder for the active version. */
@@ -251,7 +277,10 @@ public class MainActivity extends Activity {
         if (dir == null || name.isEmpty() || name.contains("/")) return missing();
         File file = new File(dir, name);
         if (!file.isFile()) return missing();
-        return new WebResourceResponse(mimeOf(name), null, new FileInputStream(file));
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cross-Origin-Resource-Policy", "same-origin");
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse(mimeOf(name), null, 200, "OK", headers, new FileInputStream(file));
     }
 
     private static WebResourceResponse missing() {
