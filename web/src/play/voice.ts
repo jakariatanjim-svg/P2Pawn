@@ -4,6 +4,7 @@
 // networks allow a direct path, found with public STUN servers.
 import { requestMicPermission } from '../app/platform.ts';
 import { iceServers } from './turn.ts';
+import { LinkVoice } from './voicelink.ts';
 
 export type VoiceState = 'off' | 'connecting' | 'on' | 'muted' | 'denied' | 'unsupported' | 'failed';
 
@@ -60,6 +61,8 @@ export class VoiceChat {
   private closed = false;
   private timer = 0;
   private restarts = 0;
+  /** The second way to carry the sound, started when no path can be found. */
+  private link: LinkVoice | null = null;
 
   constructor(opts: VoiceOptions) {
     this.opts = opts;
@@ -94,7 +97,7 @@ export class VoiceChat {
   }
 
   async start(): Promise<void> {
-    if (this.pc || this.starting || this.closed) return;
+    if (this.pc || this.starting || this.closed || this.link) return;
     this.restarts = 0;
     if (!this.supported()) {
       this.setState('unsupported');
@@ -184,11 +187,11 @@ export class VoiceChat {
       this.timer = 0;
       if (this.closed || (this.pc && this.pc.connectionState === 'connected')) return;
       this.revive();
-      // One last look, then the truth: it did not work, tap to try again.
+      // One last look, then the other way of carrying the sound.
       this.timer = window.setTimeout(() => {
         this.timer = 0;
         if (this.closed || (this.pc && this.pc.connectionState === 'connected')) return;
-        this.setState('failed');
+        this.useLink();
       }, 10000);
     }, CONNECT_TIMEOUT);
   }
@@ -200,13 +203,36 @@ export class VoiceChat {
   private revive(): void {
     if (this.closed) return;
     if (this.restarts >= MAX_RESTARTS) {
-      this.setState('failed');
+      this.useLink();
       return;
     }
     this.restarts++;
     this.setState('connecting');
     if (this.opts.isHost) void this.negotiate(true);
     else this.opts.send({ kind: 'please-restart' });
+  }
+
+  /**
+   * No path could be found, so the sound goes where the moves go. Every
+   * network the game itself reaches — Wi-Fi, Bluetooth, or a relay — carries
+   * it, and nothing has to be found or opened for it.
+   */
+  private useLink(): void {
+    if (this.closed || this.link) return;
+    const link = new LinkVoice({
+      send: (data) => this.opts.send(data),
+      isHost: this.opts.isHost,
+      onState: (state) => {
+        if (this.closed) return;
+        if (state === 'off') return;
+        this.setState(state === 'connecting' ? 'connecting' : state);
+      },
+    });
+    this.link = link;
+    // The direct call is dropped first, so only one holds the microphone.
+    this.cleanup();
+    this.setState('connecting');
+    void link.start();
   }
 
   /** Asks for the codec a call wants, at the bitrate a call needs. */
@@ -248,12 +274,20 @@ export class VoiceChat {
   /** Drops the current call and starts a fresh one, when the user taps again. */
   restart(): void {
     if (this.closed) return;
+    if (this.link) {
+      this.link.stop();
+      this.link = null;
+    }
     this.cleanup();
     this.restarts = 0;
     void this.start();
   }
 
   toggleMute(): void {
+    if (this.link) {
+      this.link.toggleMute();
+      return;
+    }
     if (!this.stream) return;
     const tracks = this.stream.getAudioTracks();
     if (!tracks.length) return;
@@ -266,6 +300,10 @@ export class VoiceChat {
 
   async handleSignal(data: any): Promise<void> {
     if (this.closed || !data || typeof data !== 'object') return;
+    if (this.link) {
+      await this.link.handleSignal(data);
+      return;
+    }
     if (!this.pc) {
       if (
         data.kind === 'offer' ||
@@ -304,6 +342,10 @@ export class VoiceChat {
   stop(): void {
     if (this.closed) return;
     this.closed = true;
+    if (this.link) {
+      this.link.stop();
+      this.link = null;
+    }
     this.cleanup();
     this.audio.remove();
     this.setState('off');
