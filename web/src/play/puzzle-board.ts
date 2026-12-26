@@ -24,7 +24,12 @@ export function puzzleBoard(
 }
 
 /** Draws the run's position, with the side to move at the bottom and its king marked in check. */
-export function paintPuzzleBoard(board: BoardView, run: PuzzleRun): void {
+/** Draws the run's position, optionally pointing at the move being taught. */
+export function paintPuzzleBoard(
+  board: BoardView,
+  run: PuzzleRun,
+  guide?: { from: Square; to: Square } | null,
+): void {
   const rows = run.chess
     .board()
     .map((row) => row.map((cell) => (cell ? { type: cell.type, color: cell.color } : null)));
@@ -47,5 +52,6 @@ export function paintPuzzleBoard(board: BoardView, run: PuzzleRun): void {
     check,
     turned: null,
     showTargets: true,
+    guide: guide || null,
   });
 }

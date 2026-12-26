@@ -33,6 +33,9 @@ export interface BoardState {
   showTargets: boolean;
   /** A move queued for the player's next turn, marked on the board. */
   premove?: { from: Square; to: Square } | null;
+  /** A move the coach is pointing at: the square to lift from and the one to
+   *  land on. Only a lesson uses it, and it never answers a puzzle on its own. */
+  guide?: { from: Square; to: Square } | null;
 }
 
 export interface BoardActions {
@@ -335,6 +338,9 @@ export class BoardView {
       else if (queued && (queued.from === at.square || queued.to === at.square)) name += ' pre';
       else if (state.check === at.square) name += ' check';
       else if (last) name += ' last';
+      const guide = state.guide;
+      if (guide && guide.from === at.square) name += ' guide-from';
+      if (guide && guide.to === at.square) name += ' guide-to';
       if (state.showTargets && this.pre && this.preList.indexOf(at.square) >= 0) name += ' pre-dot';
       if (state.showTargets) {
         for (let t = 0; t < this.targets.length; t++) {

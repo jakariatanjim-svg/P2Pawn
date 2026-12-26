@@ -1,11 +1,11 @@
-// Learn: the same puzzles, taught instead of tested.
+// Learn: the same puzzles, taught by a coach instead of tested.
 //
-// A lesson opens by showing the idea: the board plays the answer out one move at
-// a time and every move is said in a line, so nothing is asked of the learner
-// before they have seen it work. Then they play the same position themselves, on
-// three steps that climb from the easiest puzzle of that theme. The words around
-// the board do the teaching — what moved, what it hit, and what to look for next
-// time — because a hard position with a hint button is a test, not a lesson.
+// A lesson opens on the position and says nothing has happened yet: the idea is
+// written out, and Start is the learner's to press. From there the coach takes
+// one move at a time — it names the square to lift from and the square to land
+// on, marks both on the board, and only then plays the move, so the learner sees
+// the move and its reason together. When the line is finished the same position
+// comes back for the learner to play, with the same two squares marked.
 import { type Move, type PieceSymbol, type Square } from 'chess.js';
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, header } from '../ui/widgets.ts';
@@ -17,6 +17,7 @@ import { currentSeason } from '../app/season.ts';
 import { boardFxOn } from '../app/effects.ts';
 import { celebrate } from '../ui/celebrate.ts';
 import { playSound } from '../ui/sound.ts';
+import { pieceUrl } from '../ui/board.ts';
 import { PuzzleRun, type PuzzleData } from '../play/puzzle-run.ts';
 
 interface Lesson {
@@ -127,6 +128,14 @@ interface LearnProgress {
   solved: { [id: string]: number };
 }
 
+/** "the knight from g5 to f7" — the squares, in the learner's words. */
+function pointAt(run: PuzzleRun): string {
+  const move = run.nextMove();
+  if (!move) return '';
+  const piece = run.chess.get(move.from);
+  return 'the ' + (piece ? NAMES[piece.type] : 'piece') + ' from ' + move.from + ' to ' + move.to;
+}
+
 /** What just happened, in a line a beginner can follow. */
 function describe(move: Move, run: PuzzleRun): string {
   const piece = NAMES[move.piece] || 'piece';
@@ -153,23 +162,27 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
   let lesson: Lesson | null = null;
   let steps: PuzzleData[] = [];
   let at = 0;
-  /** Watching the idea first, or playing it. */
-  let stage: 'watch' | 'try' = 'watch';
+  /** Ready to start, watching the idea, or playing it. */
+  let stage: 'ready' | 'watch' | 'try' | 'done' = 'ready';
   /** The colour the learner plays in the current step. */
   let solver: 'w' | 'b' = 'w';
-  /** A line that outranks the move captions, such as the lesson's closing note. */
-  let note = '';
   let order: Lesson[] = LESSONS.slice();
 
   const run = new PuzzleRun(() => paintBoard());
   const board = puzzleBoard(
     run,
     (from, to, promotion) => attempt(from, to, promotion),
-    // Nothing is picked off the board while the idea is still being shown.
+    // Nothing is picked off the board while the coach is showing the idea.
     () => stage === 'try',
   );
 
-  const said = h('p', { class: 'learn-caption', 'aria-live': 'polite' });
+  const coachSay = h('p', { class: 'coach-say', 'aria-live': 'polite' });
+  const coach = h(
+    'div',
+    { class: 'coach' },
+    h('span', { class: 'coach-face' }, h('img', { src: pieceUrl('w', 'n'), alt: '' })),
+    coachSay,
+  );
   const status = h('p', { class: 'learn-status' });
   const actions = h('div', { class: 'row' });
   const body = h('div', null);
@@ -187,40 +200,21 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     return list.length ? list[0].rating : 9999;
   }
 
-  function solvedIn(theme: string): number {
-    return stepsFor(theme).filter((puzzle) => progress.solved[puzzle.id]).length;
-  }
-
-  function save(): void {
-    writeJson(KEY, progress);
-  }
-
-  /** The last move played, said out loud, or the invitation to play one. */
-  function caption(): void {
-    if (note) {
-      setText(said, note);
-      return;
-    }
-    const history = run.chess.history({ verbose: true }) as Move[];
-    if (!history.length) {
-      if (stage === 'watch') setText(said, 'Watch first. Every move is said as it happens.');
-      else setText(said, 'Your turn. ' + run.hint());
-      return;
-    }
-    const last = history[history.length - 1];
-    setText(said, (last.color === solver ? 'You: ' : 'He: ') + describe(last, run));
-  }
-
   function paintBoard(): void {
     if (!lesson) return;
-    paintPuzzleBoard(board, run);
-    caption();
+    // The two squares the coach is talking about, marked before the move is made.
+    const guide = stage === 'watch' || stage === 'try' ? run.nextMove() : null;
+    paintPuzzleBoard(board, run, guide);
     layout();
   }
 
+  function say(text: string): void {
+    setText(coachSay, text);
+  }
+
   function paintScale(): void {
-    const solved = steps.filter((puzzle) => progress.solved[puzzle.id]).length;
     const dots = h('div', { class: 'learn-scale', 'aria-hidden': 'true' });
+    const solved = steps.filter((puzzle) => progress.solved[puzzle.id]).length;
     for (let i = 0; i < steps.length; i++) {
       dots.appendChild(h('span', { class: 'learn-dot' + (i < solved ? ' on' : '') }));
     }
@@ -231,69 +225,127 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
     );
   }
 
-  /** Watch stage: the idea plays itself out, one said move at a time. */
-  function watch(): void {
-    stage = 'watch';
-    note = '';
+  /** Nothing has happened yet: the idea is written, the start is theirs. */
+  function ready(): void {
+    stage = 'ready';
     run.load(steps[at]);
     solver = run.chess.turn();
-    fill(actions, button('Now you try', () => tryIt(), 'primary'));
-    paintBoard();
-    paintScale();
-    run.showSolution();
+    say('I will play the first move for you, one step at a time, and say why. Press Start when you are ready.');
+    fill(actions, button('Start', () => watch(), 'primary'));
+    paintAll();
   }
 
-  /** Try stage: the same position, now with nothing done for the learner. */
-  function tryIt(): void {
-    stage = 'try';
-    note = '';
-    run.load(steps[at]);
-    solver = run.chess.turn();
+  /** Watching: the coach names the move, marks it, and then plays it. */
+  function watch(): void {
+    stage = 'watch';
+    say('My move. Look at ' + pointAt(run) + ', marked on the board. Press Next for it.');
     fill(
       actions,
-      button('Watch it again', () => watch(), 'ghost'),
-      button('Reset', () => tryIt(), 'ghost'),
+      button('Next move', () => step(), 'primary'),
+      button('Play the rest', () => theRest(), 'ghost'),
     );
-    paintBoard();
-    paintScale();
+    paintAll();
+  }
+
+  /** The last move played, as words. */
+  function lastMove(): string {
+    return describe(run.chess.history({ verbose: true }).pop() as Move, run);
+  }
+
+  /** One move of the demonstration: what happened, then what is next. */
+  function step(): void {
+    if (stage !== 'watch') return;
+    playSound('move');
+    if (!run.playNext()) return;
+    if (run.done) {
+      theEnd();
+      return;
+    }
+    say(lastMove() + ' Next: ' + pointAt(run) + '.');
+    paintAll();
+  }
+
+  /** Skips the pressing but keeps the words, one move after another. */
+  function theRest(): void {
+    if (stage !== 'watch' || run.done) return;
+    const again = () => {
+      if (stage !== 'watch' || !run.nextMove()) return;
+      playSound('move');
+      if (!run.playNext()) return;
+      if (run.done) {
+        theEnd();
+        return;
+      }
+      say(lastMove() + ' Next: ' + pointAt(run) + '.');
+      paintBoard();
+      run.pending = window.setTimeout(again, 900);
+    };
+    again();
+  }
+
+  function theEnd(): void {
+    stage = 'done';
+    say('That is the idea. ' + lesson!.watch + ' Now you try the same position.');
+    fill(actions, button('Now you try', () => tryIt(), 'primary'), button('Show it again', () => ready(), 'ghost'));
+    paintAll();
+  }
+
+  /** The same position, in the learner's hands, with the move marked. */
+  function tryIt(): void {
+    stage = 'try';
+    run.load(steps[at]);
+    solver = run.chess.turn();
+    say('Your turn: ' + pointAt(run) + '. Both squares are marked for you.');
+    fill(actions, button('Reset', () => tryIt(), 'ghost'), button('Show it again', () => ready(), 'ghost'));
+    paintAll();
   }
 
   function attempt(from: Square, to: Square, promotion?: PieceSymbol): void {
     if (stage !== 'try') return;
     const result = run.attempt(from, to, promotion);
     if (result === 'wrong') {
-      note = 'Not that one. ' + run.hint();
+      const move = run.nextMove();
+      say('Not that one. ' + (move ? 'It is ' + pointAt(run) + '.' : 'Try again from the marked square.'));
       paintBoard();
-      note = '';
       return;
     }
     playSound(result === 'solved' ? 'end' : 'move');
-    if (result === 'solved') finish();
-    else paintBoard();
+    if (result === 'solved') {
+      finish();
+      return;
+    }
+    say('Yes. ' + lastMove());
+    paintAll();
+    // The defence answers by itself a beat later; say that too, then ask again.
+    window.setTimeout(() => {
+      if (stage !== 'try' || run.done) return;
+      const reply = run.chess.history({ verbose: true }).pop() as Move;
+      say((reply && reply.color !== solver ? 'He: ' + lastMove() + ' ' : '') + 'Your turn: ' + pointAt(run) + '.');
+      paintBoard();
+    }, 520);
   }
 
   function finish(): void {
     const puzzle = run.puzzle;
     if (!puzzle) return;
     progress.solved[puzzle.id] = Date.now();
-    save();
-    playSound('end');
+    writeJson(KEY, progress);
     if (boardFxOn()) celebrate(currentSeason().id);
-    note = 'That is the idea. ' + lesson!.watch;
+    paintBoard();
+    say('That is it. ' + lesson!.watch);
     const next = at + 1 < steps.length;
     fill(
       actions,
       next ? button('Next step', () => open(at + 1), 'primary') : button('Back to lessons', backToList, 'primary'),
-      button('Watch it again', () => watch(), 'ghost'),
+      button('Show it again', () => ready(), 'ghost'),
     );
-    paintBoard();
     paintScale();
   }
 
   function open(index: number): void {
     if (!steps.length) return;
     at = Math.max(0, Math.min(steps.length - 1, index));
-    watch();
+    ready();
   }
 
   function openLesson(item: Lesson): void {
@@ -304,13 +356,13 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
       return;
     }
     const firstUnpractised = steps.findIndex((puzzle) => !progress.solved[puzzle.id]);
+    at = firstUnpractised < 0 ? 0 : firstUnpractised;
     paintAll();
-    open(firstUnpractised < 0 ? 0 : firstUnpractised);
+    ready();
   }
 
   function backToList(): void {
     lesson = null;
-    note = '';
     run.stop();
     paintAll();
   }
@@ -320,7 +372,7 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
       h(
         'p',
         { class: 'muted' },
-        'Each lesson shows the idea first — the answer plays itself out and every move is said in a line — and then you play the same position yourself. Three steps per lesson, easiest first.',
+        'A coach takes you through each idea: it says the move, marks the two squares, and plays it only when you press Next. Then you do the same move yourself. Three steps a lesson, easiest first.',
       ),
     ];
     order.forEach((item, index) => {
@@ -362,23 +414,28 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
       h('h2', { class: 'lesson-title' }, lesson!.title),
       h('p', { class: 'lesson-idea' }, lesson!.idea),
       status,
+      coach,
       board.el,
-      said,
       actions,
-      h('p', { class: 'muted' }, 'Hints are free here: "Where to look" names the piece to start with, and "Watch it again" plays the whole idea out.'),
+      h('p', { class: 'muted' }, 'Green rings show the move being taught: a solid ring where the piece comes from, a soft one where it goes.'),
     );
   }
 
   /** Two views on one screen: the lesson list, and a lesson open on the board. */
   function paintAll(): void {
-    if (lesson) paintLesson();
-    else paintList();
+    if (lesson) {
+      paintLesson();
+      paintScale();
+      paintBoard();
+    } else {
+      paintList();
+    }
   }
 
   function layout(): void {
     const page = el.querySelector('.learn-page') as HTMLElement | null;
     if (!page || !lesson) return;
-    const size = Math.max(200, Math.min(page.clientWidth - 8, window.innerHeight * 0.5));
+    const size = Math.max(200, Math.min(page.clientWidth - 8, window.innerHeight * 0.46));
     board.setSize(size);
   }
 

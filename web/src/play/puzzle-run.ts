@@ -82,6 +82,23 @@ export class PuzzleRun {
     return 'played';
   }
 
+  /** Plays one stored move by itself, for a lesson step the learner drives. */
+  playNext(): boolean {
+    if (this.done || this.step >= this.line.length) return false;
+    this.play(this.line[this.step]);
+    this.step++;
+    if (this.step >= this.line.length || this.chess.isGameOver()) this.done = true;
+    this.changed();
+    return true;
+  }
+
+  /** The move the line expects next, as [from, to], or null at the end. */
+  nextMove(): { from: Square; to: Square } | null {
+    const uci = this.line[this.step];
+    if (!uci || this.done) return null;
+    return { from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square };
+  }
+
   /** Plays the rest of the stored line, slowly, as a demonstration. */
   showSolution(): void {
     const stepOnce = () => {

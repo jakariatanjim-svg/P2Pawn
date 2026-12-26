@@ -1423,6 +1423,27 @@ input.code-input {
 }
 
 /* The square takes a red edge when the check lands, once, and lets it go. */
+/* The coach points at one move: a ring on the square to lift from and a
+   softer ring on the square to aim at. A lesson only — never a free answer. */
+.sq.guide-from:after,
+.sq.guide-to:after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 6px;
+}
+
+.sq.guide-from:after {
+  box-shadow: inset 0 0 0 3px rgba(120, 220, 160, 0.95);
+}
+
+.sq.guide-to:after {
+  box-shadow: inset 0 0 0 2px rgba(120, 220, 160, 0.5);
+}
+
 .sq.check:after {
   content: "";
   position: absolute;
@@ -3244,6 +3265,75 @@ input.code-input {
 
 /* A lesson teaches before it asks: the idea, then the step, then the same
    position in the learner's own hands. */
+/* The coach: a face beside a speech bubble, the way a teaching board talks.
+   It says the move in words before the move is made. */
+.coach {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: start;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+
+.coach-face {
+  -webkit-box-flex: 0;
+  -webkit-flex: 0 0 auto;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.coach-face img {
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+}
+
+.coach-say {
+  position: relative;
+  -webkit-box-flex: 1;
+  -webkit-flex: 1 1 auto;
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  line-height: 1.45;
+  color: var(--text);
+}
+
+/* The bubble's little tail, pointing back at the face. */
+.coach-say:before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  -webkit-transform: rotate(45deg);
+  transform: rotate(45deg);
+}
+
 .lesson-idea {
   margin: 4px 0 10px;
   color: var(--text-2);
