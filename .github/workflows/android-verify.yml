@@ -93,7 +93,20 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle --no-daemon lintRelease assembleRelease
+        run: |
+          set -o pipefail
+          gradle --no-daemon lintRelease assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      # The job log is not always reachable, but annotations are, so the reason
+      # the build stopped is repeated here in lines small enough to read.
+      - name: Say why the build failed
+        if: failure()
+        run: |
+          log="$RUNNER_TEMP/gradle.log"
+          [ -f "$log" ] || exit 0
+          grep -aE "^e: |error:|FAILURE:|What went wrong|> Task .*FAILED|Caused by:|Execution failed|Could not resolve|> " "$log" | head -8 | while IFS= read -r line; do
+            echo "::error::$(printf '%s' "$line" | cut -c1-900)"
+          done
 
       - name: Verify the signature
         run: |
