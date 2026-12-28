@@ -63,6 +63,14 @@ export class VoiceChat {
   private restarts = 0;
   /** The second way to carry the sound, started when no path can be found. */
   private link: LinkVoice | null = null;
+  /** The sending side of the call; it carries the microphone only while it is open. */
+  private sender: RTCRtpSender | null = null;
+  /** Whether the player wants the microphone open. */
+  private open = true;
+  /** An old WebView that cannot empty or swap the sender: the microphone opens with the call. */
+  private legacy = false;
+  /** Counts every open and close, so a late answer from the device is given back. */
+  private micTurn = 0;
 
   constructor(opts: VoiceOptions) {
     this.opts = opts;
@@ -96,7 +104,11 @@ export class VoiceChat {
     );
   }
 
-  async start(): Promise<void> {
+  /**
+   * Connects the call. With open false the call is up but the microphone stays
+   * shut until the player taps it on, so a game starting never opens it alone.
+   */
+  async start(open = true): Promise<void> {
     if (this.pc || this.starting || this.closed || this.link) return;
     this.restarts = 0;
     if (!this.supported()) {
@@ -104,11 +116,10 @@ export class VoiceChat {
       return;
     }
     this.starting = true;
+    this.open = open;
     this.setState('connecting');
-    let stream: MediaStream;
     try {
       if (!(await requestMicPermission())) throw denied();
-      stream = await capture();
     } catch (error) {
       this.starting = false;
       // Only a real refusal is called one; a microphone the phone could not
@@ -117,10 +128,7 @@ export class VoiceChat {
       if (!this.closed) this.setState(refused(error) ? 'denied' : 'failed');
       return;
     }
-    if (this.closed) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
+    if (this.closed) return;
     const pc = new RTCPeerConnection({
       iceServers: await iceServers(),
       // Candidates gathered before they are needed, so the path is found sooner.
@@ -129,7 +137,6 @@ export class VoiceChat {
       rtcpMuxPolicy: 'require',
     });
     this.pc = pc;
-    this.stream = stream;
     pc.onicecandidate = (event) => {
       if (event.candidate && !this.closed) {
         this.opts.send({ kind: 'ice', candidate: event.candidate.toJSON() });
@@ -146,8 +153,7 @@ export class VoiceChat {
       if (pc.connectionState === 'connected') {
         this.restarts = 0;
         this.clearTimer();
-        const muted = !!this.stream && this.stream.getAudioTracks().some((track) => !track.enabled);
-        this.setState(muted ? 'muted' : 'on');
+        this.settle();
       } else if (pc.connectionState === 'disconnected') {
         // A short break often heals by itself; the watchdog waits before acting.
         this.setState('connecting');
@@ -156,7 +162,32 @@ export class VoiceChat {
         this.revive();
       }
     };
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    if (typeof pc.addTransceiver === 'function' && typeof RTCRtpSender !== 'undefined' && RTCRtpSender.prototype.replaceTrack) {
+      // The sending side is made now but empty. The microphone is put on it only
+      // while it is open, so a shut microphone is never held by the phone.
+      this.sender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+    } else {
+      // An old WebView cannot swap the track later, so its microphone opens with
+      // the call, as it always did there, and the switch only turns the sound on or off.
+      this.legacy = true;
+      let stream: MediaStream;
+      try {
+        stream = await capture();
+      } catch (error) {
+        this.starting = false;
+        if (!this.closed) this.setState(refused(error) ? 'denied' : 'failed');
+        return;
+      }
+      if (this.closed || this.pc !== pc) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      this.stream = stream;
+      stream.getAudioTracks().forEach((track) => {
+        track.enabled = this.open;
+      });
+      this.sender = pc.addTrack(stream.getAudioTracks()[0], stream);
+    }
     this.tune();
     this.watch();
     this.starting = false;
@@ -224,6 +255,7 @@ export class VoiceChat {
     const link = new LinkVoice({
       send: (data, options) => this.opts.send(data, options),
       isHost: this.opts.isHost,
+      muted: !this.open,
       onState: (state) => {
         if (this.closed) return;
         if (state === 'off') return;
@@ -255,8 +287,8 @@ export class VoiceChat {
         });
       }
       pc.getSenders().forEach((sender) => {
-        const track = sender.track;
-        if (!track || track.kind !== 'audio') return;
+        // An empty sender is tuned too, so the bitrate holds when the microphone opens.
+        if (sender.track && sender.track.kind !== 'audio') return;
         const parameters = sender.getParameters();
         if (!parameters.encodings || !parameters.encodings.length) parameters.encodings = [{}];
         parameters.encodings[0].maxBitrate = VOICE_BITRATE;
@@ -294,23 +326,103 @@ export class VoiceChat {
       this.link.setMuted(muted);
       return;
     }
-    if (!this.stream) return;
-    const tracks = this.stream.getAudioTracks();
-    if (!tracks.length) return;
-    tracks.forEach((track) => {
-      track.enabled = !muted;
-    });
     if (!this.pc) return;
-    // A call still finding its path keeps saying so; only a call that is up can
-    // be said to be open or muted.
-    const connected = this.pc.connectionState === 'connected';
-    this.setState(muted ? 'muted' : connected ? 'on' : 'connecting');
+    this.open = !muted;
+    if (this.legacy) {
+      if (this.stream) this.stream.getAudioTracks().forEach((track) => (track.enabled = !muted));
+      this.setState(muted ? 'muted' : 'on');
+      return;
+    }
+    if (muted) {
+      this.closeMic();
+      this.setState('muted');
+      return;
+    }
+    void this.openMic();
+  }
+
+  /** Once the call is up, the microphone opens if the player wants it open. */
+  private settle(): void {
+    if (this.legacy) {
+      this.setState(this.open ? 'on' : 'muted');
+      return;
+    }
+    if (this.open) void this.openMic();
+    else this.setState('muted');
+  }
+
+  /**
+   * Opens the microphone and puts it on the call. Nothing is asked for while
+   * the call is still finding its path: it opens the moment the path is up.
+   */
+  private async openMic(): Promise<void> {
+    const pc = this.pc;
+    if (!pc || this.closed) return;
+    if (this.stream) {
+      this.setState('on');
+      return;
+    }
+    if (pc.connectionState !== 'connected') {
+      this.setState('connecting');
+      return;
+    }
+    const turn = ++this.micTurn;
+    let stream: MediaStream;
+    try {
+      stream = await capture();
+    } catch (error) {
+      if (this.closed || turn !== this.micTurn) return;
+      // Only a real refusal is called one; a microphone the phone could not
+      // open says so, so the player knows to try again instead of hunting
+      // through settings for a permission that is already given.
+      this.setState(refused(error) ? 'denied' : 'failed');
+      return;
+    }
+    // Shut or moved on while the microphone was being asked for: give it back.
+    if (this.closed || turn !== this.micTurn || !this.open || this.pc !== pc) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    const track = stream.getAudioTracks()[0];
+    // Held from here on, so a shut microphone while the track is put on the call still stops it.
+    this.stream = stream;
+    try {
+      if (this.sender && track) await this.sender.replaceTrack(track);
+    } catch (error) {
+      if (this.stream === stream) this.closeMic();
+      if (!this.closed) this.setState('failed');
+      return;
+    }
+    if (this.stream !== stream) return;
+    this.setState('on');
+  }
+
+  /** Lets go of the microphone: the track is stopped and nothing more is sent. */
+  private closeMic(): void {
+    this.micTurn++;
+    if (this.stream) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+    }
+    if (this.sender) {
+      try {
+        void this.sender.replaceTrack(null).catch(() => {});
+      } catch (error) {
+        // An old WebView that cannot swap the track; the track is stopped above.
+      }
+    }
   }
 
   async handleSignal(data: any): Promise<void> {
     if (this.closed || !data || typeof data !== 'object') return;
     if (this.link) {
       await this.link.handleSignal(data);
+      return;
+    }
+    // The other phone has moved its sound onto the game's link, because no
+    // direct path reached it. This phone follows, or its pieces are dropped.
+    if (data.kind === 'vframe') {
+      if (this.pc) this.useLink();
       return;
     }
     if (!this.pc) {
@@ -365,10 +477,12 @@ export class VoiceChat {
     this.starting = false;
     this.pending = [];
     this.iceQueue = [];
+    this.micTurn++;
     if (this.stream) {
       this.stream.getTracks().forEach((track) => track.stop());
       this.stream = null;
     }
+    this.sender = null;
     if (this.pc) {
       this.pc.close();
       this.pc = null;
