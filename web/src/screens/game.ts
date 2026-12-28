@@ -6,6 +6,7 @@ import { VoiceChat, type VoiceState } from '../play/voice.ts';
 import { callFor, chime } from '../app/notify.ts';
 import { openWebViewUpdate } from '../app/platform.ts';
 import { formatClock, other, resultText, type Color } from '../chess/game.ts';
+import { openingOf } from '../chess/openings.ts';
 import { BoardView, pieceUrl } from '../ui/board.ts';
 import { fill, h, setText } from '../ui/dom.ts';
 import { icon, type IconName } from '../ui/icons.ts';
@@ -155,10 +156,12 @@ export function gameScreen(ctl: Controller): Screen {
   const bottom = playerBar();
   const title = h('span', null, ctl.title);
   const status = h('p', { class: 'status', 'aria-live': 'polite' });
+  // The opening the moves so far follow. It changes as soon as a move leaves the line.
+  const opening = h('p', { class: 'opening muted' });
   const notice = h('div', { class: 'notice' });
   const actions = h('div', { class: 'actions' });
   const main = h('div', { class: 'game-main' }, top.el, board.el, bottom.el);
-  const side = h('div', { class: 'game-side' }, status, notice, actions);
+  const side = h('div', { class: 'game-side' }, status, opening, notice, actions);
   const sideways = window.matchMedia('screen and (orientation: landscape) and (max-height: 540px)');
   const head = header('', () => leave());
   fill(head.querySelector('h1') as Element, title);
@@ -778,6 +781,9 @@ export function gameScreen(ctl: Controller): Screen {
     renderClocks();
     setText(title, ctl.title);
     setText(status, ctl.status());
+    const named = openingOf(game.moves().map((move) => move.san));
+    setText(opening, named ? 'Opening: ' + named.name : '');
+    opening.style.display = named ? '' : 'none';
     renderNotice();
     renderActions();
     if (movesList) fill(movesList, movesTable());
