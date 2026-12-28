@@ -5,7 +5,6 @@ import { pop, push, replace, type Screen } from '../app/router.ts';
 import { APP_COMMIT, APP_VERSION, installedMaia, isApp, openUrl } from '../app/platform.ts';
 import {
   PIECE_SETS,
-  presetDefaults,
   saveSettings,
   settings,
   type PieceSet,
@@ -74,16 +73,6 @@ export function settingsScreen(): Screen {
     }
     clearFx();
     run();
-  }
-
-  /** Back to what this device was recommended, switches and all. */
-  function resetPreset(): void {
-    saveSettings({ ...presetDefaults(), performance: false });
-    applyPerformance();
-    applySeason();
-    applyScreenFx();
-    replace(settingsScreen());
-    toast('Recommended for this device');
   }
 
   let checkButton: HTMLButtonElement | null = null;
@@ -275,7 +264,7 @@ export function settingsScreen(): Screen {
         h(
           'p',
           { class: 'muted' },
-          'Every effect starts off, so the app opens light on any phone. Nothing here is locked: turn on whatever you like. Reset brings back what suits this phone, and a game that starts to lag has a Fast switch inside it.',
+          'Every effect starts on. On an older phone the sky and its motion start off, to keep it smooth. Nothing here is locked: turn on whatever you like. A game that starts to lag has a Fast switch inside it.',
         ),
         performanceToggle,
         group(
@@ -336,7 +325,6 @@ export function settingsScreen(): Screen {
             applyPerformance();
           }),
         ),
-        h('div', { class: 'row' }, button('Reset to device recommendation', resetPreset, 'ghost')),
       ),
       engineSection,
       section(

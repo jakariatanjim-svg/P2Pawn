@@ -1,6 +1,6 @@
 // Settings and saved data, kept on this device only.
 import type { SeasonId } from './season.ts';
-import { devicePreset } from './device.ts';
+import { isLowDevice } from './device.ts';
 
 export function readJson<T>(key: string, fallback: T): T {
   try {
@@ -43,9 +43,8 @@ export interface Settings {
   season: SeasonId | 'auto';
   seasonIcon: boolean;
   ambience: boolean; // the sound of the season
-  // Each kind of show has its own switch. They start off, so a quiet phone
-  // stays quiet; "Reset to device recommendation" turns on what this phone
-  // can handle, and the player can flip any of them at any time.
+  // Each kind of show has its own switch, and the player can flip any of them
+  // at any time. Every effect starts on, except the heavy ones on an older phone.
   weather: boolean; // the sky behind everything
   sceneMotion: boolean; // the painted sky moves: the sun, the clouds, the trees
   windowGlass: boolean; // rain, drops and wiping on the home window
@@ -56,41 +55,19 @@ export interface Settings {
   moveAnim: boolean; // pieces glide when they move
   // One switch for a phone that lags: every effect stops at once.
   performance: boolean;
+  // Which starting choices the effects were saved with; see the migration below.
+  effectsVersion?: number;
 }
+
+/** Bumped when the effects' starting choices change, so saved settings pick them up once. */
+const EFFECTS_VERSION = 2;
+const EFFECT_KEYS = ['weather', 'sceneMotion', 'windowGlass', 'tilt', 'surprises', 'boardFx', 'screenFx', 'moveAnim'] as const;
 
 /**
- * What this phone is recommended, offered when the player asks for it with
- * "Reset to device recommendation" — never applied by itself. A modern phone
- * gets every effect; an older one — the Galaxy J7 family, or anything before
- * Android 7 — gets the cheap half (board effects, celebrations, the glide,
- * screen fades) and leaves the painted sky, its motion, the window glass and
- * the tilt for the player to try.
+ * Where every fresh install starts. Effects are on everywhere, so the app shows
+ * its full look; an older phone starts with the heavy sky effects off instead.
  */
-export function presetDefaults() {
-  if (devicePreset() === 'normal') {
-    return {
-      weather: true,
-      sceneMotion: true,
-      windowGlass: true,
-      tilt: true,
-      surprises: true,
-      boardFx: true,
-      screenFx: true,
-      moveAnim: true,
-    };
-  }
-  return {
-    weather: false,
-    sceneMotion: false,
-    windowGlass: false,
-    tilt: false,
-    surprises: true,
-    boardFx: true,
-    screenFx: true,
-    moveAnim: true,
-  };
-}
-
+const LOW = isLowDevice();
 const DEFAULTS: Settings = {
   sounds: true,
   legalMoves: true,
@@ -101,17 +78,15 @@ const DEFAULTS: Settings = {
   seasonIcon: true,
   ambience: false,
   performance: false,
-  // Every effect starts off, on every phone: the app never decides for the
-  // player what to show. The device recommendation is one tap away in Settings
-  // and nothing here is locked — each switch can be turned on.
-  weather: false,
-  sceneMotion: false,
-  windowGlass: false,
-  tilt: false,
-  surprises: false,
-  boardFx: false,
-  screenFx: false,
-  moveAnim: false,
+  weather: !LOW,
+  sceneMotion: !LOW,
+  windowGlass: !LOW,
+  tilt: !LOW,
+  surprises: true,
+  boardFx: true,
+  screenFx: true,
+  moveAnim: true,
+  effectsVersion: EFFECTS_VERSION,
 };
 
 const savedFx = readJson<Partial<Settings> & { effects?: boolean }>('p2pawn.settings', {});
@@ -129,6 +104,17 @@ if (savedFx.effects === false) {
   if (savedFx.boardFx === undefined) settings.boardFx = true;
 }
 delete (settings as { effects?: boolean }).effects;
+
+// Settings saved before this version had every effect off, and that was the
+// starting point rather than a choice. Once, the effects take the new starting
+// point; anything the player sets after that is kept.
+if ((savedFx.effectsVersion || 0) < EFFECTS_VERSION) {
+  EFFECT_KEYS.forEach((key) => {
+    settings[key] = DEFAULTS[key];
+  });
+  settings.effectsVersion = EFFECTS_VERSION;
+  writeJson('p2pawn.settings', settings);
+}
 
 export function saveSettings(patch: Partial<Settings>): void {
   Object.assign(settings, patch);
