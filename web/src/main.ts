@@ -10,6 +10,9 @@ import { isApp, onNative, takeLaunchUrl } from './app/platform.ts';
 import { finishLogin } from './net/lichess-api.ts';
 import { homeScreen } from './screens/home.ts';
 import { lichessScreen } from './screens/lichess.ts';
+import { friendsScreen } from './screens/friends.ts';
+import { threadScreen } from './screens/messages.ts';
+import { initNotify } from './app/notify.ts';
 import { toast } from './ui/widgets.ts';
 
 installLog();
@@ -33,6 +36,8 @@ onNative('open', (event) => openLink(event.url));
 
 applySeason();
 initEffects();
+// A new invite or friend message calls for attention, on any screen.
+initNotify((notice) => push(notice.kind === 'invite' ? friendsScreen() : threadScreen(notice.friend.id)));
 // If the phone starts to drop frames with effects on, the player is asked once.
 watchLag();
 // The sky moves on with the clock.

@@ -577,6 +577,36 @@ async function sendToFriend(friend: Friend, payload: object): Promise<boolean> {
   return sendToPub(friend.nostrPub, payload);
 }
 
+/** A game invite or a friend's message that has just come in. */
+export interface IncomingNotice {
+  kind: 'invite' | 'message';
+  friend: Friend;
+  /** The message text, or the game code for an invite. */
+  text: string;
+}
+
+const incomingListeners: Array<(notice: IncomingNotice) => void> = [];
+/** Only what was sent this recently is called for; older mail waiting on the relays is just listed. */
+const FRESH_FOR = 5 * 60 * 1000;
+
+/** Hears each new invite and message, so the app can call for attention. */
+export function onIncoming(listener: (notice: IncomingNotice) => void): void {
+  incomingListeners.push(listener);
+}
+
+function announce(notice: IncomingNotice, at: number): void {
+  const now = Date.now();
+  // A little clock skew between phones is allowed; anything far off is not called for.
+  if (now - at > FRESH_FOR || at > now + 60000) return;
+  incomingListeners.forEach((listener) => {
+    try {
+      listener(notice);
+    } catch (error) {
+      // A broken pop-up must never stop the invite or message being kept.
+    }
+  });
+}
+
 function addInvite(friend: Friend, id: string, rawCode: string, at: number): void {
   const code = normalizeCode(rawCode);
   if (!code || !id || seenHas('inv:' + id)) return;
@@ -586,6 +616,7 @@ function addInvite(friend: Friend, id: string, rawCode: string, at: number): voi
   if (data.invites.length > 10) data.invites.splice(0, data.invites.length - 10);
   save();
   emit();
+  announce({ kind: 'invite', friend, text: code }, at);
 }
 
 async function handleWrap(event: any): Promise<void> {
@@ -634,7 +665,9 @@ async function handleWrap(event: any): Promise<void> {
     if (!text || !id || seenHas('dm:' + id)) return;
     addSeen('dm:' + id);
     save();
-    pushMessage(friend, { id, mine: false, text, at: Number(payload.at) || Date.now(), via: 'mailbox' });
+    const at = Number(payload.at) || Date.now();
+    pushMessage(friend, { id, mine: false, text, at, via: 'mailbox' });
+    announce({ kind: 'message', friend, text }, at);
   }
 }
 
