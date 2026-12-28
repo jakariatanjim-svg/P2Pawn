@@ -3,6 +3,7 @@ import type { PieceSymbol, Square } from 'chess.js';
 import type { Controller } from '../play/controller.ts';
 import { PeerController } from '../play/peer.ts';
 import { VoiceChat, type VoiceState } from '../play/voice.ts';
+import { callFor, chime } from '../app/notify.ts';
 import { openWebViewUpdate } from '../app/platform.ts';
 import { formatClock, other, resultText, type Color } from '../chess/game.ts';
 import { BoardView, pieceUrl } from '../ui/board.ts';
@@ -85,8 +86,13 @@ export function gameScreen(ctl: Controller): Screen {
     peer.onChat = (text) => {
       chatLines.push({ mine: false, text });
       if (chatLines.length > 200) chatLines.shift();
-      if (chatList) paintChat();
-      else unreadChat++;
+      if (chatList) {
+        paintChat();
+        chime();
+      } else {
+        unreadChat++;
+        callFor('New chat: ' + text, 'Open chat', showChat);
+      }
       renderActions();
     };
     voice = new VoiceChat({
