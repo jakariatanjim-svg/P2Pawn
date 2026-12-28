@@ -1,0 +1,48 @@
+# Audio — Test (temporary timing run)
+#
+# Times the audio part of the current code only. It installs the packages and
+# bundles the two voice modules, voice.ts and voicelink.ts, to check that they
+# build. It does NOT open a browser, call any API, or build the APK, and it
+# publishes nothing.
+#
+# This workflow is removed again once the timing is read.
+name: Audio — Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/a974be26-p2pawn
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audio-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audio:
+    name: Audio
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Bundle the voice modules
+        run: |
+          npx esbuild web/src/play/voice.ts --bundle --format=esm --outfile=/tmp/voice.js
+          npx esbuild web/src/play/voicelink.ts --bundle --format=esm --outfile=/tmp/voicelink.js
+          ls -l /tmp/voice.js /tmp/voicelink.js
