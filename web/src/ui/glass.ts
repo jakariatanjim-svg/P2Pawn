@@ -6,7 +6,7 @@
 // touched. A bird sits on the spring sill. Now and then a visitor crosses any window,
 // once a day, and a tap catches it.
 import type { SeasonId } from '../app/season.ts';
-import { devicePreset } from '../app/device.ts';
+import { isLowDevice } from '../app/device.ts';
 import { h } from './dom.ts';
 import { burst, random } from './fx.ts';
 import { motionAllowed } from './weather.ts';
@@ -415,10 +415,9 @@ function pane(host: HTMLElement, before: Node, season: SeasonId): () => void {
   if (!width || !height) return () => {};
   const canvas = h('canvas', { class: 'glass', 'aria-hidden': 'true' });
   // Drawn at the screen's own density: the ice and its cracks are hairline
-  // detail, and one canvas pixel per CSS pixel turns them to mush. The older
-  // presets stop at 1.5 so a J7 still keeps its frame rate, and 1.5 is already
-  // twice the detail they had.
-  const density = Math.min(devicePreset() === 'normal' ? 2 : 1.5, window.devicePixelRatio || 1);
+  // detail, and one canvas pixel per CSS pixel turns them to mush. An older
+  // phone stops at 1.5 so it still keeps its frame rate.
+  const density = Math.min(isLowDevice() ? 1.5 : 2, window.devicePixelRatio || 1);
   canvas.width = Math.round(width * density);
   canvas.height = Math.round(height * density);
   canvas.style.width = width + 'px';
