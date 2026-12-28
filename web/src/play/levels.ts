@@ -6,6 +6,8 @@
 // limited that far, and else its own Skill Level. Nothing here fakes weakness
 // by playing a random move — a level must mean what it says.
 // The built-in Rodent stops at 800, so nothing under that is given a rating.
+import { readJson, writeJson } from '../app/store.ts';
+
 export const ENGINE_ELO_MIN = 800;
 /** The highest the built-in engine can be told to play; it clamps above this. */
 export const ENGINE_ELO_MAX = 2800;
@@ -88,6 +90,22 @@ export function resolveLevel(presetId: string, customElo: number | null): Resolv
   }
   const first = LEVEL_PRESETS[0];
   return resolve(first.id, null, first.elo, first.label, first.blurb);
+}
+
+const SETUP_KEY = 'p2pawn.computer-setup';
+
+/** The strength the player last picked. Every page that sets it reads and writes this one place. */
+export function savedStrength(): { presetId: string; customElo: number } {
+  const saved = readJson<{ levelPreset?: unknown; customElo?: unknown }>(SETUP_KEY, {});
+  const presetId = typeof saved.levelPreset === 'string' ? saved.levelPreset : 'intermediate';
+  const customElo = typeof saved.customElo === 'number' ? clampElo(saved.customElo) : 1200;
+  return { presetId, customElo };
+}
+
+/** Keeps the other saved fields of the setup, and changes only the strength. */
+export function saveStrength(presetId: string, customElo: number): void {
+  const saved = readJson<Record<string, unknown>>(SETUP_KEY, {});
+  writeJson(SETUP_KEY, Object.assign({}, saved, { levelPreset: presetId, customElo }));
 }
 
 export interface EngineResult {
