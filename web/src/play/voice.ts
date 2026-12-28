@@ -136,7 +136,9 @@ export class VoiceChat {
       }
     };
     pc.ontrack = (event) => {
-      this.audio.srcObject = event.streams[0];
+      // A microphone put on the call later arrives with no stream of its own,
+      // so the sound is given one here; otherwise the other phone is silent.
+      this.audio.srcObject = event.streams[0] || new MediaStream([event.track]);
       this.play();
     };
     pc.onconnectionstatechange = () => {
