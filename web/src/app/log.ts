@@ -134,6 +134,12 @@ export function installLog(): void {
   const ended = !previous || (previous.area === 'app' && previous.text === 'closed');
   record('app', 'started ' + APP_VERSION + ' (' + APP_COMMIT + ')' + (isApp ? ' in the app' : ' in a browser') + ' at ' + where);
   record('app', 'previous run ' + (ended ? 'closed cleanly' : 'did not close cleanly'));
+  // The Android version and the WebView engine tell apart the phones that
+  // sound different, so both are written once at every start.
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent || '';
+  const android = /Android [\d.]+/.exec(agent);
+  const engine = /Chrome\/[\d.]+/.exec(agent);
+  record('app', 'phone ' + (android ? android[0] : 'not Android') + ', web engine ' + (engine ? engine[0] : 'unknown'));
 
   (window as any).__p2pawnLog = record;
 
