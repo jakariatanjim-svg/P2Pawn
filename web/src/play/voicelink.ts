@@ -23,6 +23,8 @@ export type LinkVoiceState = 'off' | 'connecting' | 'on' | 'muted' | 'denied' | 
 export interface LinkVoiceOptions {
   send: (data: any, options?: { qos?: 0 | 1 }) => void;
   isHost: boolean;
+  /** Whether the call starts with the microphone shut. */
+  muted?: boolean;
   onState: (state: LinkVoiceState) => void;
 }
 
@@ -62,9 +64,14 @@ export class LinkVoice {
   /** Pieces waiting for the next message out. */
   private out: Uint8Array[] = [];
   private flushTimer = 0;
+  /** Counts every open and close, so a late answer from the device is given back. */
+  private micTurn = 0;
+  /** Wakes the sound on the next tap, when the page has not had one yet. */
+  private wake: (() => void) | null = null;
 
   constructor(opts: LinkVoiceOptions) {
     this.opts = opts;
+    this.muted = !!opts.muted;
   }
 
   private setState(state: LinkVoiceState): void {
@@ -92,22 +99,6 @@ export class LinkVoice {
     this.running = true;
     this.setState('connecting');
     const windowAny = window as any;
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
-      });
-    } catch (error) {
-      this.running = false;
-      if (!this.closed) this.setState(refused(error) ? 'denied' : 'failed');
-      return;
-    }
-    if (this.closed) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    this.stream = stream;
     const context = new AudioContext({ sampleRate: RATE });
     this.context = context;
 
@@ -127,27 +118,80 @@ export class LinkVoice {
     });
     this.encoder.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 1, bitrate: BITRATE });
 
-    this.source = context.createMediaStreamSource(stream);
     this.processor = context.createScriptProcessor(FRAME, 1, 1);
     this.started = Math.round(performance.now() * 1000);
     this.processor.onaudioprocess = (event: any) => this.mic(event);
     // The processor only runs while it reaches the speakers; nothing of it is
-    // heard, because the gain it is wired through is silent.
+    // heard, because the gain it is wired through is silent. The microphone
+    // itself is fed in only while it is open.
     const silent = context.createGain();
     silent.gain.value = 0;
-    this.source.connect(this.processor);
     this.processor.connect(silent);
     silent.connect(context.destination);
-    try {
-      await context.resume();
-    } catch (error) {
-      // A page that needs a tap resumes on the first one.
-    }
+    // A sound started with no tap yet stays suspended, and a suspended one
+    // neither hears nor plays. Waiting on resume() would hold the call forever,
+    // so it is asked now and again on each tap until it runs.
+    const wake = () => {
+      if (context.state !== 'running') void context.resume().catch(() => {});
+    };
+    this.wake = wake;
+    document.addEventListener('pointerdown', wake, true);
+    wake();
     if (this.closed) {
       this.cleanup();
       return;
     }
+    if (this.muted) {
+      this.setState('muted');
+      return;
+    }
+    await this.openMic();
+  }
+
+  /**
+   * Opens the microphone and feeds it to the encoder. Nothing is asked for
+   * while the call is shut, so the phone does not hold the microphone then.
+   */
+  private async openMic(): Promise<void> {
+    if (this.closed || !this.context || !this.processor || this.stream) return;
+    const turn = ++this.micTurn;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false,
+      });
+    } catch (error) {
+      if (this.closed || turn !== this.micTurn) return;
+      this.setState(refused(error) ? 'denied' : 'failed');
+      return;
+    }
+    // Shut or moved on while the microphone was being asked for: give it back.
+    if (this.closed || this.muted || turn !== this.micTurn || !this.context || !this.processor) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    this.stream = stream;
+    this.source = this.context.createMediaStreamSource(stream);
+    this.source.connect(this.processor);
     this.setState('on');
+  }
+
+  /** Lets go of the microphone: the track is stopped and nothing is read from it. */
+  private closeMic(): void {
+    this.micTurn++;
+    if (this.source) {
+      try {
+        this.source.disconnect();
+      } catch (error) {
+        // Already away.
+      }
+      this.source = null;
+    }
+    if (this.stream) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+    }
   }
 
   /** One piece of the microphone, squeezed and handed to the link. */
@@ -294,14 +338,14 @@ export class LinkVoice {
   /** Opens or closes the microphone; says which way, so a held button and a
       tapped one cannot disagree about it. */
   setMuted(muted: boolean): void {
-    if (!this.stream) return;
-    const tracks = this.stream.getAudioTracks();
-    if (!tracks.length) return;
     this.muted = muted;
-    tracks.forEach((track) => {
-      track.enabled = !muted;
-    });
-    this.setState(muted ? 'muted' : 'on');
+    if (!this.context) return;
+    if (muted) {
+      this.closeMic();
+      this.setState('muted');
+      return;
+    }
+    void this.openMic();
   }
 
   async restart(): Promise<void> {
@@ -321,6 +365,9 @@ export class LinkVoice {
     if (this.flushTimer) window.clearTimeout(this.flushTimer);
     this.flushTimer = 0;
     this.out = [];
+    if (this.wake) document.removeEventListener('pointerdown', this.wake, true);
+    this.wake = null;
+    this.closeMic();
     if (this.processor) {
       this.processor.onaudioprocess = null;
       try {
@@ -329,14 +376,6 @@ export class LinkVoice {
         // Already away.
       }
       this.processor = null;
-    }
-    if (this.source) {
-      try {
-        this.source.disconnect();
-      } catch (error) {
-        // Already away.
-      }
-      this.source = null;
     }
     if (this.encoder) {
       try {
@@ -353,10 +392,6 @@ export class LinkVoice {
         // Already closed.
       }
       this.decoder = null;
-    }
-    if (this.stream) {
-      this.stream.getTracks().forEach((track) => track.stop());
-      this.stream = null;
     }
     if (this.context) {
       const context = this.context;

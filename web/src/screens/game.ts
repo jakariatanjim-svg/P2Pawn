@@ -123,7 +123,7 @@ export function gameScreen(ctl: Controller): Screen {
     const started = peer.onStart;
     peer.onStart = () => {
       started();
-      if (voice && voiceState === 'off') void voice.start();
+      if (voice && voiceState === 'off') void voice.start(false);
     };
   }
 
@@ -891,7 +891,7 @@ export function gameScreen(ctl: Controller): Screen {
   return {
     el,
     onShow() {
-      if (peer && peer.peerReady() && voice && voiceState === 'off') void voice.start();
+      if (peer && peer.peerReady() && voice && voiceState === 'off') void voice.start(false);
       calmWeather(true);
       calmAmbience(true);
       clearFx(); // a surprise in full flight must not cross the board
