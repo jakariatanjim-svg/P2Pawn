@@ -157,6 +157,16 @@ function thock(ac: AudioContext, at: number, hz: number, loudness: number): void
   if (hz < 260) body(ac, at + 0.001, hz * 0.5 * pitch, level * 0.28, 0.11);
 }
 
+/** A short, soft two-note chime for a new message or invite. */
+export function playNotice(): void {
+  if (!settings.sounds) return;
+  const ac = audio();
+  if (!ac || !master) return;
+  const now = ac.currentTime;
+  ping(ac, now, 1046, 0.1, 0.22);
+  ping(ac, now + 0.13, 1318, 0.1, 0.34);
+}
+
 export function playSound(sound: Sound, piece?: PieceSymbol): void {
   if (!settings.sounds) return;
   const ac = audio();
