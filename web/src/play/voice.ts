@@ -2,6 +2,7 @@
 // encrypted link: the host sends the offer, the guest answers, and ICE
 // candidates follow the same way. Media goes phone to phone when their
 // networks allow a direct path, found with public STUN servers.
+import { record } from '../app/log.ts';
 import { requestMicPermission } from '../app/platform.ts';
 import { iceServers } from './turn.ts';
 import { LinkVoice } from './voicelink.ts';
@@ -41,6 +42,47 @@ async function capture(): Promise<MediaStream> {
     if (refused(error)) throw error;
     return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
   }
+}
+
+/**
+ * Writes down which road the sound took once the call is up: a direct path,
+ * a STUN-found one, or a relay. The stats name the candidate pair that is in use.
+ */
+function logPath(pc: RTCPeerConnection): void {
+  pc.getStats()
+    .then((report) => {
+      const byId = new Map<string, any>();
+      let pair: any = null;
+      report.forEach((item: any) => byId.set(item.id, item));
+      report.forEach((item: any) => {
+        if (item.type === 'transport' && item.selectedCandidatePairId) {
+          pair = byId.get(item.selectedCandidatePairId) || pair;
+        }
+      });
+      if (!pair) {
+        report.forEach((item: any) => {
+          if (item.type === 'candidate-pair' && item.nominated && item.state === 'succeeded') pair = item;
+        });
+      }
+      if (!pair) {
+        record('voice', 'connected, but the path is not reported');
+        return;
+      }
+      const local = byId.get(pair.localCandidateId) || {};
+      const remote = byId.get(pair.remoteCandidateId) || {};
+      record(
+        'voice',
+        'connected over ' +
+          (local.protocol || '?') +
+          ': this phone ' +
+          (local.candidateType || '?') +
+          ', the friend ' +
+          (remote.candidateType || '?'),
+      );
+    })
+    .catch(() => {
+      record('voice', 'connected, but the path could not be read');
+    });
 }
 
 /** How long a path is given to open before it is tried again. */
@@ -153,6 +195,7 @@ export class VoiceChat {
       if (pc.connectionState === 'connected') {
         this.restarts = 0;
         this.clearTimer();
+        logPath(pc);
         this.settle();
       } else if (pc.connectionState === 'disconnected') {
         // A short break often heals by itself; the watchdog waits before acting.
@@ -252,6 +295,7 @@ export class VoiceChat {
    */
   private useLink(): void {
     if (this.closed || this.link) return;
+    record('voice', 'no direct call; the sound goes over the game link');
     const link = new LinkVoice({
       send: (data, options) => this.opts.send(data, options),
       isHost: this.opts.isHost,
