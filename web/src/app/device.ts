@@ -1,25 +1,24 @@
-// Which preset this phone runs, and how much of the show it is asked for.
-// Every effect starts off, so a quiet phone stays quiet; the preset comes into
-// play when the player asks for "Reset to device recommendation" — a modern
-// phone then gets everything, an older one the cheap half, and the Galaxy J7
-// (SM-J700) its own tune. Every switch stays available on every phone, so
-// nothing is out of reach on an older one.
-export type Preset = 'normal' | 'light' | 'j7';
+// Whether this phone is one of the old ones the effects are judged for: the
+// 2015 Galaxy J7 family, or any Android before 7. Such a phone starts with the
+// heavy effects off and draws fewer particles. Every switch stays available,
+// so nothing is out of reach on an older phone.
 
-let cached: Preset | null = null;
+let cached: boolean | null = null;
 
-function detect(): Preset {
+function detect(): boolean {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
-  // The 2015 Galaxy J7 family — that hardware gets its own tune.
-  if (/SM-J700[A-Za-z0-9]*/.test(ua)) return 'j7';
+  if (/SM-J700[A-Za-z0-9]*/.test(ua)) return true;
   const android = /Android\s+(\d+)/.exec(ua);
-  // Android 7 and up open with the full show; older versions open quiet.
-  if (android && Number(android[1]) < 7) return 'light';
-  return 'normal';
+  return !!android && Number(android[1]) < 7;
 }
 
-/** The preset for this device, decided once. */
-export function devicePreset(): Preset {
+/** Whether this is an older phone, decided once. */
+export function isLowDevice(): boolean {
   if (cached === null) cached = detect();
   return cached;
+}
+
+/** How many particles a show draws: medium on an older phone, high on the rest. */
+export function particleScale(): number {
+  return isLowDevice() ? 0.6 : 1;
 }
