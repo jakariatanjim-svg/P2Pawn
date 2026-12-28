@@ -10,8 +10,7 @@ import { readJson, writeJson } from '../app/store.ts';
 import { TIME_CONTROLS, type Color, type TimeControl } from '../chess/game.ts';
 import { ComputerController, savedComputerGame, type Opponent } from '../play/computer.ts';
 import { enginesScreen } from './engines.ts';
-import { ENGINE_ELO_MAX, ENGINE_ELO_MIN, LEVEL_PRESETS, clampElo, resolveLevel } from '../play/levels.ts';
-import { maiaRating } from '../play/maia.ts';
+import { strengthPicker } from './strength.ts';
 import { gameScreen } from './game.ts';
 
 const KEY = 'p2pawn.computer-setup';
@@ -34,8 +33,6 @@ export function computerScreen(): Screen {
     me: 'w',
     tc: TIME_CONTROLS[3].value,
   });
-  let presetId = last.levelPreset;
-  let customElo = last.customElo === null ? 1200 : clampElo(last.customElo);
   let color: Color | 'random' = last.me;
   let tc: TimeControl | null = last.tc;
   const name = textInput(last.name, 'You');
@@ -43,57 +40,17 @@ export function computerScreen(): Screen {
   let opponent: Opponent = last.opponent === 'maia' && maiaInstalled ? 'maia' : 'rodent';
   const foeName = (): string => (opponent === 'maia' ? 'MAIA' : 'Rodent IV');
 
-  const detail = h('p', { class: 'computer-detail' });
-  function paintDetail(): void {
-    const level = resolveLevel(presetId, customElo);
-    const strength =
-      level.elo === null
-        ? 'Maximum strength'
-        : opponent === 'maia'
-          ? 'Elo ' + maiaRating(level) + ', human-like'
-          : 'Elo ' + level.rating;
-    setText(detail, strength + ' — ' + level.blurb);
-    if (customReadout) setText(customReadout, 'Set to ' + customElo + ' Elo.');
-  }
-
-  const customSlider = h('input', {
-    type: 'range',
-    min: String(ENGINE_ELO_MIN),
-    max: String(ENGINE_ELO_MAX),
-    step: '10',
-    value: String(customElo),
-    class: 'elo-slider',
-    'aria-label': 'Custom Elo',
-  }) as HTMLInputElement;
-  customSlider.addEventListener('input', () => {
-    customElo = clampElo(parseInt(customSlider.value, 10));
-    paintDetail();
-  });
-  const customReadout = h('p', { class: 'muted' });
-  const customField = field('Set Elo (' + ENGINE_ELO_MIN + '–' + ENGINE_ELO_MAX + ')', customSlider);
-  customField.appendChild(customReadout);
-  customField.style.display = presetId === 'custom' ? '' : 'none';
-
-  const levelOptions = LEVEL_PRESETS.map((preset) => ({ label: preset.label, value: preset.id }));
-  levelOptions.push({ label: 'Set Elo', value: 'custom' });
+  // The same strength setting as on the engines page.
+  const picker = strengthPicker(() => opponent);
 
   function start(): void {
     const me: Color = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
-    const level = resolveLevel(presetId, customElo);
-    writeJson(KEY, { opponent, levelPreset: presetId, customElo, name: name.value, me: color, tc });
+    const level = picker.level();
+    writeJson(KEY, Object.assign({}, readJson(KEY, {}), { opponent, name: name.value, me: color, tc }));
     replace(gameScreen(new ComputerController({ opponent, level, name: name.value.trim() || 'You', me, tc })));
   }
 
-  const levelSection = section(
-    foeName() + ' level',
-    chips<string>(levelOptions, presetId, (value) => {
-      presetId = value;
-      customField.style.display = value === 'custom' ? '' : 'none';
-      paintDetail();
-    }),
-    detail,
-    customField,
-  );
+  const levelSection = section(foeName() + ' level', picker.el);
   const loadNote = h('p', { class: 'muted' }, foeName() + ' loads only when the computer has to move.');
 
   const rodentChip = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'true' }, 'Rodent IV');
@@ -107,7 +64,7 @@ export function computerScreen(): Screen {
     maiaChip.classList.toggle('on', opponent === 'maia');
     rodentChip.setAttribute('aria-pressed', opponent === 'rodent' ? 'true' : 'false');
     maiaChip.setAttribute('aria-pressed', opponent === 'maia' ? 'true' : 'false');
-    paintDetail();
+    picker.refresh();
     const heading = levelSection.querySelector('h2');
     if (heading) setText(heading as HTMLElement, foeName() + ' level');
     setText(loadNote, foeName() + ' loads only when the computer has to move.');
@@ -169,11 +126,11 @@ export function computerScreen(): Screen {
       ),
     ),
   );
-  paintDetail();
 
   return {
     el,
     onShow() {
+      picker.refresh();
       // Coming back from Settings after downloading MAIA: ungrey its chip.
       // The selection itself stays whatever the player chose — no auto-pick.
       if (installedMaia()) {
