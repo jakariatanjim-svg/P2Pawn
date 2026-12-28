@@ -9,6 +9,8 @@ import { deleteMaia, downloadMaia, installedMaia, isApp, onNative } from '../app
 import { BUILT_IN_RODENT_VERSION } from '../play/rodent.ts';
 import { compareMaiaVersions, fetchMaiaRelease, type MaiaRelease } from '../play/maia.ts';
 import { ENGINE_ELO_MAX, ENGINE_ELO_MIN } from '../play/levels.ts';
+import { readJson } from '../app/store.ts';
+import { strengthPicker } from './strength.ts';
 
 type Tab = 'built' | 'maia';
 
@@ -163,6 +165,13 @@ export function enginesScreen(): Screen {
     }
   });
 
+  // The strength is shared with the before-match page. It reads the opponent
+  // saved there, since this page has no opponent choice of its own.
+  const picker = strengthPicker(() => {
+    const saved = readJson<{ opponent?: string }>('p2pawn.computer-setup', {});
+    return saved.opponent === 'maia' && installedMaia() ? 'maia' : 'rodent';
+  });
+
   const tabSlot = h('div', null);
   function paintTabs(): void {
     fill(tabSlot, [
@@ -197,7 +206,7 @@ export function enginesScreen(): Screen {
     'div',
     { class: 'screen' },
     header('Engines', pop),
-    h('main', { class: 'page' }, tabSlot, section('Engines on this phone', builtTab, maiaTab)),
+    h('main', { class: 'page' }, tabSlot, section('Engines on this phone', builtTab, maiaTab), section('Strength', picker.el)),
   );
   showTab();
 
@@ -205,6 +214,7 @@ export function enginesScreen(): Screen {
     el,
     onShow() {
       paintMaia();
+      picker.refresh();
       if (tab === 'maia') check();
     },
     destroy() {
