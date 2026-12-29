@@ -108,6 +108,7 @@ export function watchLag(): void {
   let first = 0;
   let strikes = 0;
   let asked = false;
+  let lastFrameLog = 0;
   let hidden = false;
   let busyUntil = 0;
 

@@ -51,6 +51,8 @@ export interface PeerSession {
   id: string;
   peerId: string;
   peerName: string;
+  /** The other phone's chosen picture, when it sent one. */
+  peerAvatar?: string;
   /** The other phone's public ID, when it sent one. */
   peerPub?: string;
   name: string;
@@ -83,6 +85,7 @@ export class PeerController extends Emitter implements Controller {
   private tc: TimeControl | null;
   private name: string;
   private peerName = 'Friend';
+  private peerAvatar = '';
   private id = hex(randomBytes(6));
   private peerId = '';
   private peerPub = '';
@@ -333,6 +336,7 @@ export class PeerController extends Emitter implements Controller {
       id: this.id,
       peerId: this.peerId,
       peerName: this.peerName,
+      peerAvatar: this.peerAvatar || undefined,
       peerPub: this.peerPub || undefined,
       name: this.name,
       hosting: this.hosting,
@@ -349,6 +353,7 @@ export class PeerController extends Emitter implements Controller {
     this.id = saved.id;
     this.peerId = saved.peerId;
     this.peerName = saved.peerName;
+    this.peerAvatar = validAvatar(saved.peerAvatar);
     this.peerAvatar = validAvatar(saved.peerAvatar);
     this.peerPub = saved.peerPub || '';
     this.hosting = saved.hosting;
@@ -371,7 +376,7 @@ export class PeerController extends Emitter implements Controller {
   private heartbeat(): void {
     if (this.closed) return;
     if (!this.started) {
-      if (!this.hosting) this.post({ t: 'join', name: this.name, pub: myPub() });
+      if (!this.hosting) this.post({ t: 'join', name: this.name, avatar: settings.avatar, pub: myPub() });
       return;
     }
     const silent = Date.now() - this.lastSeen > 13000;
@@ -444,6 +449,7 @@ export class PeerController extends Emitter implements Controller {
     const first = !this.started;
     this.peerId = message.from;
     this.peerName = String(message.name || 'Friend').slice(0, 24);
+    this.peerAvatar = validAvatar(message.avatar);
     this.peerPub = validPub(message.pub);
     this.lastSeen = Date.now();
     this.started = true;
@@ -469,6 +475,7 @@ export class PeerController extends Emitter implements Controller {
     const first = !this.started;
     this.peerId = message.from;
     this.peerName = String(message.host || 'Friend').slice(0, 24);
+    this.peerAvatar = validAvatar(message.avatar);
     this.peerPub = validPub(message.pub);
     this.lastSeen = Date.now();
     if (first || message.g > this.round) this.load(message.g, message.color, message.state);

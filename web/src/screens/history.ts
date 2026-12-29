@@ -201,6 +201,74 @@ export function historyScreen(): Screen {
     render();
   }
 
+  function matchRow(match: SavedMatch): HTMLElement {
+    const picked = chosen.indexOf(match.id) >= 0;
+    const tick = h('span', { class: 'tick' + (picked ? ' on' : '') });
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: 'match-row' + (picked ? ' picked' : ''),
+        onclick: () => (picking ? toggle(match.id) : push(matchScreen(match.id))),
+      },
+      picking ? tick : null,
+      h(
+        'span',
+        { class: 'match-main' },
+        h('span', { class: 'match-line' }, match.white + '  ·  ' + match.black),
+        h(
+          'span',
+          { class: 'match-meta' },
+          when(match.at) + ' · ' + match.mode + ' · ' + Math.ceil(match.plies / 2) + ' moves',
+        ),
+      ),
+      h(
+        'span',
+        { class: 'match-result' + (match.result === '1/2-1/2' ? ' draw' : '') },
+        match.result === '1/2-1/2' ? '½–½' : match.result,
+      ),
+    );
+  }
+
+  /** A long list paints a page at a time; scrolling near the end paints the next page. */
+  function paintRows(fresh: boolean): void {
+    if (listObserver) {
+      listObserver.disconnect();
+      listObserver = null;
+    }
+    if (fresh) {
+      fill(
+        listBox,
+        currentMatches.length
+          ? currentMatches.slice(0, shownCount).map(matchRow)
+          : [
+              h(
+                'p',
+                { class: 'muted' },
+                filter === 'all'
+                  ? 'No finished games yet. Play one through — to the end, or by resigning — and it will be kept here with its PGN.'
+                  : 'Nothing here for that filter yet.',
+              ),
+            ],
+      );
+    } else {
+      currentMatches.slice(shownCount - PAGE, shownCount).forEach((match) => {
+        listBox.insertBefore(matchRow(match), sentinel);
+      });
+    }
+    if (shownCount < currentMatches.length) {
+      listBox.appendChild(sentinel);
+      if (typeof IntersectionObserver !== 'undefined') {
+        listObserver = new IntersectionObserver((entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          shownCount += PAGE;
+          paintRows(false);
+        });
+        listObserver.observe(sentinel);
+      }
+    }
+  }
+
   function render(): void {
     fill(
       filterBar,

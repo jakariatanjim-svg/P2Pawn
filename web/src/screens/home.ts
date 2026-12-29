@@ -1,5 +1,5 @@
 // The first screen: the season outside, and how to play.
-import { fill, h } from '../ui/dom.ts';
+import { fill, h, setText } from '../ui/dom.ts';
 import { icon, type IconName } from '../ui/icons.ts';
 import { button, iconButton } from '../ui/widgets.ts';
 import { push, type Screen } from '../app/router.ts';

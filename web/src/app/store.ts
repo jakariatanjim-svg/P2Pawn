@@ -40,6 +40,7 @@ export interface Settings {
   table: TableMode;
   name: string;
   avatar: string; // the chosen profile picture's id, '' for the plain icon
+  banner: string; // the chosen profile banner's id, '' for none
   season: SeasonId | 'auto';
   seasonIcon: boolean;
   ambience: boolean; // the sound of the season

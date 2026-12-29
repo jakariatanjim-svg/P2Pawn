@@ -14,6 +14,7 @@ import { newRoomCode, normalizeCode } from './relay.ts';
 
 export interface FriendIdentity {
   name: string;
+  avatar: string; // my chosen picture's id, sent to friends; '' for none
   nostrSec: string;
   nostrPub: string;
 }
@@ -29,6 +30,7 @@ export interface FriendMessage {
 export interface Friend {
   id: string; // the friend's public key
   name: string;
+  avatar: string; // their chosen picture's id, '' when they never sent one
   nostrPub: string;
   addedAt: number;
   online: boolean;
@@ -101,6 +103,7 @@ function loadData(): Data {
     friends.push({
       id: pub,
       name: String(item.name || 'Friend').slice(0, 24),
+      avatar: avatarUrl(String(item.avatar || '')) ? String(item.avatar) : '',
       nostrPub: pub,
       addedAt: Number(item.addedAt) || Date.now(),
       online: false,
@@ -126,6 +129,7 @@ function loadData(): Data {
       kept.push({
         pub,
         name: String((item && item.name) || 'Friend').slice(0, 24),
+        avatar: avatarUrl(String((item && item.avatar) || '')) ? String(item.avatar) : '',
         at: Number(item && item.at) || Date.now(),
       });
     });
@@ -213,6 +217,7 @@ function addSeen(id: string): void {
 
 export function myIdentity(): FriendIdentity {
   if (settings.name) data.identity.name = settings.name.slice(0, 24);
+  data.identity.avatar = settings.avatar;
   return data.identity;
 }
 
@@ -337,7 +342,7 @@ export function outgoingRequests(): FriendRequest[] {
 }
 
 /** Notes a request from someone else, unless they are already a friend or were turned down. */
-function noteIncoming(pub: string, name: string, at: number): void {
+function noteIncoming(pub: string, name: string, at: number, avatar = ''): void {
   if (!/^[0-9a-f]{64}$/.test(pub)) return;
   if (pub === myIdentity().nostrPub) return;
   if (data.friends.some((friend) => friend.nostrPub === pub)) return;
@@ -377,7 +382,7 @@ export async function sendFriendRequest(parsed: { name?: string; nostrPub: strin
   }
   const again = data.outgoing.some((request) => request.pub === pub);
   if (!again) {
-    data.outgoing.push({ pub, name, at: Date.now() });
+    data.outgoing.push({ pub, name, avatar: '', at: Date.now() });
     trimRequests(data.outgoing);
     save();
     emit();
@@ -649,6 +654,7 @@ async function handleWrap(event: any): Promise<void> {
   }
   if (!payload || payload.v !== 1) return;
   const from = typeof payload.from === 'string' ? payload.from.slice(0, 24) : '';
+  const pic = avatarUrl(String(payload.avatar || '')) ? String(payload.avatar) : '';
   const friend = data.friends.find((item) => item.nostrPub === pub);
   if (!friend) {
     // A stranger can only be asking, or answering a request I sent. Anything
@@ -833,7 +839,7 @@ export async function sendFriendDm(friend: Friend, text: string): Promise<boolea
   const id = hex(randomBytes(8));
   const at = Date.now();
   pushMessage(friend, { id, mine: true, text: clean, at, via: friend.online ? 'online' : 'mailbox' });
-  return sendToFriend(friend, { v: 1, type: 'dm', id, text: clean, from: myIdentity().name, at });
+  return sendToFriend(friend, { v: 1, type: 'dm', id, text: clean, from: myIdentity().name, avatar: myIdentity().avatar, at });
 }
 
 /** Makes a fresh game code, ready to hand to sendInvite. */
