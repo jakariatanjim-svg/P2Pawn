@@ -1852,6 +1852,23 @@ input.code-input {
   bottom: 1px;
 }
 
+/* Square names on every square (d4 and the rest), when the player asks:
+   the edge labels step aside so nothing doubles up. */
+.coord.name {
+  display: none;
+  top: 2px;
+  left: 2px;
+}
+
+.board.all-coords .coord.name {
+  display: block;
+}
+
+.board.all-coords .coord.rank,
+.board.all-coords .coord.file {
+  display: none;
+}
+
 .ghost {
   position: absolute;
   z-index: 5;

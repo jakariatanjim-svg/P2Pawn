@@ -36,6 +36,7 @@ export type PieceSet = (typeof PIECE_SETS)[number];
 export interface Settings {
   sounds: boolean;
   legalMoves: boolean;
+  coordsEverywhere: boolean; // square names (d4) on every square, not only the edges
   pieces: PieceSet;
   table: TableMode;
   name: string;
@@ -79,6 +80,7 @@ const EFFECT_KEYS = ['weather', 'sceneMotion', 'windowGlass', 'tilt', 'surprises
 const DEFAULTS: Settings = {
   sounds: true,
   legalMoves: true,
+  coordsEverywhere: true,
   pieces: 'tatiana',
   table: 'face',
   name: '',

@@ -91,6 +91,8 @@ interface Cell {
   img: HTMLImageElement;
   rank: HTMLSpanElement | null;
   file: HTMLSpanElement | null;
+  /** The square's own name (d4), shown on every square when the player asks. */
+  name: HTMLSpanElement;
 }
 
 interface Drag {
@@ -129,7 +131,7 @@ export class BoardView {
     this.grid = h('div', { class: 'grid', role: 'group', 'aria-label': 'Chess board' });
     this.ghost = h('img', { class: 'ghost', alt: '' });
     this.ghost.style.display = 'none';
-    this.el = h('div', { class: 'board' }, this.grid, this.ghost);
+    this.el = h('div', { class: 'board' + (settings.coordsEverywhere ? ' all-coords' : '') }, this.grid, this.ghost);
     for (let i = 0; i < 64; i++) {
       const row = Math.floor(i / 8);
       const col = i % 8;
@@ -137,10 +139,11 @@ export class BoardView {
       img.style.display = 'none';
       const rank = col === 0 ? h('span', { class: 'coord rank' }) : null;
       const file = row === 7 ? h('span', { class: 'coord file' }) : null;
-      const el = h('div', { class: 'sq' }, h('div', { class: 'mark' }), rank, file, img, h('div', { class: 'dot' }));
+      const name = h('span', { class: 'coord name' });
+      const el = h('div', { class: 'sq' }, h('div', { class: 'mark' }), name, rank, file, img, h('div', { class: 'dot' }));
       el.style.left = col * 12.5 + '%';
       el.style.top = row * 12.5 + '%';
-      this.cells.push({ el, img, rank, file });
+      this.cells.push({ el, img, rank, file, name });
       this.grid.appendChild(el);
     }
     this.listen();
@@ -356,6 +359,7 @@ export class BoardView {
       if (cell.el.className !== name) cell.el.className = name;
       if (cell.rank) cell.rank.textContent = String(at.rank + 1);
       if (cell.file) cell.file.textContent = FILES[at.file];
+      cell.name.textContent = FILES[at.file] + (at.rank + 1);
       if (piece) {
         const url = pieceUrl(piece.color, piece.type);
         if (cell.img.getAttribute('src') !== url) cell.img.setAttribute('src', url);

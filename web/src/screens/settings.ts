@@ -167,6 +167,9 @@ export function settingsScreen(): Screen {
           ),
         ),
         toggle('Show possible moves', settings.legalMoves, (value) => saveSettings({ legalMoves: value })),
+        toggle('Coordinates on every square', settings.coordsEverywhere, (value) =>
+          saveSettings({ coordsEverywhere: value }),
+        ),
       ),
       section(
         'Season',
