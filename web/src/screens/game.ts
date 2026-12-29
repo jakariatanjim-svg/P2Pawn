@@ -357,7 +357,6 @@ export function gameScreen(ctl: Controller): Screen {
         actionButton('Back', 'back', () => nav.step(-1), first),
         actionButton('Next', 'next', () => nav.step(1), last),
         actionButton('End', 'last', () => nav.goTo(nav.total()), last),
-        actionButton('Copy FEN', 'copy', copyFen),
         actionButton('Moves', 'list', showMoves),
       );
       return;
@@ -392,7 +391,6 @@ export function gameScreen(ctl: Controller): Screen {
           ],
       peer ? microphoneButton() : null,
       peer ? actionButton(unreadChat ? 'Chat (' + unreadChat + ')' : 'Chat', 'message', showChat) : null,
-      actionButton('Copy FEN', 'copy', copyFen),
       actionButton('Moves', 'list', showMoves),
       actionButton('Settings', 'settings', showSettings),
     );
@@ -645,6 +643,7 @@ export function gameScreen(ctl: Controller): Screen {
           'div',
           { class: 'row end' },
           ctl.canUndo() ? button('Take back', takeBack, 'ghost', 'undo') : null,
+          button('Copy FEN', copyFen, 'ghost', 'copy'),
           button(
             'Copy PGN',
             () => {
