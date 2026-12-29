@@ -1275,6 +1275,7 @@ input.code-input {
   height: 40px;
   margin-right: 12px;
   border-radius: 14px;
+  overflow: hidden;
 }
 
 .avatar.w {
@@ -2717,6 +2718,85 @@ input.code-input {
   border-color: rgba(126, 214, 165, 0.55);
   box-shadow: 0 0 0 2px rgba(126, 214, 165, 0.16);
   color: var(--text);
+}
+
+.avatar img,
+.face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.me-row {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.me-face {
+  width: 56px;
+  height: 56px;
+  margin-right: 0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.me-who {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+
+.me-name {
+  font-weight: 600;
+}
+
+.avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.avatar-pick {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  height: 60px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--raised);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.avatar-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.avatar-pick.sel {
+  border-color: rgba(126, 214, 165, 0.9);
+  box-shadow: 0 0 0 2px rgba(126, 214, 165, 0.45);
 }
 
 .friend-who {

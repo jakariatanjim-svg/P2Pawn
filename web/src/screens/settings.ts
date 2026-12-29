@@ -11,6 +11,8 @@ import {
   type TableMode,
 } from '../app/store.ts';
 import { pieceUrl } from '../ui/board.ts';
+import { AVATARS, avatarLabel, avatarUrl } from '../app/avatars.ts';
+import { icon } from '../ui/icons.ts';
 import { visitorTotal } from '../ui/glass.ts';
 import { applySeason, currentFestival, currentSeason, currentSky, preview, SEASONS, type SeasonId } from '../app/season.ts';
 import { FESTIVALS, type FestivalId } from '../app/festivals.ts';
@@ -48,6 +50,51 @@ function setPreview(set: PieceSet): HTMLElement {
 
 export function settingsScreen(): Screen {
   const name = nameField();
+
+  /** The player's own picture: a preview on top, then every picture to choose from. */
+  const meFace = h('span', { class: 'face me-face' });
+  const meName = h('span', { class: 'me-name' });
+  const picks: Array<{ id: string; el: HTMLElement }> = [];
+
+  function paintMe(): void {
+    const url = avatarUrl(settings.avatar);
+    fill(meFace, url ? h('img', { src: url, alt: '' }) : icon('user', 28));
+    setText(meName, url ? avatarLabel(settings.avatar) : 'Plain icon');
+    picks.forEach((pick) => pick.el.classList.toggle('sel', pick.id === settings.avatar));
+  }
+
+  function tile(id: string, label: string, content: HTMLElement): HTMLElement {
+    const el = h(
+      'button',
+      {
+        type: 'button',
+        class: 'avatar-pick',
+        title: label,
+        onclick: () => {
+          saveSettings({ avatar: id });
+          paintMe();
+        },
+      },
+      content,
+    );
+    picks.push({ id, el });
+    return el;
+  }
+
+  const avatarGrid = h(
+    'div',
+    { class: 'avatar-grid' },
+    tile('', 'Plain icon', icon('user', 24)),
+    ...AVATARS.map((def) => tile(def.id, def.label, h('img', { src: avatarUrl(def.id), alt: def.label, loading: 'lazy' }))),
+  );
+  paintMe();
+
+  const meRow = h(
+    'div',
+    { class: 'me-row' },
+    meFace,
+    h('span', { class: 'me-who' }, meName, h('span', { class: 'muted' }, 'Profile picture')),
+  );
   const update = h('div', null);
   const seasonNow = h('p', { class: 'muted' });
 
@@ -141,7 +188,7 @@ export function settingsScreen(): Screen {
     h(
       'main',
       { class: 'page settings-page' },
-      section('You', name.el),
+      section('You', name.el, meRow, avatarGrid),
       section(
         'Sound',
         toggle('Sounds', settings.sounds, (value) => {

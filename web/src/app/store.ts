@@ -39,6 +39,7 @@ export interface Settings {
   pieces: PieceSet;
   table: TableMode;
   name: string;
+  avatar: string; // the chosen profile picture's id, '' for the plain icon
   season: SeasonId | 'auto';
   seasonIcon: boolean;
   ambience: boolean; // the sound of the season
@@ -69,6 +70,7 @@ const DEFAULTS: Settings = {
   pieces: 'tatiana',
   table: 'face',
   name: '',
+  avatar: '',
   season: 'auto',
   seasonIcon: true,
   ambience: false,

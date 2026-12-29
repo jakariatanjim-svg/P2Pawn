@@ -31,6 +31,7 @@ import { calmAmbience } from '../ui/ambience.ts';
 import { currentSeason } from '../app/season.ts';
 import { home, pop, type Screen } from '../app/router.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
+import { avatarUrl } from '../app/avatars.ts';
 import { copyText, keepScreenOn } from '../app/platform.ts';
 import { saveMatch } from '../app/history.ts';
 import { askToBeFriend, friendStateOf } from '../app/friend-request.ts';
@@ -193,12 +194,22 @@ export function gameScreen(ctl: Controller): Screen {
     return taken;
   }
 
+  /** The player's own bar wears the picture they picked; the other side keeps the plain icon. */
+  function paintBarAvatar(bar: PlayerBar, color: Color): void {
+    const mine = ctl.me === null || ctl.me === color;
+    const url = mine ? avatarUrl(settings.avatar) : '';
+    if (bar.avatar.dataset.pic === url) return;
+    bar.avatar.dataset.pic = url;
+    fill(bar.avatar, url ? h('img', { src: url, alt: '' }) : icon('user', 20));
+  }
+
   function renderPlayer(bar: PlayerBar, color: Color, taken: ReturnType<typeof captured>): void {
     const player = ctl.player(color);
     // The glasses are a class on the avatar, and this line rewrites that class
     // on every tick — so carry the smirk across the redraw instead of losing it.
     const pleased = bar.avatar.classList.contains('pleased');
     bar.avatar.className = 'avatar ' + color + (pleased ? ' pleased' : ''); // the circle shows which side they play
+    paintBarAvatar(bar, color);
     setText(bar.name, player.rating ? player.name + ' (' + player.rating + ')' : player.name);
     const lead = color === 'w' ? taken.lead : -taken.lead;
     const list = taken[color].slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
