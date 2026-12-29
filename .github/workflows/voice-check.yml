@@ -1,0 +1,40 @@
+# Voice Check (temporary)
+#
+# Runs the call settings from web/src/play/turn.ts in headless Chrome: which
+# relay servers hand out a path, and whether sound flows between two pages
+# over any path and over a relay only. Started by hand; publishes nothing.
+name: Voice Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  voice:
+    name: Voice
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the packages
+        run: npm ci
+
+      - name: Install Chrome for the check
+        run: |
+          npm install --no-save playwright-core@1.56.1
+          npx playwright-core install --with-deps chromium
+
+      - name: Run the voice check
+        run: node scripts/voice-check.mjs
