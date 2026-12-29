@@ -317,6 +317,12 @@ export function gameScreen(ctl: Controller): Screen {
     );
   }
 
+  /** Copy the position on screen as FEN, to paste into an engine or a site. */
+  function copyFen(): void {
+    copyText(ctl.game.fen());
+    toast('FEN copied');
+  }
+
   /** Whether the other player can be asked to be a friend during this game. */
   function friendStatus(): 'open' | 'requested' | 'friend' | 'none' {
     const key = ctl.friendKey ? ctl.friendKey() : '';
@@ -351,6 +357,7 @@ export function gameScreen(ctl: Controller): Screen {
         actionButton('Back', 'back', () => nav.step(-1), first),
         actionButton('Next', 'next', () => nav.step(1), last),
         actionButton('End', 'last', () => nav.goTo(nav.total()), last),
+        actionButton('Copy FEN', 'copy', copyFen),
         actionButton('Moves', 'list', showMoves),
       );
       return;
@@ -385,6 +392,7 @@ export function gameScreen(ctl: Controller): Screen {
           ],
       peer ? microphoneButton() : null,
       peer ? actionButton(unreadChat ? 'Chat (' + unreadChat + ')' : 'Chat', 'message', showChat) : null,
+      actionButton('Copy FEN', 'copy', copyFen),
       actionButton('Moves', 'list', showMoves),
       actionButton('Settings', 'settings', showSettings),
     );
