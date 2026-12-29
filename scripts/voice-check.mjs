@@ -140,6 +140,7 @@ async function call(browser, policy) {
 }
 
 const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH,
   args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
 });
 

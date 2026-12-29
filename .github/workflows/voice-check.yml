@@ -33,10 +33,15 @@ jobs:
       - name: Install the packages
         run: npm ci
 
-      - name: Install Chrome for the check
+      - name: Install the check library
+        run: npm install --no-save playwright-core@1.56.1
+
+      - name: Find the Chrome on the runner
         run: |
-          npm install --no-save playwright-core@1.56.1
-          npx playwright-core install --with-deps chromium
+          ls -l /usr/bin/google-chrome || true
+          /usr/bin/google-chrome --version || true
 
       - name: Run the voice check
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
         run: node scripts/voice-check.mjs
