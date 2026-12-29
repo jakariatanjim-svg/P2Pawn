@@ -1875,37 +1875,32 @@ input.code-input {
   text-align: center;
 }
 
-/* The opening the moves follow: a quiet pill under the status line. */
+/* The opening the moves follow: a quiet centred caption under the status line.
+   The name is never cut short; a long one wraps onto a second line. */
 .opening-chip {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 8px;
+  display: block;
   max-width: 100%;
-  margin: 0 auto 10px;
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel);
-  box-shadow: inset 0 1px 0 var(--edge);
+  margin: 0 auto 12px;
+  padding: 0 12px;
+  text-align: center;
 }
 
 .opening-label {
-  flex: none;
+  display: block;
+  margin-bottom: 2px;
   color: var(--text-3);
   font-size: 11px;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 .opening-name {
-  min-width: 0;
-  overflow: hidden;
+  display: block;
   color: var(--text);
-  font-family: var(--serif);
-  font-size: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 400 18px/1.25 var(--serif);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .notice {
