@@ -57,6 +57,17 @@ export interface Settings {
   performance: boolean;
   // Which starting choices the effects were saved with; see the migration below.
   effectsVersion?: number;
+  /** Effect choices saved when Performance mode went on, restored when it goes off. */
+  fxBeforePerf?: {
+    weather: boolean;
+    sceneMotion: boolean;
+    windowGlass: boolean;
+    tilt: boolean;
+    surprises: boolean;
+    boardFx: boolean;
+    screenFx: boolean;
+    moveAnim: boolean;
+  };
 }
 
 /** Bumped when the effects' starting choices change, so saved settings pick them up once. */
@@ -111,6 +122,32 @@ if ((savedFx.effectsVersion || 0) < EFFECTS_VERSION) {
   });
   settings.performance = false;
   settings.effectsVersion = EFFECTS_VERSION;
+  writeJson('p2pawn.settings', settings);
+}
+
+// Performance mode used to stop every effect at once. It now holds the heavy
+// sky effects and leaves the board ones on, keeping the player's own choices
+// aside (see setPerformanceMode in perf.ts). Phones that already had it on
+// pick the new preset up once, remembering what they had.
+if (settings.performance && !settings.fxBeforePerf) {
+  settings.fxBeforePerf = {
+    weather: settings.weather,
+    sceneMotion: settings.sceneMotion,
+    windowGlass: settings.windowGlass,
+    tilt: settings.tilt,
+    surprises: settings.surprises,
+    boardFx: settings.boardFx,
+    screenFx: settings.screenFx,
+    moveAnim: settings.moveAnim,
+  };
+  settings.weather = false;
+  settings.sceneMotion = false;
+  settings.windowGlass = false;
+  settings.tilt = false;
+  settings.surprises = false;
+  settings.boardFx = true;
+  settings.screenFx = true;
+  settings.moveAnim = true;
   writeJson('p2pawn.settings', settings);
 }
 

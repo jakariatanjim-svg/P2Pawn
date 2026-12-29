@@ -22,6 +22,7 @@ import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
 import { BUILT_IN_RODENT_VERSION } from '../play/rodent.ts';
 import { applyPerformance, applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
+import { setPerformanceMode } from '../app/perf.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { enginesScreen } from './engines.ts';
 import { logScreen } from './log-screen.ts';
@@ -157,25 +158,22 @@ export function settingsScreen(): Screen {
   );
   engineSection.id = 'settings-engine';
 
-  /** Held off in one press: the switches below keep their place and come back when this is turned off. */
+  /** A calm preset in one press: the switches below hold the preset while it is on, and the player's own choices come back when it goes off. */
   const performanceNote = (on: boolean): string =>
     on
-      ? 'Effects are held off. The switches below keep their place and come back the moment this is turned off.'
-      : 'Stops every effect at once, on a phone that lags.';
+      ? 'A calm preset: weather, sky motion and surprises off, board effects on. Your own choices come back when this is turned off.'
+      : 'Calms the sky and weather effects on a lagging phone; board effects stay on.';
   const performanceToggle = toggle(
     'Performance mode',
     settings.performance,
     (value) => {
-      // Only this one switch moves. The others keep what the player chose, and the
-      // page stays where it is: nothing is rebuilt.
-      saveSettings({ performance: value });
-      applyPerformance();
-      applyScreenFx();
-      applySeason();
+      // The preset is written into the switches themselves (see perf.ts), and
+      // the page stays where it is: nothing is rebuilt.
+      setPerformanceMode(value);
       syncAmbience();
       const note = performanceToggle.querySelector('small');
       if (note) note.textContent = performanceNote(value);
-      toast(value ? 'Effects are held off' : 'Effects are back');
+      toast(value ? 'Calm effects on' : 'All effects back');
     },
     performanceNote(settings.performance),
   );

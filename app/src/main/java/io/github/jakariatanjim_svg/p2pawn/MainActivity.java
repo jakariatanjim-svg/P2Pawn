@@ -85,6 +85,8 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(ground);
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        // Drawn by the GPU, so board animations stay smooth on cheaper phones.
+        web.setLayerType(WebView.LAYER_TYPE_HARDWARE, null);
         root.addView(web);
         setContentView(root);
         // Android 15 draws apps under the system bars; keep the page clear of them.

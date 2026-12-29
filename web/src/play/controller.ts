@@ -4,6 +4,8 @@ import type { Color, Game } from '../chess/game.ts';
 
 export interface Player {
   name: string;
+  /** The chosen picture's id, when the other side sent one. */
+  avatar?: string;
   rating?: number;
 }
 

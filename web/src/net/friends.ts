@@ -7,6 +7,7 @@
 // or on a call — with a short pairing code that expires in minutes.
 import nacl from 'tweetnacl';
 import { readJson, settings, writeJson } from '../app/store.ts';
+import { avatarUrl } from '../app/avatars.ts';
 import { hex, randomBytes, utf8Decode, utf8Encode } from '../app/util.ts';
 import { http, nativePublicId } from '../app/platform.ts';
 import { newRoomCode, normalizeCode } from './relay.ts';
@@ -46,6 +47,7 @@ export interface GameInvite {
 export interface FriendRequest {
   pub: string; // their public key
   name: string;
+  avatar: string; // their chosen picture's id, '' when none
   at: number;
 }
 
@@ -138,6 +140,7 @@ function loadData(): Data {
   return {
     identity: {
       name: String(identity.name || settings.name || 'Player').slice(0, 24),
+      avatar: String(identity.avatar || ''),
       nostrSec: String(identity.nostrSec || hex(randomBytes(32))),
       nostrPub: String(identity.nostrPub || '').toLowerCase(),
     },
@@ -341,11 +344,13 @@ function noteIncoming(pub: string, name: string, at: number): void {
   const declined = data.declined[pub];
   if (declined && Date.now() - declined < DECLINE_FOR) return;
   const known = data.incoming.find((request) => request.pub === pub);
+  const pic = avatarUrl(avatar) ? avatar : '';
   if (known) {
     known.at = at || Date.now();
     if (name && name !== 'Friend') known.name = name;
+    if (pic) known.avatar = pic;
   } else {
-    data.incoming.push({ pub, name: name || 'Friend', at: at || Date.now() });
+    data.incoming.push({ pub, name: name || 'Friend', avatar: pic, at: at || Date.now() });
     trimRequests(data.incoming);
   }
   save();
@@ -384,7 +389,7 @@ export async function sendFriendRequest(parsed: { name?: string; nostrPub: strin
 /** Yes to a request: the other phone is told, so both sides end up friends. */
 export function acceptRequest(pub: string, name?: string): Friend | null {
   const request = data.incoming.find((item) => item.pub === pub);
-  const friend = addFriend({ name: name || (request && request.name) || 'Friend', nostrPub: pub });
+  const friend = addFriend({ name: name || (request && request.name) || 'Friend', nostrPub: pub, avatar: request ? request.avatar : '' });
   if (!friend) return null;
   data.incoming = data.incoming.filter((item) => item.pub !== pub);
   data.outgoing = data.outgoing.filter((item) => item.pub !== pub);
@@ -410,13 +415,15 @@ export function cancelRequest(pub: string): void {
   emit();
 }
 
-export function addFriend(parsed: { name?: string; nostrPub: string }): Friend | null {
+export function addFriend(parsed: { name?: string; nostrPub: string; avatar?: string }): Friend | null {
   const pub = String(parsed.nostrPub || '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(pub)) return null;
   if (myIdentity().nostrPub && pub === myIdentity().nostrPub) return null;
+  const pic = avatarUrl(String(parsed.avatar || '')) ? String(parsed.avatar) : '';
   const existing = data.friends.find((friend) => friend.nostrPub === pub);
   if (existing) {
     if (parsed.name && parsed.name !== 'Friend') existing.name = parsed.name.slice(0, 24);
+    if (pic) existing.avatar = pic;
     save();
     emit();
     return existing;
@@ -424,6 +431,7 @@ export function addFriend(parsed: { name?: string; nostrPub: string }): Friend |
   const friend: Friend = {
     id: pub,
     name: (parsed.name || 'Friend').slice(0, 24),
+    avatar: pic,
     nostrPub: pub,
     addedAt: Date.now(),
     online: false,
@@ -647,9 +655,9 @@ async function handleWrap(event: any): Promise<void> {
     // else from someone who is not a friend is dropped.
     if (payload.type === 'request') {
       if (data.outgoing.some((request) => request.pub === pub)) acceptRequest(pub, from);
-      else noteIncoming(pub, from, Number(payload.at) || Date.now());
+      else noteIncoming(pub, from, Number(payload.at) || Date.now(), pic);
     } else if (payload.type === 'accept' && data.outgoing.some((request) => request.pub === pub)) {
-      addFriend({ name: from || 'Friend', nostrPub: pub });
+      addFriend({ name: from || 'Friend', nostrPub: pub, avatar: pic });
       data.outgoing = data.outgoing.filter((request) => request.pub !== pub);
       save();
       emit();
@@ -813,6 +821,7 @@ export async function sendInvite(friend: Friend, code: string): Promise<boolean>
     id: hex(randomBytes(8)),
     code,
     from: myIdentity().name,
+    avatar: myIdentity().avatar,
     at: Date.now(),
   });
 }

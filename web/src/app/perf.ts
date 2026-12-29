@@ -20,9 +20,40 @@ import { record } from './log.ts';
 import { applySeason } from './season.ts';
 import { saveSettings, settings } from './store.ts';
 
-/** Turns the one switch on or off and applies it where the app can see it. */
+/**
+ * Turns the one switch on or off. On holds a calm preset in the switches
+ * themselves — the heavy sky and weather effects off, the board effects on —
+ * with the player's own choices kept aside and restored when it goes off.
+ */
 export function setPerformanceMode(on: boolean): void {
-  saveSettings({ performance: on });
+  if (on !== settings.performance) {
+    if (on) {
+      saveSettings({
+        performance: true,
+        fxBeforePerf: {
+          weather: settings.weather,
+          sceneMotion: settings.sceneMotion,
+          windowGlass: settings.windowGlass,
+          tilt: settings.tilt,
+          surprises: settings.surprises,
+          boardFx: settings.boardFx,
+          screenFx: settings.screenFx,
+          moveAnim: settings.moveAnim,
+        },
+        weather: false,
+        sceneMotion: false,
+        windowGlass: false,
+        tilt: false,
+        surprises: false,
+        boardFx: true,
+        screenFx: true,
+        moveAnim: true,
+      });
+    } else {
+      const prior = settings.fxBeforePerf;
+      saveSettings({ performance: false, ...(prior || {}), fxBeforePerf: undefined });
+    }
+  }
   applyPerformance();
   applyScreenFx();
   applySeason();
@@ -143,7 +174,7 @@ export function watchLag(): void {
         );
         confirmDialog(
           'The game is lagging',
-          'The picture has been stuck for the last few seconds, so taps land late. Turn on performance mode? Every effect stops at once, and nothing about your game changes.',
+          'The picture has been stuck for the last few seconds, so taps land late. Turn on performance mode? The sky, weather and surprises stop; board effects stay, and nothing about your game changes.',
           'Turn on',
         ).then((ok) => {
           record('lag', ok ? 'performance mode turned on' : 'performance mode left off');

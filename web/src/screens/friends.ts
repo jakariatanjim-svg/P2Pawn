@@ -5,6 +5,7 @@ import { fill, h, setText } from '../ui/dom.ts';
 import { button, confirmDialog, header, iconButton, textInput, toast } from '../ui/widgets.ts';
 import { pop, push, type Screen } from '../app/router.ts';
 import { copyText, openWebViewUpdate, shareText } from '../app/platform.ts';
+import { avatarUrl } from '../app/avatars.ts';
 import { icon } from '../ui/icons.ts';
 import {
   acceptRequest,
@@ -44,9 +45,14 @@ function formatPairCode(code: string): string {
   return code.slice(0, 4) + '-' + code.slice(4);
 }
 
-function face(name: string, online: boolean): HTMLElement {
+function face(name: string, online: boolean, avatar = ''): HTMLElement {
   const trimmed = name.trim();
-  return h('span', { class: 'face' + (online ? ' on' : '') }, trimmed ? trimmed.slice(0, 1).toUpperCase() : '?');
+  const url = avatarUrl(avatar);
+  return h(
+    'span',
+    { class: 'face' + (online ? ' on' : '') },
+    url ? h('img', { src: url, alt: '' }) : trimmed ? trimmed.slice(0, 1).toUpperCase() : '?',
+  );
 }
 
 export function friendsScreen(): Screen {
@@ -228,7 +234,7 @@ export function friendsScreen(): Screen {
         h(
           'div',
           { class: 'friend-row' },
-          face(request.name, false),
+          face(request.name, false, request.avatar),
           h(
             'span',
             { class: 'friend-who' },

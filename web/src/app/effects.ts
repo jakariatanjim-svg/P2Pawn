@@ -14,35 +14,36 @@ export function syncAppIcon(): void {
   setSeasonIcon(settings.seasonIcon ? currentSeason().id : 'spring');
 }
 
-// Each kind of show has its own switch. Performance mode sits above all of them
-// and turns every one off.
+// Each kind of show has its own switch. Performance mode holds a calm preset
+// of those switches (see setPerformanceMode in perf.ts) instead of sitting
+// above them, so what each helper checks is simply its own switch.
 
 /** The painted sky moves on its own: the sun and moon, the clouds, the trees. */
 export function sceneMotionOn(): boolean {
-  return settings.sceneMotion && !settings.performance && motionAllowed();
+  return settings.sceneMotion && motionAllowed();
 }
 
 /** The window in front of the sky: rain, drops and wiping them away. */
 export function windowOn(): boolean {
-  return settings.windowGlass && !settings.performance && motionAllowed();
+  return settings.windowGlass && motionAllowed();
 }
 
 /** The hero picture leans a little as the phone tilts. */
 export function tiltOn(): boolean {
-  return settings.tilt && !settings.performance && motionAllowed();
+  return settings.tilt && motionAllowed();
 }
 
 export function surprisesOn(): boolean {
-  return settings.surprises && !settings.performance && motionAllowed();
+  return settings.surprises && motionAllowed();
 }
 
 export function boardFxOn(): boolean {
-  return settings.boardFx && !settings.performance && motionAllowed();
+  return settings.boardFx && motionAllowed();
 }
 
 /** Screen transitions follow their own switch, whatever the device. */
 export function applyScreenFx(): void {
-  if (document.body) document.body.classList.toggle('no-screen-anim', settings.performance || !settings.screenFx);
+  if (document.body) document.body.classList.toggle('no-screen-anim', !settings.screenFx);
 }
 
 let timer = 0;
@@ -72,11 +73,11 @@ function schedule(wait: number): void {
 }
 
 /**
- * One switch for a laggy phone: no weather, no surprises, no board effects, no
- * transitions, no season sound — and a class that stops every CSS animation.
+ * The calm preset for a laggy phone lives in the switches themselves (see
+ * setPerformanceMode in perf.ts): the sky and weather effects are off, the
+ * board ones stay. Here the season sound rests and the surprise timer stops.
  */
 export function applyPerformance(): void {
-  if (document.body) document.body.classList.toggle('perf-mode', settings.performance);
   if (settings.performance) {
     window.clearTimeout(timer);
     clearFx();

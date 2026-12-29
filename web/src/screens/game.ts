@@ -194,10 +194,10 @@ export function gameScreen(ctl: Controller): Screen {
     return taken;
   }
 
-  /** The player's own bar wears the picture they picked; the other side keeps the plain icon. */
+  /** Each bar wears that side's picture when it sent one; otherwise the plain icon. */
   function paintBarAvatar(bar: PlayerBar, color: Color): void {
     const mine = ctl.me === null || ctl.me === color;
-    const url = mine ? avatarUrl(settings.avatar) : '';
+    const url = mine ? avatarUrl(settings.avatar) : avatarUrl(ctl.player(color).avatar || '');
     if (bar.avatar.dataset.pic === url) return;
     bar.avatar.dataset.pic = url;
     fill(bar.avatar, url ? h('img', { src: url, alt: '' }) : icon('user', 20));

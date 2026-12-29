@@ -4,6 +4,7 @@ import { fill, h, setText } from '../ui/dom.ts';
 import { button, header, iconButton, textInput, toast } from '../ui/widgets.ts';
 import { pop, push, type Screen } from '../app/router.ts';
 import { readJson, writeJson } from '../app/store.ts';
+import { avatarUrl } from '../app/avatars.ts';
 import {
   friendList,
   onFriendsChange,
@@ -57,7 +58,8 @@ function initial(name: string): string {
 }
 
 function avatarFor(friend: Friend): HTMLElement {
-  return h('span', { class: 'face' + (friend.online ? ' on' : '') }, initial(friend.name));
+  const url = avatarUrl(friend.avatar || '');
+  return h('span', { class: 'face' + (friend.online ? ' on' : '') }, url ? h('img', { src: url, alt: '' }) : initial(friend.name));
 }
 
 /** One chat in the inbox. */

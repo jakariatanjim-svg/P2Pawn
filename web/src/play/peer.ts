@@ -9,6 +9,8 @@ import { Game, other, type Color, type Result, type SavedGame, type TimeControl 
 import type { Link, LinkState } from '../net/link.ts';
 import { hex, randomBytes } from '../app/util.ts';
 import { myIdentity } from '../net/friends.ts';
+import { settings } from '../app/store.ts';
+import { avatarUrl } from '../app/avatars.ts';
 import { confirmDialog, toast } from '../ui/widgets.ts';
 
 /** My public ID, sent so the other phone can ask to be friends. */
@@ -24,6 +26,12 @@ function myPub(): string {
 function validPub(value: unknown): string {
   const text = String(value || '').toLowerCase();
   return /^[0-9a-f]{64}$/.test(text) ? text : '';
+}
+
+/** Keeps only a picture id from our own set; anything else counts as none. */
+function validAvatar(value: unknown): string {
+  const text = String(value || '');
+  return avatarUrl(text) ? text : '';
 }
 
 export interface PeerOptions {
@@ -341,6 +349,7 @@ export class PeerController extends Emitter implements Controller {
     this.id = saved.id;
     this.peerId = saved.peerId;
     this.peerName = saved.peerName;
+    this.peerAvatar = validAvatar(saved.peerAvatar);
     this.peerPub = saved.peerPub || '';
     this.hosting = saved.hosting;
     this.started = saved.started;
@@ -448,6 +457,7 @@ export class PeerController extends Emitter implements Controller {
       t: 'start',
       to: this.peerId,
       host: this.name,
+      avatar: settings.avatar,
       pub: myPub(),
       color: other(this.me),
       state: this.game.snapshot(),
