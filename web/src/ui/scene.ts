@@ -113,24 +113,82 @@ function bird(color: string, flapDur: number, phase: number, amp: number): strin
   return `<g>${farWing}${nearWing}${body}</g>`;
 }
 
-/** A loose skein crossing the sky: a leader ahead, the rest trailing in two
- *  arms, each bird bobbing and flapping at its own pace — a few just gliding —
- *  the whole flock carried slowly along so the scene is never quite still. */
-function birds(x: number, y: number, count: number, color: string, seed: number, dir = 1, opacity = 0.8): string {
+type Formation = 'skein' | 'echelon' | 'stream' | 'arc';
+
+/** A flock crossing the sky, shaped by the season it belongs to: geese in a
+ *  curved skein, a diagonal echelon, a loose stream, a distant murmuration
+ *  arc. Each bird keeps its own place, size and pace, but the flap travels
+ *  down the line like a wave, the outer birds bank a little into the turn,
+ *  and the tail of the flock falls back and fades — near, far, and the
+ *  whole flock drifting slowly on so the scene is never quite still. */
+function birds(
+  x: number,
+  y: number,
+  count: number,
+  color: string,
+  seed: number,
+  dir = 1,
+  opacity = 0.8,
+  formation: Formation = 'skein',
+): string {
   const next = seeded(seed);
   let out = '';
   for (let i = 0; i < count; i++) {
-    const step = Math.ceil(i / 2);
-    const arm = i === 0 ? 0 : i % 2 ? 1 : -1;
-    const bx = x - dir * step * 13 + (next() - 0.5) * 4;
-    const by = y + arm * step * 4.6 + (next() - 0.5) * 3;
-    const s = (1.55 - step * 0.07) * (0.9 + next() * 0.25);
+    let bx = x;
+    let by = y;
+    let s = 1;
+    let bank = 0;
+    let fade = 1;
+    let phase = next() * 0.35;
+    let flapDur = 1.4 + next() * 1.1;
+    if (formation === 'skein') {
+      // Leader ahead, two swept-back arms curving gently away behind.
+      const step = Math.ceil(i / 2);
+      const arm = i === 0 ? 0 : i % 2 ? 1 : -1;
+      bx = x - dir * (step * 12 + step * step * 0.85) + (next() - 0.5) * 4;
+      by = y + arm * (step * 4.3 + step * step * 0.18) + (next() - 0.5) * 3;
+      s = Math.max(0.72, 1.55 - step * 0.09) * (0.9 + next() * 0.25);
+      bank = arm * 4.5;
+      fade = Math.max(0.6, 1 - step * 0.07);
+      phase += i * 0.42;
+    } else if (formation === 'echelon') {
+      // One bird after another down a soft diagonal, shrinking astern.
+      bx = x - dir * (i * 11.5 + i * i * 0.35) + (next() - 0.5) * 3;
+      by = y + i * 4.8 + i * i * 0.12 + (next() - 0.5) * 2.5;
+      s = Math.max(0.75, 1.45 - i * 0.08) * (0.9 + next() * 0.25);
+      bank = 3.5;
+      fade = Math.max(0.65, 1 - i * 0.06);
+      phase += i * 0.4;
+    } else if (formation === 'stream') {
+      // A loose river of birds along a shallow curve, the front ones
+      // fullest and biggest, the tail thinning into the distance.
+      const mid = (count - 1) / 2;
+      const ahead = (i - mid) * dir;
+      const span = Math.max(1, mid);
+      bx = x + dir * (i - mid) * 12.5 + (next() - 0.5) * 6;
+      by = y + (i - mid) * 1.6 + Math.sin(i * 0.85) * 3 + (next() - 0.5) * 4;
+      s = (0.95 + 0.3 * (ahead / span)) * (0.85 + next() * 0.3);
+      bank = dir * 3;
+      fade = Math.max(0.55, 1 - Math.abs(i - mid) * 0.07);
+      phase += i * 0.38;
+    } else {
+      // 'arc' — a far-off murmuration: tiny birds along a crescent,
+      // banking with the curve, each flickering to its own rhythm.
+      const t = count > 1 ? i / (count - 1) - 0.5 : 0;
+      bx = x + dir * t * 64 + (next() - 0.5) * 5;
+      by = y - (1 - Math.pow(2 * t, 2)) * 9 + (next() - 0.5) * 3;
+      s = (0.55 + next() * 0.3) * (1 - Math.abs(t) * 0.3);
+      bank = -dir * t * 20;
+      fade = Math.max(0.55, 1 - Math.abs(t) * 0.5);
+      phase += next() * 1.6;
+      flapDur = 0.9 + next() * 0.5;
+    }
     const amp = next() < 0.3 ? 0.35 : 1; // a few birds just glide
     const bob = 1.1 + next() * 0.9;
     out +=
-      `<g transform="translate(${n(bx)} ${n(by)}) scale(${n(dir * s)} ${n(s)})">` +
+      `<g opacity="${n(fade)}" transform="translate(${n(bx)} ${n(by)}) rotate(${n(bank)}) scale(${n(dir * s)} ${n(s)})">` +
       `<animateTransform attributeName="transform" additive="sum" type="translate" values="0 0;0 ${n(-bob)};0 0" dur="${n(1.9 + next() * 1.3)}s" begin="${n(-next() * 2)}s" repeatCount="indefinite"/>` +
-      bird(color, 1.4 + next() * 1.1, next() * 2, amp) +
+      bird(color, flapDur, phase, amp) +
       `</g>`;
   }
   return `<g opacity="${opacity}">${drift(dir * 26, 26 + count * 2)}${out}</g>`;
@@ -372,9 +430,10 @@ function winter(): string {
     sun('w-halo', 266, 62, 54, '#fff0c8', 15, '#fff5d8') +
     cloud(40, 42, 1.5, '#e8eef4', 0.85, drift(14, 31)) +
     cloud(238, 26, 1.1, '#dfe8f0', 0.8, drift(-11, 37)) +
-    // Winter visitors: dark against the pale sky, a loose line of them.
+    // Winter visitors: dark against the pale sky — a skein crossing, and
+    // a small echelon trailing behind its leader.
     birds(64, 44, 5, '#3d5470', 311, 1, 0.85) +
-    birds(238, 62, 3, '#4a6180', 407, -1, 0.7) +
+    birds(238, 62, 3, '#4a6180', 407, -1, 0.7, 'echelon') +
     snow +
     hills(110, 20, '#b9cbd9', 31, 'opacity="0.85"') +
     treeline(124, '#92a8bb', 3, 'opacity="0.75"') +
@@ -424,6 +483,8 @@ function spring(): string {
     sun('s-halo', 96, 66, 58, '#fff1c0', 17, '#fff2c6') +
     cloud(210, 36, 1.3, '#fff1dc', 0.9, drift(16, 27)) +
     cloud(40, 58, 0.9, '#ffe9d2', 0.85, drift(-12, 33)) +
+    // Small birds streaming home over the blossom.
+    birds(168, 30, 5, '#7c4a34', 613, 1, 0.8, 'stream') +
     hills(102, 15, '#c9dd9f', 37) +
     farFlowers +
     shape('M0 132 C60 108 122 112 184 128 S300 108 360 122 V200 H0 Z', '#adc474') +
@@ -447,6 +508,8 @@ function summer(): string {
     sun('g-halo', 250, 66, 100, '#fff2b4', 27, '#fff2c0') +
     cloud(52, 30, 1.2, '#fff4e0', 0.9, drift(15, 29)) +
     cloud(300, 18, 0.8, '#ffeeda', 0.85, drift(-10, 35)) +
+    // A far-off flock turning high over the heat, barely there.
+    birds(155, 25, 7, '#8a4520', 719, 1, 0.55, 'arc') +
     hills(108, 18, '#cf8652', 43, 'opacity="0.8"') +
     treeline(128, '#a94f28', 21, 'opacity="0.85"') +
     glow('g-heat', 180, 142, 210, 12, '#ffd9a0', 0.32, drift(18, 29)) +
@@ -492,6 +555,8 @@ function monsoon(): string {
     cloud(16, 30, 2.1, '#2d4156', 1, drift(16, 19)) +
     cloud(142, 20, 2.5, '#394f68', 1, drift(-14, 23)) +
     cloud(268, 46, 1.7, '#2a3c51', 1, drift(12, 17)) +
+    // Three birds beating low home through the rain.
+    birds(74, 70, 3, '#101c26', 823, 1, 0.85, 'echelon') +
     hills(106, 16, '#33524a', 47, 'opacity="0.8"') +
     glow('m-mist1', 160, 124, 210, 11, '#cfe0e2', 0.5, drift(-22, 27)) +
     treeline(122, '#24463e', 5) +
@@ -537,6 +602,9 @@ function autumn(): string {
     cloud(36, 54, 1.6, '#ffffff', 0.96, drift(22, 29)) +
     cloud(190, 34, 1.2, '#ffffff', 0.92, drift(-18, 33)) +
     cloud(286, 78, 0.9, '#ffffff', 0.88, drift(12, 23)) +
+    // Cranes migrating in a broad skein, and a second far flock beyond.
+    birds(92, 40, 6, '#2f4356', 929, 1, 0.9) +
+    birds(288, 32, 6, '#547086', 1031, -1, 0.5, 'arc') +
     hills(110, 17, '#9dc49c', 59, 'opacity="0.85"') +
     treeline(128, '#5a8d69', 9) +
     glow('a-mist', 170, 134, 205, 10, '#eaf6ff', 0.45, drift(24, 33)) +
@@ -571,7 +639,8 @@ function lateAutumn(): string {
     cloud(250, 34, 1.2, '#ffe9c4', 0.9, drift(13, 31)) +
     cloud(60, 52, 0.8, '#ffdcb0', 0.85, drift(-10, 37)) +
     hills(106, 17, '#bd9059', 71, 'opacity="0.85"') +
-    line('M168 58 q6 -6 11 0 q5 -6 11 0 M196 44 q5 -5 9 0 q4 -5 9 0 M214 66 q5 -5 9 0 q4 -5 9 0', '#5c2f18', 1.6) +
+    // Homeward birds in echelon, silhouetted against the low golden sky.
+    birds(232, 50, 6, '#472613', 113, -1, 0.9, 'echelon') +
     treeline(124, '#8c5c2b', 13) +
     glow('h-mist1', 170, 140, 205, 11, '#ffedca', 0.45, drift(-20, 29)) +
     hut(262, 146, 30, '#7a4c22', '#5d3717') +
