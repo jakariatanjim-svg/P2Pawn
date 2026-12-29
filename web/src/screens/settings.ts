@@ -1,7 +1,7 @@
 // Preferences, updates and credits.
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, group, header, section, toast, toggle } from '../ui/widgets.ts';
-import { pop, push, replace, type Screen } from '../app/router.ts';
+import { pop, push, type Screen } from '../app/router.ts';
 import { APP_COMMIT, APP_VERSION, installedMaia, isApp, openUrl } from '../app/platform.ts';
 import {
   PIECE_SETS,
@@ -110,37 +110,27 @@ export function settingsScreen(): Screen {
   );
   engineSection.id = 'settings-engine';
 
-  /** The one switch that turns every other one off, so it stands apart. */
+  /** Held off in one press: the switches below keep their place and come back when this is turned off. */
+  const performanceNote = (on: boolean): string =>
+    on
+      ? 'Effects are held off. The switches below keep their place and come back the moment this is turned off.'
+      : 'Stops every effect at once, on a phone that lags.';
   const performanceToggle = toggle(
     'Performance mode',
     settings.performance,
     (value) => {
-      if (value) {
-        saveSettings({
-          performance: true,
-          weather: false,
-          sceneMotion: false,
-          windowGlass: false,
-          tilt: false,
-          surprises: false,
-          boardFx: false,
-          screenFx: false,
-          moveAnim: false,
-          ambience: false,
-        });
-      } else {
-        saveSettings({ performance: false });
-      }
+      // Only this one switch moves. The others keep what the player chose, and the
+      // page stays where it is: nothing is rebuilt.
+      saveSettings({ performance: value });
       applyPerformance();
       applyScreenFx();
       applySeason();
       syncAmbience();
-      replace(settingsScreen());
-      toast(value ? 'Every effect is off now' : 'Effects are back');
+      const note = performanceToggle.querySelector('small');
+      if (note) note.textContent = performanceNote(value);
+      toast(value ? 'Effects are held off' : 'Effects are back');
     },
-    settings.performance
-      ? 'Every effect is off. Turning one on below leaves this mode.'
-      : 'Stops every effect at once, on a phone that lags.',
+    performanceNote(settings.performance),
   );
   performanceToggle.classList.add('master');
 
@@ -159,7 +149,7 @@ export function settingsScreen(): Screen {
           syncAmbience();
         }),
         toggle('Season sounds', settings.ambience, (value) => {
-          saveSettings({ ambience: value, performance: value ? false : settings.performance });
+          saveSettings({ ambience: value });
           applyPerformance();
           syncAmbience();
         }),
@@ -270,12 +260,12 @@ export function settingsScreen(): Screen {
         group(
           'On the home screen',
           toggle('Sky weather', settings.weather, (value) => {
-            saveSettings({ weather: value, performance: value ? false : settings.performance });
+            saveSettings({ weather: value });
             applyPerformance();
             applySeason();
           }),
           toggle('Moving scenery', settings.sceneMotion, (value) => {
-            saveSettings({ sceneMotion: value, performance: value ? false : settings.performance });
+            saveSettings({ sceneMotion: value });
             applyPerformance();
             applySeason();
           }),
@@ -283,7 +273,7 @@ export function settingsScreen(): Screen {
             'Window glass',
             settings.windowGlass,
             (value) => {
-              saveSettings({ windowGlass: value, performance: value ? false : settings.performance });
+              saveSettings({ windowGlass: value });
               applyPerformance();
               applySeason();
             },
@@ -293,7 +283,7 @@ export function settingsScreen(): Screen {
             'Tilt follow',
             settings.tilt,
             (value) => {
-              saveSettings({ tilt: value, performance: value ? false : settings.performance });
+              saveSettings({ tilt: value });
               applyPerformance();
               applySeason();
             },
@@ -303,25 +293,25 @@ export function settingsScreen(): Screen {
         group(
           'In play',
           toggle('Board effects', settings.boardFx, (value) => {
-            saveSettings({ boardFx: value, performance: value ? false : settings.performance });
+            saveSettings({ boardFx: value });
             applyPerformance();
           }),
           toggle(
             'Piece movement',
             settings.moveAnim,
             (value) => {
-              saveSettings({ moveAnim: value, performance: value ? false : settings.performance });
+              saveSettings({ moveAnim: value });
               applyPerformance();
             },
             'Pieces glide to their square.',
           ),
           toggle('Screen transitions', settings.screenFx, (value) => {
-            saveSettings({ screenFx: value, performance: value ? false : settings.performance });
+            saveSettings({ screenFx: value });
             applyPerformance();
             applyScreenFx();
           }),
           toggle('Season surprises', settings.surprises, (value) => {
-            saveSettings({ surprises: value, performance: value ? false : settings.performance });
+            saveSettings({ surprises: value });
             applyPerformance();
           }),
         ),
