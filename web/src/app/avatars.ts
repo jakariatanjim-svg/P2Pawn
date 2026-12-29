@@ -85,3 +85,8 @@ export function bannerCss(id: string): string {
   const def = BANNER_BY_ID.get(id);
   return def ? def.css : '';
 }
+
+/** Whether the id is one of our banners ('' counts as none, still ours). */
+export function hasBanner(id: string): boolean {
+  return BANNER_BY_ID.has(id);
+}

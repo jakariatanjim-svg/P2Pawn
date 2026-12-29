@@ -31,7 +31,7 @@ import { calmAmbience } from '../ui/ambience.ts';
 import { currentSeason } from '../app/season.ts';
 import { home, pop, type Screen } from '../app/router.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
-import { avatarUrl } from '../app/avatars.ts';
+import { avatarUrl, bannerCss } from '../app/avatars.ts';
 import { copyText, keepScreenOn } from '../app/platform.ts';
 import { saveMatch } from '../app/history.ts';
 import { askToBeFriend, friendStateOf } from '../app/friend-request.ts';
@@ -194,10 +194,18 @@ export function gameScreen(ctl: Controller): Screen {
     return taken;
   }
 
-  /** Each bar wears that side's picture when it sent one; otherwise the plain icon. */
+  /** Each bar wears that side's picture and banner when they sent one; otherwise the plain icon and card. */
   function paintBarAvatar(bar: PlayerBar, color: Color): void {
     const mine = ctl.me === null || ctl.me === color;
-    const url = mine ? avatarUrl(settings.avatar) : avatarUrl(ctl.player(color).avatar || '');
+    const player = mine ? null : ctl.player(color);
+    const banner = mine ? settings.banner : (player && player.banner) || '';
+    if (bar.el.dataset.banner !== banner) {
+      bar.el.dataset.banner = banner;
+      const css = bannerCss(banner);
+      bar.el.style.background = css;
+      bar.el.classList.toggle('bannered', !!css);
+    }
+    const url = mine ? avatarUrl(settings.avatar) : avatarUrl((player && player.avatar) || '');
     if (bar.avatar.dataset.pic === url) return;
     bar.avatar.dataset.pic = url;
     fill(bar.avatar, url ? h('img', { src: url, alt: '' }) : icon('user', 20));

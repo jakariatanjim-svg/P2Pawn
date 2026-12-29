@@ -6,6 +6,8 @@ export interface Player {
   name: string;
   /** The chosen picture's id, when the other side sent one. */
   avatar?: string;
+  /** The chosen banner's id, when the other side sent one. */
+  banner?: string;
   rating?: number;
 }
 

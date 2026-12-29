@@ -10,7 +10,7 @@ import type { Link, LinkState } from '../net/link.ts';
 import { hex, randomBytes } from '../app/util.ts';
 import { myIdentity } from '../net/friends.ts';
 import { settings } from '../app/store.ts';
-import { avatarUrl } from '../app/avatars.ts';
+import { avatarUrl, hasBanner } from '../app/avatars.ts';
 import { confirmDialog, toast } from '../ui/widgets.ts';
 
 /** My public ID, sent so the other phone can ask to be friends. */
@@ -34,6 +34,12 @@ function validAvatar(value: unknown): string {
   return avatarUrl(text) ? text : '';
 }
 
+/** Keeps only a banner id from our own set; anything else counts as none. */
+function validBanner(value: unknown): string {
+  const text = String(value || '');
+  return hasBanner(text) ? text : '';
+}
+
 export interface PeerOptions {
   link: Link;
   title: string;
@@ -53,6 +59,8 @@ export interface PeerSession {
   peerName: string;
   /** The other phone's chosen picture, when it sent one. */
   peerAvatar?: string;
+  /** The other phone's chosen banner, when it sent one. */
+  peerBanner?: string;
   /** The other phone's public ID, when it sent one. */
   peerPub?: string;
   name: string;
@@ -86,6 +94,7 @@ export class PeerController extends Emitter implements Controller {
   private name: string;
   private peerName = 'Friend';
   private peerAvatar = '';
+  private peerBanner = '';
   private id = hex(randomBytes(6));
   private peerId = '';
   private peerPub = '';
@@ -134,7 +143,14 @@ export class PeerController extends Emitter implements Controller {
   }
 
   player(color: Color): Player {
-    return { name: color === this.me ? this.name : this.peerName };
+    if (color === this.me) {
+      return { name: this.name, avatar: settings.avatar, banner: settings.banner };
+    }
+    return {
+      name: this.peerName,
+      avatar: this.peerAvatar || undefined,
+      banner: this.peerBanner || undefined,
+    };
   }
 
   canMove(color: Color): boolean {
@@ -337,6 +353,7 @@ export class PeerController extends Emitter implements Controller {
       peerId: this.peerId,
       peerName: this.peerName,
       peerAvatar: this.peerAvatar || undefined,
+      peerBanner: this.peerBanner || undefined,
       peerPub: this.peerPub || undefined,
       name: this.name,
       hosting: this.hosting,
@@ -354,7 +371,7 @@ export class PeerController extends Emitter implements Controller {
     this.peerId = saved.peerId;
     this.peerName = saved.peerName;
     this.peerAvatar = validAvatar(saved.peerAvatar);
-    this.peerAvatar = validAvatar(saved.peerAvatar);
+    this.peerBanner = validBanner(saved.peerBanner);
     this.peerPub = saved.peerPub || '';
     this.hosting = saved.hosting;
     this.started = saved.started;
@@ -376,7 +393,7 @@ export class PeerController extends Emitter implements Controller {
   private heartbeat(): void {
     if (this.closed) return;
     if (!this.started) {
-      if (!this.hosting) this.post({ t: 'join', name: this.name, avatar: settings.avatar, pub: myPub() });
+      if (!this.hosting) this.post({ t: 'join', name: this.name, avatar: settings.avatar, banner: settings.banner, pub: myPub() });
       return;
     }
     const silent = Date.now() - this.lastSeen > 13000;
@@ -450,6 +467,7 @@ export class PeerController extends Emitter implements Controller {
     this.peerId = message.from;
     this.peerName = String(message.name || 'Friend').slice(0, 24);
     this.peerAvatar = validAvatar(message.avatar);
+    this.peerBanner = validBanner(message.banner);
     this.peerPub = validPub(message.pub);
     this.lastSeen = Date.now();
     this.started = true;
@@ -464,6 +482,7 @@ export class PeerController extends Emitter implements Controller {
       to: this.peerId,
       host: this.name,
       avatar: settings.avatar,
+      banner: settings.banner,
       pub: myPub(),
       color: other(this.me),
       state: this.game.snapshot(),
@@ -476,6 +495,7 @@ export class PeerController extends Emitter implements Controller {
     this.peerId = message.from;
     this.peerName = String(message.host || 'Friend').slice(0, 24);
     this.peerAvatar = validAvatar(message.avatar);
+    this.peerBanner = validBanner(message.banner);
     this.peerPub = validPub(message.pub);
     this.lastSeen = Date.now();
     if (first || message.g > this.round) this.load(message.g, message.color, message.state);

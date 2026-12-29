@@ -1259,6 +1259,12 @@ input.code-input {
   transform: rotate(180deg);
 }
 
+/* A banner behind the name: keep the words readable over any colours. */
+.player.bannered .name,
+.player.bannered .taken {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
 .avatar {
   position: relative;
   display: -webkit-box;
