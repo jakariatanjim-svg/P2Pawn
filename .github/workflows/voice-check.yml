@@ -6,7 +6,9 @@
 name: Voice Check
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - arena/a974be26-p2pawn
 
 permissions:
   contents: read
