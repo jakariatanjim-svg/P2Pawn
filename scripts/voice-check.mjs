@@ -87,9 +87,16 @@ window.vc = {
 
 const html = `<!doctype html><html><body><script>${turnCode}</script><script>${harness}</script></body></html>`;
 
+// Every line goes to the run log and, as a notice, to the annotations, which
+// are the part of a run that can be read back without the log file.
+const lines = [];
 function log(line) {
   console.log(line);
+  lines.push(line);
 }
+process.on('unhandledRejection', (error) => {
+  console.log('::error::' + (error && error.stack ? error.stack : String(error)));
+});
 
 async function openPage(browser) {
   const context = await browser.newContext();
@@ -139,13 +146,14 @@ async function call(browser, policy) {
   return ok;
 }
 
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH,
-  args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
-});
-
 let failed = false;
+let browser = null;
 try {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH,
+    args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
+  });
+  log('Browser started: ' + browser.version());
   log('::group::Relay and address servers');
   const probePage = await openPage(browser);
   await relayProbes(probePage);
@@ -162,7 +170,11 @@ try {
   log('::error::' + (error && error.stack ? error.stack : String(error)));
   failed = true;
 } finally {
-  await browser.close();
+  if (browser) await browser.close();
+  for (const line of lines) {
+    if (line.startsWith('::')) continue;
+    console.log('::notice title=Voice check::' + line.replace(/\n/g, ' '));
+  }
 }
 
 if (failed) process.exit(1);
