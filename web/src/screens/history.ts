@@ -8,6 +8,7 @@ import { deleteMatches, findMatch, matchList, type SavedMatch } from '../app/his
 import { gameScreen } from './game.ts';
 import { ReplayController } from '../play/replay.ts';
 import { chips } from '../ui/widgets.ts';
+import { openingOf } from '../chess/openings.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -54,6 +55,7 @@ export function matchScreen(id: string): Screen {
   }
 
   const pgn = match.pgn;
+  const opening = openingOf(match.moves.map((move) => move.san));
   const body = h(
     'div',
     null,
@@ -62,6 +64,7 @@ export function matchScreen(id: string): Screen {
       { class: 'section' },
       h('h2', null, score(match)),
       h('p', { class: 'muted' }, match.detail + ' · ' + match.mode + ' · ' + when(match.at)),
+      opening ? h('p', { class: 'muted' }, 'Opening: ' + opening.name) : null,
       h(
         'div',
         { class: 'row' },
