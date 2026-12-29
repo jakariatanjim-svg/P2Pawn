@@ -149,7 +149,8 @@ export function gameScreen(ctl: Controller): Screen {
   const title = h('span', null, ctl.title);
   const status = h('p', { class: 'status', 'aria-live': 'polite' });
   // The opening the moves so far follow. It changes as soon as a move leaves the line.
-  const opening = h('p', { class: 'opening muted' });
+  const openingName = h('span', { class: 'opening-name' });
+  const opening = h('div', { class: 'opening-chip' }, h('span', { class: 'opening-label' }, 'Opening'), openingName);
   const notice = h('div', { class: 'notice' });
   const actions = h('div', { class: 'actions' });
   const main = h('div', { class: 'game-main' }, top.el, board.el, bottom.el);
@@ -721,7 +722,7 @@ export function gameScreen(ctl: Controller): Screen {
     setText(title, ctl.title);
     setText(status, ctl.status());
     const named = openingOf(game.moves().map((move) => move.san));
-    setText(opening, named ? 'Opening: ' + named.name : '');
+    setText(openingName, named ? named.name : '');
     opening.style.display = named ? '' : 'none';
     renderNotice();
     renderActions();
