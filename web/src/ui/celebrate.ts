@@ -1,7 +1,6 @@
 // What the board does: light round a king in check, and a festival for a win.
 import { busy } from '../app/busy.ts';
 import type { SeasonId } from '../app/season.ts';
-import { particleScale } from '../app/device.ts';
 import { downpour, lightning, show } from './events.ts';
 import { ABIR, addActor, bit, burst, fling, later, pick, puff, random, screen, type Bit } from './fx.ts';
 
@@ -9,10 +8,9 @@ import { ABIR, addActor, bit, burst, fling, later, pick, puff, random, screen, t
  *  with it, because linear motion looks like a diagram, not a blow. */
 const easeOut = (p: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3);
 
-/** How much of the show this phone is asked for. An older phone draws fewer
- *  pieces without the win looking any less like a win. */
+/** How much of the show is drawn: every piece, on every phone. */
 function scale(count: number): number {
-  return Math.max(2, Math.round(count * particleScale()));
+  return count;
 }
 
 /** True while a win is being shown, so nothing else asks for attention. */

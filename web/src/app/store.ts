@@ -1,6 +1,5 @@
 // Settings and saved data, kept on this device only.
 import type { SeasonId } from './season.ts';
-import { isLowDevice } from './device.ts';
 
 export function readJson<T>(key: string, fallback: T): T {
   try {
@@ -44,7 +43,7 @@ export interface Settings {
   seasonIcon: boolean;
   ambience: boolean; // the sound of the season
   // Each kind of show has its own switch, and the player can flip any of them
-  // at any time. Every effect starts on, except the heavy ones on an older phone.
+  // at any time. Every effect starts on, on every phone.
   weather: boolean; // the sky behind everything
   sceneMotion: boolean; // the painted sky moves: the sun, the clouds, the trees
   windowGlass: boolean; // rain, drops and wiping on the home window
@@ -60,14 +59,10 @@ export interface Settings {
 }
 
 /** Bumped when the effects' starting choices change, so saved settings pick them up once. */
-const EFFECTS_VERSION = 2;
+const EFFECTS_VERSION = 3;
 const EFFECT_KEYS = ['weather', 'sceneMotion', 'windowGlass', 'tilt', 'surprises', 'boardFx', 'screenFx', 'moveAnim'] as const;
 
-/**
- * Where every fresh install starts. Effects are on everywhere, so the app shows
- * its full look; an older phone starts with the heavy sky effects off instead.
- */
-const LOW = isLowDevice();
+/** Where every fresh install starts: every effect on, on every phone. */
 const DEFAULTS: Settings = {
   sounds: true,
   legalMoves: true,
@@ -78,10 +73,10 @@ const DEFAULTS: Settings = {
   seasonIcon: true,
   ambience: false,
   performance: false,
-  weather: !LOW,
-  sceneMotion: !LOW,
-  windowGlass: !LOW,
-  tilt: !LOW,
+  weather: true,
+  sceneMotion: true,
+  windowGlass: true,
+  tilt: true,
   surprises: true,
   boardFx: true,
   screenFx: true,
@@ -105,13 +100,14 @@ if (savedFx.effects === false) {
 }
 delete (settings as { effects?: boolean }).effects;
 
-// Settings saved before this version had every effect off, and that was the
-// starting point rather than a choice. Once, the effects take the new starting
-// point; anything the player sets after that is kept.
+// Settings saved before this version were starting points, not choices. Once,
+// every effect goes back to on and performance mode goes off; anything the
+// player sets after that is kept.
 if ((savedFx.effectsVersion || 0) < EFFECTS_VERSION) {
   EFFECT_KEYS.forEach((key) => {
     settings[key] = DEFAULTS[key];
   });
+  settings.performance = false;
   settings.effectsVersion = EFFECTS_VERSION;
   writeJson('p2pawn.settings', settings);
 }

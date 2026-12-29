@@ -14,8 +14,8 @@ export function syncAppIcon(): void {
   setSeasonIcon(settings.seasonIcon ? currentSeason().id : 'spring');
 }
 
-// Each kind of show has its own switch; the device preset only sets the starting
-// point. Performance mode sits above all of them and turns every one off.
+// Each kind of show has its own switch. Performance mode sits above all of them
+// and turns every one off.
 
 /** The painted sky moves on its own: the sun and moon, the clouds, the trees. */
 export function sceneMotionOn(): boolean {
