@@ -162,7 +162,7 @@ export class VoiceChat {
     pc.oniceconnectionstatechange = () => {
       if ((pc as unknown as { connectionState?: string }).connectionState === undefined) this.peerState(pc);
     };
-    if (typeof pc.addTransceiver === 'function' && typeof RTCRtpSender !== 'undefined' && RTCRtpSender.prototype.replaceTrack) {
+    if (typeof pc.addTransceiver === 'function' && typeof RTCRtpSender !== 'undefined' && typeof RTCRtpSender.prototype.replaceTrack === 'function') {
       // The sending side is made now but empty. The microphone is put on it only
       // while it is open, so a shut microphone is never held by the phone.
       this.sender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
