@@ -2,12 +2,14 @@
 // to each other — mobile data on both sides, a strict firewall — still meet.
 //
 // Direct paths are tried first. When two phones cannot reach each other, the
-// sound has to go through a relay, and the relay is Metered's public Open
-// Relay: its shared secret is published, so each call signs its own login
-// here and no account or key of ours is needed. A login is good for twelve
-// hours, and a new one is signed whenever a call starts.
+// sound has to go through a relay. Two free relays are listed, and the browser
+// tries all of them at once, so one that refuses does not stop the call:
+// Metered's public Open Relay, whose shared secret is published, so each call
+// signs its own login here; and freeturn.net, which needs no login at all.
+// Neither needs an account or a key of ours. A Metered login is good for
+// twelve hours, and a new one is signed whenever a call starts.
 //
-// It is a free public service and may be slow or withdrawn without notice;
+// Both are free public services and may be slow or withdrawn without notice;
 // voice.ts has a second way to carry the sound for exactly that case.
 
 const RELAY_HOST = 'staticauth.openrelay.metered.ca';
@@ -17,6 +19,17 @@ const RELAY_SECRET = 'openrelayprojectsecret';
 const RELAY_USER = 'p2pawn';
 /** How long a signed login stands, in seconds. */
 const RELAY_TTL = 12 * 60 * 60;
+
+/** A second relay that needs no signed login: its shared login is published on its own page. */
+const BACKUP_RELAY: RTCIceServer = {
+  urls: [
+    'turn:freeturn.net:3478',
+    'turn:freeturn.net:3478?transport=tcp',
+    'turns:freeturn.net:5349',
+  ],
+  username: 'free',
+  credential: 'free',
+};
 
 /** Public address servers: they only say what a phone looks like from outside. */
 export const STUN_SERVERS: RTCIceServer[] = [
@@ -72,6 +85,7 @@ async function relayLogin(): Promise<Login | null> {
  */
 export async function iceServers(): Promise<RTCIceServer[]> {
   const servers = STUN_SERVERS.slice();
+  servers.push(BACKUP_RELAY);
   const login = await relayLogin();
   if (!login) return servers;
   servers.push({
