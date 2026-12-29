@@ -8,7 +8,23 @@ import { Emitter, type Controller, type Notice, type Player } from './controller
 import { Game, other, type Color, type Result, type SavedGame, type TimeControl } from '../chess/game.ts';
 import type { Link, LinkState } from '../net/link.ts';
 import { hex, randomBytes } from '../app/util.ts';
+import { myIdentity } from '../net/friends.ts';
 import { confirmDialog, toast } from '../ui/widgets.ts';
+
+/** My public ID, sent so the other phone can ask to be friends. */
+function myPub(): string {
+  try {
+    return validPub(myIdentity().nostrPub);
+  } catch (error) {
+    return '';
+  }
+}
+
+/** Keeps only a well-formed public ID; anything else counts as none. */
+function validPub(value: unknown): string {
+  const text = String(value || '').toLowerCase();
+  return /^[0-9a-f]{64}$/.test(text) ? text : '';
+}
 
 export interface PeerOptions {
   link: Link;
@@ -27,6 +43,8 @@ export interface PeerSession {
   id: string;
   peerId: string;
   peerName: string;
+  /** The other phone's public ID, when it sent one. */
+  peerPub?: string;
   name: string;
   hosting: boolean;
   started: boolean;
@@ -59,6 +77,7 @@ export class PeerController extends Emitter implements Controller {
   private peerName = 'Friend';
   private id = hex(randomBytes(6));
   private peerId = '';
+  private peerPub = '';
   private round = 1;
   private started = false;
   private closed = false;
@@ -97,6 +116,11 @@ export class PeerController extends Emitter implements Controller {
   }
 
   // ---------------- Controller
+
+  /** The other phone's public ID, when it sent one; the key a friend request needs. */
+  friendKey(): string {
+    return this.peerPub;
+  }
 
   player(color: Color): Player {
     return { name: color === this.me ? this.name : this.peerName };
@@ -301,6 +325,7 @@ export class PeerController extends Emitter implements Controller {
       id: this.id,
       peerId: this.peerId,
       peerName: this.peerName,
+      peerPub: this.peerPub || undefined,
       name: this.name,
       hosting: this.hosting,
       started: this.started,
@@ -316,6 +341,7 @@ export class PeerController extends Emitter implements Controller {
     this.id = saved.id;
     this.peerId = saved.peerId;
     this.peerName = saved.peerName;
+    this.peerPub = saved.peerPub || '';
     this.hosting = saved.hosting;
     this.started = saved.started;
     this.load(saved.round, saved.me, saved.game);
@@ -336,7 +362,7 @@ export class PeerController extends Emitter implements Controller {
   private heartbeat(): void {
     if (this.closed) return;
     if (!this.started) {
-      if (!this.hosting) this.post({ t: 'join', name: this.name });
+      if (!this.hosting) this.post({ t: 'join', name: this.name, pub: myPub() });
       return;
     }
     const silent = Date.now() - this.lastSeen > 13000;
@@ -409,6 +435,7 @@ export class PeerController extends Emitter implements Controller {
     const first = !this.started;
     this.peerId = message.from;
     this.peerName = String(message.name || 'Friend').slice(0, 24);
+    this.peerPub = validPub(message.pub);
     this.lastSeen = Date.now();
     this.started = true;
     this.sendStart();
@@ -417,7 +444,14 @@ export class PeerController extends Emitter implements Controller {
   }
 
   private sendStart(): void {
-    this.post({ t: 'start', to: this.peerId, host: this.name, color: other(this.me), state: this.game.snapshot() });
+    this.post({
+      t: 'start',
+      to: this.peerId,
+      host: this.name,
+      pub: myPub(),
+      color: other(this.me),
+      state: this.game.snapshot(),
+    });
   }
 
   /** Guest: the host accepted us, or began a new round. */
@@ -425,6 +459,7 @@ export class PeerController extends Emitter implements Controller {
     const first = !this.started;
     this.peerId = message.from;
     this.peerName = String(message.host || 'Friend').slice(0, 24);
+    this.peerPub = validPub(message.pub);
     this.lastSeen = Date.now();
     if (first || message.g > this.round) this.load(message.g, message.color, message.state);
     this.started = true;

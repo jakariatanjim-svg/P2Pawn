@@ -38,6 +38,8 @@ export interface Controller {
   pgnTags?(): { [name: string]: string };
   /** Comments to place in the movetext, keyed by ply. */
   pgnNotes?(): { [ply: number]: string };
+  /** The other player's public ID, when the game knows it, for a friend request. */
+  friendKey?(): string;
   /** Called a few times a second while the game is on screen. */
   tick(): void;
   rematch(): void;
