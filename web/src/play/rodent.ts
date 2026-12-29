@@ -70,6 +70,7 @@ export class RodentEngine {
           this.search = { resolve, reject, timer, score: null, level, fen };
           const elo = level.elo;
           this.sendNow('setoption name UCI_LimitStrength value ' + (elo === null ? 'false' : 'true'));
+          this.sendNow('setoption name SearchSkill value ' + level.searchSkill);
           if (elo !== null) {
             const uciElo = Math.max(RODENT_ELO_MIN, Math.min(RODENT_ELO_MAX, elo));
             this.sendNow('setoption name UCI_Elo value ' + uciElo);
