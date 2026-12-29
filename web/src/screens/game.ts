@@ -58,6 +58,7 @@ function playerBar(): PlayerBar {
 }
 
 export function gameScreen(ctl: Controller): Screen {
+  playSound('start');
   let flipped = false;
   /** A move prepared while the opponent thinks; cleared as soon as it is played. */
   let premove: { from: Square; to: Square } | null = null;
@@ -260,6 +261,7 @@ export function gameScreen(ctl: Controller): Screen {
   /** Between two phones this asks the opponent; on a shared phone it asks the
    *  table. Either way, one move comes back and never two. */
   function takeBack(): void {
+    playSound('undo');
     premove = null;
     if (ctl.requestUndo) ctl.requestUndo();
     else ctl.undo();

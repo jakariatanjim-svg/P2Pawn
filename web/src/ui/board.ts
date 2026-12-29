@@ -557,6 +557,7 @@ export class BoardView {
     if (!drag.moved) {
       if (Math.abs(x - drag.x) + Math.abs(y - drag.y) < 10) return;
       drag.moved = true;
+      playSound('lift');
       const source = this.cells[this.indexOf(drag.from)].img;
       this.ghost.src = source.getAttribute('src') || '';
       // The piece lifts a little off the board while it is dragged.
