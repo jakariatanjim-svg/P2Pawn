@@ -77,6 +77,7 @@ await Promise.all([
   cp(path.join(source, 'static/fonts'), path.join(out, 'fonts'), { recursive: true }),
   cp(path.join(source, 'static/avatars'), path.join(out, 'avatars'), { recursive: true }),
   cp(path.join(source, 'static/engines'), path.join(out, 'engines'), { recursive: true }),
+  cp(path.join(source, 'static/banners'), path.join(out, 'banners'), { recursive: true }),
   // The pack itself is bundled into app.js (see web/src/play/pack.ts); only the
   // licence notice is shipped as a file.
   cp(path.join(source, 'static/puzzles/NOTICE.txt'), path.join(out, 'puzzles/NOTICE.txt')),
