@@ -1,3 +1,59 @@
 // The build expands this import to just the features Chrome 37 lacks
-// (the WebView that Android 5.0 shipped with).
-import 'core-js/stable';
+// (the WebView that Android 5.0 shipped with). Hand-picked to what this code
+// and its libraries actually use, instead of all of core-js/stable: the same
+// safety on old WebViews, a much smaller bundle.
+import 'core-js/modules/es.promise';
+import 'core-js/modules/es.promise.finally';
+import 'core-js/modules/es.symbol';
+import 'core-js/modules/es.symbol.description';
+import 'core-js/modules/es.symbol.iterator';
+import 'core-js/modules/es.symbol.async-iterator';
+import 'core-js/modules/es.map';
+import 'core-js/modules/es.set';
+import 'core-js/modules/es.weak-map';
+import 'core-js/modules/es.weak-set';
+import 'core-js/modules/es.object.assign';
+import 'core-js/modules/es.object.entries';
+import 'core-js/modules/es.object.values';
+import 'core-js/modules/es.object.from-entries';
+import 'core-js/modules/es.object.has-own';
+import 'core-js/modules/es.object.to-string';
+import 'core-js/modules/es.array.from';
+import 'core-js/modules/es.array.of';
+import 'core-js/modules/es.array.find';
+import 'core-js/modules/es.array.find-index';
+import 'core-js/modules/es.array.includes';
+import 'core-js/modules/es.array.fill';
+import 'core-js/modules/es.array.flat';
+import 'core-js/modules/es.array.flat-map';
+import 'core-js/modules/es.array.at';
+import 'core-js/modules/es.array.iterator';
+import 'core-js/modules/es.string.iterator';
+import 'core-js/modules/es.string.includes';
+import 'core-js/modules/es.string.starts-with';
+import 'core-js/modules/es.string.ends-with';
+import 'core-js/modules/es.string.pad-start';
+import 'core-js/modules/es.string.pad-end';
+import 'core-js/modules/es.string.match-all';
+import 'core-js/modules/es.string.replace-all';
+import 'core-js/modules/es.string.trim-start';
+import 'core-js/modules/es.string.trim-end';
+import 'core-js/modules/es.number.is-finite';
+import 'core-js/modules/es.number.is-integer';
+import 'core-js/modules/es.number.is-nan';
+import 'core-js/modules/es.number.is-safe-integer';
+import 'core-js/modules/es.parse-int';
+import 'core-js/modules/es.parse-float';
+import 'core-js/modules/es.function.has-instance';
+import 'core-js/modules/es.function.name';
+import 'core-js/modules/es.typed-array.at';
+import 'core-js/modules/es.typed-array.find';
+import 'core-js/modules/es.typed-array.find-index';
+import 'core-js/modules/es.typed-array.includes';
+import 'core-js/modules/es.typed-array.slice';
+import 'core-js/modules/es.typed-array.from';
+import 'core-js/modules/es.typed-array.of';
+import 'core-js/modules/es.data-view';
+import 'core-js/modules/es.global-this';
+import 'core-js/modules/web.queue-microtask';
+import 'core-js/modules/web.url-search-params';

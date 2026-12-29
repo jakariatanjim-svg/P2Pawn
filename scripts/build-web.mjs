@@ -1,7 +1,7 @@
 // Bundles web/ into app/src/main/assets/web, which the APK ships and the
 // preview serves. esbuild bundles; SWC lowers everything to ES5 so the app also
 // runs in the WebView that Android 5.0 came with (Chrome 37).
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transform as swc } from '@swc/core';
@@ -96,4 +96,7 @@ const html = (await readFile(path.join(source, 'static/index.html'), 'utf8'))
   .replace('src="app.js"', 'src="app.js?v=' + v + '"')
   .replace('href="app.css"', 'href="app.css?v=' + v + '"');
 await writeFile(path.join(out, 'index.html'), html);
+const jsBytes = (await stat(path.join(out, 'app.js'))).size;
+const cssBytes = (await stat(path.join(out, 'app.css'))).size;
+console.log(`  app.js ${Math.round(jsBytes / 1024)} KB, app.css ${Math.round(cssBytes / 1024)} KB`);
 console.log(`Built web ${version} into ${path.relative(root, out)}`);

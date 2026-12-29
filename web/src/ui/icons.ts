@@ -2,6 +2,7 @@
 
 const PATHS = {
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
   next: '<path d="m9 18 6-6-6-6"/>',
   first: '<path d="M18 18 12 12l6-6"/><path d="M6 6v12"/>',
   last: '<path d="m6 6 6 6-6 6"/><path d="M18 6v12"/>',

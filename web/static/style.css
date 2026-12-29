@@ -1565,31 +1565,25 @@ input.code-input {
 
 @keyframes nudge {
   0% {
-    margin-left: 0;
-    margin-top: 0;
+    transform: translate(0, 0);
   }
   12% {
-    margin-left: -5px;
-    margin-top: -2px;
+    transform: translate(-5px, -2px);
   }
   30% {
-    margin-left: 5px;
-    margin-top: 1px;
+    transform: translate(5px, 1px);
   }
   48% {
-    margin-left: -3px;
-    margin-top: -1px;
+    transform: translate(-3px, -1px);
   }
   64% {
-    margin-left: 2px;
-    margin-top: 0;
+    transform: translate(2px, 0);
   }
   82% {
-    margin-left: -1px;
+    transform: translate(-1px, 0);
   }
   100% {
-    margin-left: 0;
-    margin-top: 0;
+    transform: translate(0, 0);
   }
 }
 
@@ -2307,13 +2301,13 @@ input.code-input {
 
 @-webkit-keyframes sweep {
   to {
-    left: 112%;
+    transform: skewX(-18deg) translateX(645%);
   }
 }
 
 @keyframes sweep {
   to {
-    left: 112%;
+    transform: skewX(-18deg) translateX(645%);
   }
 }
 
@@ -2797,6 +2791,113 @@ input.code-input {
 .avatar-pick.sel {
   border-color: rgba(126, 214, 165, 0.9);
   box-shadow: 0 0 0 2px rgba(126, 214, 165, 0.45);
+}
+
+/* The picture picker: a preview with a Change button, and the choices in a
+   panel that opens under it — big enough to recognise every face. */
+.me-face {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+}
+
+.avatar-toggle {
+  margin-left: auto;
+  flex: none;
+}
+
+.avatar-toggle svg {
+  -webkit-transition: transform 180ms ease;
+  transition: transform 180ms ease;
+}
+
+.avatar-toggle.open svg {
+  -webkit-transform: rotate(180deg);
+  transform: rotate(180deg);
+}
+
+.avatar-drop {
+  display: none;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.avatar-drop.open {
+  display: block;
+}
+
+.avatar-drop .avatar-grid {
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 10px;
+  margin-top: 0;
+}
+
+.avatar-drop .avatar-pick {
+  height: auto;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  padding: 6px;
+}
+
+.avatar-drop .avatar-pick img {
+  height: 62px;
+  border-radius: 8px;
+}
+
+.avatar-tile-name {
+  margin-top: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+/* Long lists (history) only paint what is on screen. */
+.match-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+/* Layered full-screen scenery stays in its own layer. */
+.weather {
+  contain: layout paint;
+}
+
+.list-sentinel {
+  height: 1px;
+}
+
+/* Small phones: tighter page padding, smaller picker tiles.
+   Wide screens: the page column widens a little instead of staying narrow. */
+@media screen and (max-width: 480px) {
+  .page {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .bar h1 {
+    font-size: 17px;
+  }
+
+  .avatar-drop .avatar-grid {
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  }
+
+  .avatar-drop .avatar-pick img {
+    height: 54px;
+  }
+}
+
+@media screen and (min-width: 900px) {
+  .page > * {
+    max-width: 620px;
+  }
 }
 
 .friend-who {

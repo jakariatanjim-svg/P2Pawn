@@ -157,6 +157,18 @@ export function watchLag(): void {
       if (!settled || stalled || !lagging) strikes = 0;
       else strikes += 1;
 
+      // Slow stretches are also written down (throttled, so the log stays
+      // readable): which screen was up when the frames ran long.
+      if (settled && !stalled && count >= 20 && median > 25 && now - lastFrameLog > 30000) {
+        lastFrameLog = now;
+        const head = document.querySelector('.bar h1, .screen h1');
+        const where = head ? ' on ' + String(head.textContent || '').trim().slice(0, 30) : '';
+        record(
+          'frames',
+          Math.round(median) + 'ms median frame, about ' + Math.max(1, Math.round(1000 / median)) + ' fps' + where,
+        );
+      }
+
       // A win is allowed to be the heaviest moment; never offer here.
       if (
         strikes >= STRIKES &&

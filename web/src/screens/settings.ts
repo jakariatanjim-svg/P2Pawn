@@ -64,30 +64,48 @@ export function settingsScreen(): Screen {
     picks.forEach((pick) => pick.el.classList.toggle('sel', pick.id === settings.avatar));
   }
 
-  function tile(id: string, label: string, content: HTMLElement): HTMLElement {
+  function tile(id: string, label: string): HTMLElement {
     const el = h(
       'button',
       {
         type: 'button',
         class: 'avatar-pick',
         title: label,
+        'aria-label': label,
         onclick: () => {
           saveSettings({ avatar: id });
           paintMe();
+          setDrop(false);
         },
       },
-      content,
+      id ? h('img', { src: avatarUrl(id), alt: label, loading: 'lazy' }) : icon('user', 28),
+      h('span', { class: 'avatar-tile-name' }, label),
     );
     picks.push({ id, el });
     return el;
   }
 
-  const avatarGrid = h(
+  const avatarPanel = h(
     'div',
-    { class: 'avatar-grid' },
-    tile('', 'Plain icon', icon('user', 24)),
-    ...AVATARS.map((def) => tile(def.id, def.label, h('img', { src: avatarUrl(def.id), alt: def.label, loading: 'lazy' }))),
+    { class: 'avatar-drop' },
+    h(
+      'div',
+      { class: 'avatar-grid' },
+      tile('', 'Plain icon'),
+      ...AVATARS.map((def) => tile(def.id, def.label)),
+    ),
   );
+
+  const dropBtn = button('Change', () => setDrop(!avatarPanel.classList.contains('open')), 'ghost', 'chev');
+  dropBtn.classList.add('avatar-toggle');
+  dropBtn.setAttribute('aria-expanded', 'false');
+
+  function setDrop(open: boolean): void {
+    avatarPanel.classList.toggle('open', open);
+    dropBtn.classList.toggle('open', open);
+    dropBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   paintMe();
 
   const meRow = h(
@@ -95,6 +113,7 @@ export function settingsScreen(): Screen {
     { class: 'me-row' },
     meFace,
     h('span', { class: 'me-who' }, meName, h('span', { class: 'muted' }, 'Profile picture')),
+    dropBtn,
   );
   const update = h('div', null);
   const seasonNow = h('p', { class: 'muted' });
@@ -186,7 +205,7 @@ export function settingsScreen(): Screen {
     h(
       'main',
       { class: 'page settings-page' },
-      section('You', name.el, meRow, avatarGrid),
+      section('You', name.el, meRow, avatarPanel),
       section(
         'Sound',
         toggle('Sounds', settings.sounds, (value) => {

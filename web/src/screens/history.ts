@@ -177,6 +177,11 @@ export function historyScreen(): Screen {
   let filter: Filter = 'all';
   const chosen: string[] = [];
   const listBox = h('div', { class: 'matches' });
+  const sentinel = h('div', { class: 'list-sentinel' });
+  const PAGE = 30;
+  let currentMatches: SavedMatch[] = [];
+  let shownCount = PAGE;
+  let listObserver: IntersectionObserver | null = null;
   const filterBar = h('div', { class: 'filter-wrap' });
   const pickBar = h('div', { class: 'pick-bar' });
   const pickButton = iconButton('list', 'Select matches', () => {
@@ -217,47 +222,9 @@ export function historyScreen(): Screen {
       if (visible.indexOf(chosen[i]) < 0) chosen.splice(i, 1);
     }
     pickButton.classList.toggle('on', picking);
-    fill(
-      listBox,
-      matches.length
-        ? matches.map((match) => {
-            const picked = chosen.indexOf(match.id) >= 0;
-            const tick = h('span', { class: 'tick' + (picked ? ' on' : '') });
-            return h(
-              'button',
-              {
-                type: 'button',
-                class: 'match-row' + (picked ? ' picked' : ''),
-                onclick: () => (picking ? toggle(match.id) : push(matchScreen(match.id))),
-              },
-              picking ? tick : null,
-              h(
-                'span',
-                { class: 'match-main' },
-                h('span', { class: 'match-line' }, match.white + '  ·  ' + match.black),
-                h(
-                  'span',
-                  { class: 'match-meta' },
-                  when(match.at) + ' · ' + match.mode + ' · ' + Math.ceil(match.plies / 2) + ' moves',
-                ),
-              ),
-              h(
-                'span',
-                { class: 'match-result' + (match.result === '1/2-1/2' ? ' draw' : '') },
-                match.result === '1/2-1/2' ? '½–½' : match.result,
-              ),
-            );
-          })
-        : [
-            h(
-              'p',
-              { class: 'muted' },
-              filter === 'all'
-                ? 'No finished games yet. Play one through — to the end, or by resigning — and it will be kept here with its PGN.'
-                : 'Nothing here for that filter yet.',
-            ),
-          ],
-    );
+    currentMatches = matches;
+    shownCount = PAGE;
+    paintRows(true);
 
     hint.textContent =
       filter === 'all'
