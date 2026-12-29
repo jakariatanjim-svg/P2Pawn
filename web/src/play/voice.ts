@@ -5,6 +5,22 @@
 import { requestMicPermission } from '../app/platform.ts';
 import { iceServers } from './turn.ts';
 import { LinkVoice } from './voicelink.ts';
+import {
+  addAudio,
+  addIce,
+  connectionStateOf,
+  createAnswer,
+  createOffer,
+  hasMicrophone,
+  iceCandidate,
+  isUp,
+  microphone,
+  onRemoteAudio,
+  peerConstructor,
+  sessionDescription,
+  setLocal,
+  setRemote,
+} from './rtc.ts';
 
 export type VoiceState = 'off' | 'connecting' | 'on' | 'muted' | 'denied' | 'unsupported' | 'failed';
 
@@ -33,13 +49,13 @@ function denied(): Error {
  */
 async function capture(): Promise<MediaStream> {
   try {
-    return await navigator.mediaDevices.getUserMedia({
+    return await microphone({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: false,
     });
   } catch (error) {
     if (refused(error)) throw error;
-    return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    return microphone({ audio: true, video: false });
   }
 }
 
@@ -96,12 +112,7 @@ export class VoiceChat {
   }
 
   private supported(): boolean {
-    return (
-      typeof RTCPeerConnection !== 'undefined' &&
-      typeof RTCSessionDescription !== 'undefined' &&
-      !!navigator.mediaDevices &&
-      !!navigator.mediaDevices.getUserMedia
-    );
+    return !!peerConstructor() && hasMicrophone();
   }
 
   /**
@@ -129,7 +140,7 @@ export class VoiceChat {
       return;
     }
     if (this.closed) return;
-    const pc = new RTCPeerConnection({
+    const pc = new (peerConstructor() as new (config: RTCConfiguration) => RTCPeerConnection)({
       iceServers: await iceServers(),
       // Candidates gathered before they are needed, so the path is found sooner.
       iceCandidatePoolSize: 2,
@@ -142,25 +153,14 @@ export class VoiceChat {
         this.opts.send({ kind: 'ice', candidate: event.candidate.toJSON() });
       }
     };
-    pc.ontrack = (event) => {
-      // A microphone put on the call later arrives with no stream of its own,
-      // so the sound is given one here; otherwise the other phone is silent.
-      this.audio.srcObject = event.streams[0] || new MediaStream([event.track]);
+    onRemoteAudio(pc, (stream) => {
+      this.audio.srcObject = stream;
       this.play();
-    };
-    pc.onconnectionstatechange = () => {
-      if (this.closed || this.pc !== pc) return;
-      if (pc.connectionState === 'connected') {
-        this.restarts = 0;
-        this.clearTimer();
-        this.settle();
-      } else if (pc.connectionState === 'disconnected') {
-        // A short break often heals by itself; the watchdog waits before acting.
-        this.setState('connecting');
-        this.watch();
-      } else if (pc.connectionState === 'failed') {
-        this.revive();
-      }
+    });
+    pc.onconnectionstatechange = () => this.peerState(pc);
+    // An old WebView has no connection state, only the ICE one, so it is read from there.
+    pc.oniceconnectionstatechange = () => {
+      if ((pc as unknown as { connectionState?: string }).connectionState === undefined) this.peerState(pc);
     };
     if (typeof pc.addTransceiver === 'function' && typeof RTCRtpSender !== 'undefined' && RTCRtpSender.prototype.replaceTrack) {
       // The sending side is made now but empty. The microphone is put on it only
@@ -186,7 +186,7 @@ export class VoiceChat {
       stream.getAudioTracks().forEach((track) => {
         track.enabled = this.open;
       });
-      this.sender = pc.addTrack(stream.getAudioTracks()[0], stream);
+      this.sender = addAudio(pc, stream.getAudioTracks()[0], stream);
     }
     this.tune();
     this.watch();
@@ -199,14 +199,31 @@ export class VoiceChat {
     }
   }
 
+  /** Reads the call's state and acts on it: up, a short break, or a failure. */
+  private peerState(pc: RTCPeerConnection): void {
+    if (this.closed || this.pc !== pc) return;
+    const state = connectionStateOf(pc);
+    if (state === 'connected') {
+      this.restarts = 0;
+      this.clearTimer();
+      this.settle();
+    } else if (state === 'disconnected') {
+      // A short break often heals by itself; the watchdog waits before acting.
+      this.setState('connecting');
+      this.watch();
+    } else if (state === 'failed') {
+      this.revive();
+    }
+  }
+
   /** A fresh offer, with a new set of network paths when the old one died. */
   private async negotiate(restart: boolean): Promise<void> {
     const pc = this.pc;
     if (!pc || this.closed) return;
     try {
-      const offer = await pc.createOffer(restart ? { iceRestart: true } : undefined);
+      const offer = await createOffer(pc, restart ? { iceRestart: true } : undefined);
       if (this.closed || this.pc !== pc) return;
-      await pc.setLocalDescription(offer);
+      await setLocal(pc, offer);
       if (!this.closed) this.opts.send({ kind: 'offer', description: pc.localDescription });
     } catch (error) {
       if (!this.closed) this.setState('failed');
@@ -218,12 +235,12 @@ export class VoiceChat {
     this.clearTimer();
     this.timer = window.setTimeout(() => {
       this.timer = 0;
-      if (this.closed || (this.pc && this.pc.connectionState === 'connected')) return;
+      if (this.closed || (this.pc && isUp(this.pc))) return;
       this.revive();
       // One last look, then the other way of carrying the sound.
       this.timer = window.setTimeout(() => {
         this.timer = 0;
-        if (this.closed || (this.pc && this.pc.connectionState === 'connected')) return;
+        if (this.closed || (this.pc && isUp(this.pc))) return;
         this.useLink();
       }, 10000);
     }, CONNECT_TIMEOUT);
@@ -362,7 +379,7 @@ export class VoiceChat {
       this.setState('on');
       return;
     }
-    if (pc.connectionState !== 'connected') {
+    if (!isUp(pc)) {
       this.setState('connecting');
       return;
     }
@@ -438,19 +455,19 @@ export class VoiceChat {
     }
     try {
       if (data.kind === 'offer') {
-        await this.pc.setRemoteDescription(new RTCSessionDescription(data.description));
+        await setRemote(this.pc, sessionDescription(data.description));
         await this.flushIce();
-        const answer = await this.pc.createAnswer();
-        await this.pc.setLocalDescription(answer);
+        const answer = await createAnswer(this.pc);
+        await setLocal(this.pc, answer);
         if (!this.closed) this.opts.send({ kind: 'answer', description: this.pc.localDescription });
       } else if (data.kind === 'answer') {
-        await this.pc.setRemoteDescription(new RTCSessionDescription(data.description));
+        await setRemote(this.pc, sessionDescription(data.description));
         await this.flushIce();
       } else if (data.kind === 'please-restart') {
         if (this.opts.isHost) await this.negotiate(true);
       } else if (data.kind === 'ice' && data.candidate) {
         if (this.pc.remoteDescription) {
-          await this.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+          await addIce(this.pc, iceCandidate(data.candidate));
         } else {
           this.iceQueue.push(data.candidate);
         }
@@ -495,7 +512,7 @@ export class VoiceChat {
     this.iceQueue = [];
     for (const candidate of queued) {
       try {
-        if (this.pc) await this.pc.addIceCandidate(new RTCIceCandidate(candidate));
+        if (this.pc) await addIce(this.pc, iceCandidate(candidate));
       } catch (error) {
         // One stale candidate does not stop the others.
       }
