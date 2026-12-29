@@ -44,8 +44,8 @@ const PATHS = {
   learn:
     '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/><path d="M22 10v6"/>',
   puzzle:
-    '<path d="M4 9h5.5a2.5 2.5 0 0 1 5 0H20v4a2.5 2.5 0 0 1 0 5v2H4v-5a2.5 2.5 0 0 0 0-5Z"/>',
-  bot: '<path d="M12 9V6"/><circle cx="12" cy="4" r="2"/><rect x="4" y="9" width="16" height="11" rx="3"/><path d="M2 13.5h2"/><path d="M20 13.5h2"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/><path d="M9.5 17a2.5 2.5 0 0 0 5 0"/>',
+    '<path fill="currentColor" stroke="none" d="M8.9 8.5a3.1 3.1 0 0 1 6.2 0h2.8a2.6 2.6 0 0 1 2.6 2.6v7.3a2.6 2.6 0 0 1-2.6 2.6H6.1a2.6 2.6 0 0 1-2.6-2.6v-.9a3 3 0 0 0 0-6v-.4a2.6 2.6 0 0 1 2.6-2.6Z"/>',
+  bot: '<path d="M12 9V6.4"/><circle cx="12" cy="4.3" r="2.1"/><rect x="4" y="9" width="16" height="11" rx="3"/><rect x="1.3" y="12.4" width="2.7" height="5.6" rx="1.35"/><rect x="20" y="12.4" width="2.7" height="5.6" rx="1.35"/><circle cx="8.8" cy="13.9" r="1.6"/><circle cx="15.2" cy="13.9" r="1.6"/><path d="M9.8 16.9a3.4 3.4 0 0 0 4.4 0"/>',
 };
 
 export type IconName = keyof typeof PATHS;
