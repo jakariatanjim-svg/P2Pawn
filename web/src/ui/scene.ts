@@ -93,18 +93,47 @@ function sway(degrees: number, x: number, y: number, seconds: number): string {
   return `<animateTransform attributeName="transform" type="rotate" values="${-degrees} ${x} ${y};${degrees} ${x} ${y};${-degrees} ${x} ${y}" dur="${seconds}s" repeatCount="indefinite"/>`;
 }
 
-/** Birds crossing the sky, drawn as ticks in the picture's own line weight and
- *  carried along slowly, so the scene is never quite still. */
+/** One soaring bird, drawn whole — body, head, fanned tail and two wings —
+ *  facing +x, flapping gently out of step with its neighbours. */
+function bird(color: string, flapDur: number, phase: number, amp: number): string {
+  const flap = (from: number, to: number): string =>
+    `<animateTransform attributeName="transform" type="rotate" values="${n(from)};${n(to)};${n(from)}" dur="${n(flapDur)}s" begin="${n(-phase)}s" repeatCount="indefinite"/>`;
+  const farWing =
+    `<g>${flap(7 * amp, -13 * amp)}` +
+    shape('M-0.4 0.1 C-2.8 -1.6 -5.8 -2.8 -8.6 -2.7 C-7 -0.9 -4.6 0.2 -1.6 0.7 Z', color, 'opacity="0.5"') +
+    `</g>`;
+  const nearWing =
+    `<g>${flap(-7 * amp, 13 * amp)}` +
+    shape('M0.4 -0.1 C3 -2.4 6.2 -3.6 9 -3.1 C7.2 -1 4.4 0.4 1.2 0.9 Z', color) +
+    `</g>`;
+  const body =
+    shape('M-3.1 0.1 L-6 -1.4 L-5.5 0.3 L-6 1.6 Z', color, 'opacity="0.8"') +
+    shape('M-3.4 0.3 C-1.4 -1.1 1.4 -1.5 3.2 -0.7 C4.1 -0.3 4.3 0.3 3.5 0.8 C1.2 1.7 -1.8 1.5 -3.4 0.3 Z', color) +
+    disc(3.7, -0.6, 1, color);
+  return `<g>${farWing}${nearWing}${body}</g>`;
+}
+
+/** A loose skein crossing the sky: a leader ahead, the rest trailing in two
+ *  arms, each bird bobbing and flapping at its own pace — a few just gliding —
+ *  the whole flock carried slowly along so the scene is never quite still. */
 function birds(x: number, y: number, count: number, color: string, seed: number, dir = 1, opacity = 0.8): string {
   const next = seeded(seed);
-  let d = '';
+  let out = '';
   for (let i = 0; i < count; i++) {
-    const bx = x + dir * (i * 13 + next() * 7);
-    const by = y + (i % 2 ? -1 : 1) * i * 3.2 + next() * 3;
-    const s = 1 + next() * 0.8;
-    d += `M${n(bx)} ${n(by)} q${n(3.2 * s)} ${n(-3.4 * s)} ${n(6.4 * s)} 0 q${n(3.2 * s)} ${n(-3.4 * s)} ${n(6.4 * s)} 0 `;
+    const step = Math.ceil(i / 2);
+    const arm = i === 0 ? 0 : i % 2 ? 1 : -1;
+    const bx = x - dir * step * 13 + (next() - 0.5) * 4;
+    const by = y + arm * step * 4.6 + (next() - 0.5) * 3;
+    const s = (1.55 - step * 0.07) * (0.9 + next() * 0.25);
+    const amp = next() < 0.3 ? 0.35 : 1; // a few birds just glide
+    const bob = 1.1 + next() * 0.9;
+    out +=
+      `<g transform="translate(${n(bx)} ${n(by)}) scale(${n(dir * s)} ${n(s)})">` +
+      `<animateTransform attributeName="transform" additive="sum" type="translate" values="0 0;0 ${n(-bob)};0 0" dur="${n(1.9 + next() * 1.3)}s" begin="${n(-next() * 2)}s" repeatCount="indefinite"/>` +
+      bird(color, 1.4 + next() * 1.1, next() * 2, amp) +
+      `</g>`;
   }
-  return `<g>${drift(dir * 22, 24 + count)}${line(d, color, 1.5, `opacity="${opacity}"`)}</g>`;
+  return `<g opacity="${opacity}">${drift(dir * 26, 26 + count * 2)}${out}</g>`;
 }
 
 function stars(): string {
