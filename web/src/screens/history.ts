@@ -2,13 +2,14 @@
 // opened up — its result, its moves, and its PGN to copy or pass on.
 import { fill, h } from '../ui/dom.ts';
 import { button, confirmDialog, header, iconButton, toast } from '../ui/widgets.ts';
-import { pop, push, type Screen } from '../app/router.ts';
+import { pop, push, replace, type Screen } from '../app/router.ts';
 import { copyText, shareText } from '../app/platform.ts';
 import { deleteMatches, findMatch, matchList, type SavedMatch } from '../app/history.ts';
 import { gameScreen } from './game.ts';
 import { ReplayController } from '../play/replay.ts';
 import { chips } from '../ui/widgets.ts';
 import { openingOf } from '../chess/openings.ts';
+import { askToBeFriend, friendStateOf } from '../app/friend-request.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -41,6 +42,30 @@ function movesTable(match: SavedMatch): HTMLElement {
   return h('table', { class: 'scoresheet' }, h('tbody', null, rows));
 }
 
+/** Offers to add the other player as a friend, from the saved match. */
+function friendRow(match: SavedMatch): HTMLElement | null {
+  if (!match.peerPub || !match.mine) return null;
+  const foe = match.mine === 'w' ? match.black : match.white;
+  const state = friendStateOf(match.peerPub);
+  if (state === 'friend') return h('p', { class: 'muted' }, foe + ' is already your friend');
+  if (state === 'requested') return h('p', { class: 'muted' }, 'Friend request sent to ' + foe);
+  const pub = match.peerPub;
+  return h(
+    'div',
+    { class: 'row' },
+    button(
+      'Add ' + foe + ' as a friend',
+      () => {
+        askToBeFriend(foe, pub).then((text) => {
+          toast(text);
+          replace(matchScreen(match.id));
+        });
+      },
+      'ghost',
+    ),
+  );
+}
+
 export function matchScreen(id: string): Screen {
   const match = findMatch(id);
   if (!match) {
@@ -65,6 +90,7 @@ export function matchScreen(id: string): Screen {
       h('h2', null, score(match)),
       h('p', { class: 'muted' }, match.detail + ' · ' + match.mode + ' · ' + when(match.at)),
       opening ? h('p', { class: 'muted' }, 'Opening: ' + opening.name) : null,
+      friendRow(match),
       h(
         'div',
         { class: 'row' },

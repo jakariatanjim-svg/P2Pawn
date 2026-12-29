@@ -25,6 +25,8 @@ export interface SavedMatch {
   mine?: 'w' | 'b' | null;
   /** Friend, bot, or two players on one phone. */
   kind?: 'local' | 'friend' | 'bot' | 'other';
+  /** The other player's public ID, when the game knew it. */
+  peerPub?: string;
   plies: number;
   moves: MatchMove[];
   pgn: string;

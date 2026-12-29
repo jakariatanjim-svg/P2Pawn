@@ -33,6 +33,7 @@ import { home, pop, type Screen } from '../app/router.ts';
 import { saveSettings, settings, type TableMode } from '../app/store.ts';
 import { copyText, keepScreenOn } from '../app/platform.ts';
 import { saveMatch } from '../app/history.ts';
+import { askToBeFriend, friendStateOf } from '../app/friend-request.ts';
 
 const VALUES: { [type: string]: number } = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const ORDER = 'pnbrq';
@@ -295,6 +296,25 @@ export function gameScreen(ctl: Controller): Screen {
     );
   }
 
+  /** Whether the other player can be asked to be a friend during this game. */
+  function friendStatus(): 'open' | 'requested' | 'friend' | 'none' {
+    const key = ctl.friendKey ? ctl.friendKey() : '';
+    return key ? friendStateOf(key) : 'none';
+  }
+
+  function addFriend(): void {
+    const key = ctl.friendKey ? ctl.friendKey() : '';
+    if (!key) return;
+    const foe = ctl.player(ctl.me === 'w' ? 'b' : 'w').name;
+    askToBeFriend(foe, key).then((text) => {
+      toast(text);
+      actionsKey = '';
+      renderActions();
+    });
+    actionsKey = '';
+    renderActions();
+  }
+
   function renderActions(): void {
     if (ctl.replay) {
       // A replayed game has no moves to make: only stepping through it.
@@ -317,7 +337,7 @@ export function gameScreen(ctl: Controller): Screen {
     const over = !!ctl.game.result;
     // Rebuild only on change, so a tap is never lost to a redraw.
     const key =
-      over + ctl.resignLabel() + unreadChat + voiceState + ctl.canUndo() + (peer ? '' : 's') + 'p' + settings.performance;
+      over + ctl.resignLabel() + unreadChat + voiceState + ctl.canUndo() + (peer ? '' : 's') + 'p' + settings.performance + 'f' + friendStatus();
     if (key === actionsKey) return;
     actionsKey = key;
     fill(
@@ -330,6 +350,7 @@ export function gameScreen(ctl: Controller): Screen {
         : [
             actionButton(ctl.resignLabel(), 'flag', () => ctl.resign()),
             actionButton('Draw', 'handshake', () => ctl.draw()),
+            friendStatus() === 'open' ? actionButton('Add friend', 'userplus', addFriend) : null,
             // Between two phones the row is already full, and the asking belongs
             // beside the moves (see Moves › Take back); on a shared phone it
             // earns its own button.
@@ -394,6 +415,7 @@ export function gameScreen(ctl: Controller): Screen {
       plies: game.ply(),
       mine: ctl.me,
       kind: ctl.kind || 'other',
+      peerPub: ctl.friendKey ? ctl.friendKey() || undefined : undefined,
       moves: game.moves().map((move) => ({
         san: move.san,
         color: move.color,
