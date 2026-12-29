@@ -26,6 +26,9 @@ import { lichessScreen } from './lichess.ts';
 import { computerScreen } from './computer.ts';
 import { puzzlesScreen } from './puzzles.ts';
 import { settingsScreen } from './settings.ts';
+import { profileScreen } from './profile.ts';
+import { settings } from '../app/store.ts';
+import { avatarUrl } from '../app/avatars.ts';
 
 /** A way to play: a row with an arrow, or a tile when `kind` says so. */
 function mode(name: IconName, title: string, detail: string, open: () => Screen, kind = ''): HTMLElement {
@@ -61,6 +64,16 @@ function brandKnight(): HTMLImageElement {
 export function homeScreen(): Screen {
   const banner = h('div', null);
   const resume = h('div', null);
+  const chipFace = h('span', { class: 'face me-chip-face' });
+  const chipName = h('span', { class: 'me-chip-name' });
+
+  /** Yourself in the top corner: your picture and name, opening your profile. */
+  function paintChip(): void {
+    const url = avatarUrl(settings.avatar);
+    fill(chipFace, url ? h('img', { src: url, alt: '' }) : icon('user', 20));
+    setText(chipName, settings.name.trim() || 'Player');
+  }
+  paintChip();
   const hero = h('div', { class: 'hero' });
   let unsubscribe: () => void = () => {};
   let stopPlay: () => void = () => {};

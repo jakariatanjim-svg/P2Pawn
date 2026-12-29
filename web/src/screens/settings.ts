@@ -11,8 +11,6 @@ import {
   type TableMode,
 } from '../app/store.ts';
 import { pieceUrl } from '../ui/board.ts';
-import { AVATARS, avatarLabel, avatarUrl } from '../app/avatars.ts';
-import { icon } from '../ui/icons.ts';
 import { visitorTotal } from '../ui/glass.ts';
 import { applySeason, currentFestival, currentSeason, currentSky, preview, SEASONS, type SeasonId } from '../app/season.ts';
 import { FESTIVALS, type FestivalId } from '../app/festivals.ts';
@@ -26,7 +24,6 @@ import { setPerformanceMode } from '../app/perf.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { enginesScreen } from './engines.ts';
 import { logScreen } from './log-screen.ts';
-import { nameField } from './peer-form.ts';
 
 const SOURCE = 'https://github.com/jakariatanjim-svg/P2Pawn';
 
@@ -50,71 +47,6 @@ function setPreview(set: PieceSet): HTMLElement {
 }
 
 export function settingsScreen(): Screen {
-  const name = nameField();
-
-  /** The player's own picture: a preview on top, then every picture to choose from. */
-  const meFace = h('span', { class: 'face me-face' });
-  const meName = h('span', { class: 'me-name' });
-  const picks: Array<{ id: string; el: HTMLElement }> = [];
-
-  function paintMe(): void {
-    const url = avatarUrl(settings.avatar);
-    fill(meFace, url ? h('img', { src: url, alt: '' }) : icon('user', 28));
-    setText(meName, url ? avatarLabel(settings.avatar) : 'Plain icon');
-    picks.forEach((pick) => pick.el.classList.toggle('sel', pick.id === settings.avatar));
-  }
-
-  function tile(id: string, label: string): HTMLElement {
-    const el = h(
-      'button',
-      {
-        type: 'button',
-        class: 'avatar-pick',
-        title: label,
-        'aria-label': label,
-        onclick: () => {
-          saveSettings({ avatar: id });
-          paintMe();
-          setDrop(false);
-        },
-      },
-      id ? h('img', { src: avatarUrl(id), alt: label, loading: 'lazy' }) : icon('user', 28),
-      h('span', { class: 'avatar-tile-name' }, label),
-    );
-    picks.push({ id, el });
-    return el;
-  }
-
-  const avatarPanel = h(
-    'div',
-    { class: 'avatar-drop' },
-    h(
-      'div',
-      { class: 'avatar-grid' },
-      tile('', 'Plain icon'),
-      ...AVATARS.map((def) => tile(def.id, def.label)),
-    ),
-  );
-
-  const dropBtn = button('Change', () => setDrop(!avatarPanel.classList.contains('open')), 'ghost', 'chev');
-  dropBtn.classList.add('avatar-toggle');
-  dropBtn.setAttribute('aria-expanded', 'false');
-
-  function setDrop(open: boolean): void {
-    avatarPanel.classList.toggle('open', open);
-    dropBtn.classList.toggle('open', open);
-    dropBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
-
-  paintMe();
-
-  const meRow = h(
-    'div',
-    { class: 'me-row' },
-    meFace,
-    h('span', { class: 'me-who' }, meName, h('span', { class: 'muted' }, 'Profile picture')),
-    dropBtn,
-  );
   const update = h('div', null);
   const seasonNow = h('p', { class: 'muted' });
 
@@ -205,7 +137,6 @@ export function settingsScreen(): Screen {
     h(
       'main',
       { class: 'page settings-page' },
-      section('You', name.el, meRow, avatarPanel),
       section(
         'Sound',
         toggle('Sounds', settings.sounds, (value) => {
@@ -407,10 +338,5 @@ export function settingsScreen(): Screen {
     ),
   );
 
-  return {
-    el,
-    destroy() {
-      name.value(); // save what was typed
-    },
-  };
+  return { el };
 }

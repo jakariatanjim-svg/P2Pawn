@@ -56,3 +56,32 @@ export function avatarLabel(id: string): string {
   const def = BY_ID.get(id);
   return def ? def.label : '';
 }
+
+export interface BannerDef {
+  id: string;
+  label: string;
+  /** CSS background for the swatch and the preview card. */
+  css: string;
+}
+
+/**
+ * Profile banners behind the picture. Gradient ones for now; painted banner
+ * images slot into this same list when they are ready.
+ */
+export const BANNERS: readonly BannerDef[] = [
+  { id: '', label: 'None', css: '' },
+  { id: 'dusk', label: 'Dusk', css: 'linear-gradient(135deg, #1b2a4a, #4a6fa5)' },
+  { id: 'royal', label: 'Royal', css: 'linear-gradient(135deg, #2b1055, #7597de)' },
+  { id: 'ember', label: 'Ember', css: 'linear-gradient(135deg, #2b0d0d, #9c2b1b)' },
+  { id: 'forest', label: 'Forest', css: 'linear-gradient(135deg, #0f2e1d, #2f6f4f)' },
+  { id: 'ocean', label: 'Ocean', css: 'linear-gradient(135deg, #062a3a, #0e7490)' },
+  { id: 'gold', label: 'Gold', css: 'linear-gradient(135deg, #3a2a05, #8a6d1d)' },
+];
+
+const BANNER_BY_ID = new Map(BANNERS.map((def) => [def.id, def]));
+
+/** The banner's CSS background, or '' for none. */
+export function bannerCss(id: string): string {
+  const def = BANNER_BY_ID.get(id);
+  return def ? def.css : '';
+}

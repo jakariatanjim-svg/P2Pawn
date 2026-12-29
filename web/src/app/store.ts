@@ -82,6 +82,7 @@ const DEFAULTS: Settings = {
   table: 'face',
   name: '',
   avatar: '',
+  banner: '',
   season: 'auto',
   seasonIcon: true,
   ambience: false,
