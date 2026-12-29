@@ -44,8 +44,8 @@ const PATHS = {
   learn:
     '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/><path d="M22 10v6"/>',
   puzzle:
-    '<path d="M9 3h6v2.2a1.8 1.8 0 1 0 3.6 0V3H21v6h-2.2a1.8 1.8 0 1 0 0 3.6H21V21h-6v-2.2a1.8 1.8 0 1 0-3.6 0V21H3v-6h2.2a1.8 1.8 0 1 1 0-3.6H3V3h6Z"/>',
-  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+    '<path d="M4 9h5.5a2.5 2.5 0 0 1 5 0H20v4a2.5 2.5 0 0 1 0 5v2H4v-5a2.5 2.5 0 0 0 0-5Z"/>',
+  bot: '<path d="M12 9V6"/><circle cx="12" cy="4" r="2"/><rect x="4" y="9" width="16" height="11" rx="3"/><path d="M2 13.5h2"/><path d="M20 13.5h2"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/><path d="M9.5 17a2.5 2.5 0 0 0 5 0"/>',
 };
 
 export type IconName = keyof typeof PATHS;
