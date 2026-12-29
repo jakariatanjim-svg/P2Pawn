@@ -171,10 +171,18 @@ try {
   failed = true;
 } finally {
   if (browser) await browser.close();
+  // GitHub keeps only a few notices per step, so the lines go in as a few long ones.
+  let chunk = '';
+  const send = () => {
+    if (chunk) console.log('::notice title=Voice check::' + chunk);
+    chunk = '';
+  };
   for (const line of lines) {
     if (line.startsWith('::')) continue;
-    console.log('::notice title=Voice check::' + line.replace(/\n/g, ' '));
+    if (chunk.length + line.length > 2500) send();
+    chunk += (chunk ? ' | ' : '') + line.trim();
   }
+  send();
 }
 
 if (failed) process.exit(1);
