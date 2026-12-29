@@ -14,42 +14,41 @@ export function syncAppIcon(): void {
   setSeasonIcon(settings.seasonIcon ? currentSeason().id : 'spring');
 }
 
-// Each kind of show has its own switch; the device preset only sets the starting
-// point. Performance mode sits above all of them and turns every one off.
+// Each kind of show has its own switch, and that switch alone decides.
 
 /** The painted sky moves on its own: the sun and moon, the clouds, the trees. */
 export function sceneMotionOn(): boolean {
-  return settings.sceneMotion && !settings.performance && motionAllowed();
+  return settings.sceneMotion && motionAllowed();
 }
 
 /** The window in front of the sky: rain, drops and wiping them away. */
 export function windowOn(): boolean {
-  return settings.windowGlass && !settings.performance && motionAllowed();
+  return settings.windowGlass && motionAllowed();
 }
 
 /** The hero picture leans a little as the phone tilts. */
 export function tiltOn(): boolean {
-  return settings.tilt && !settings.performance && motionAllowed();
+  return settings.tilt && motionAllowed();
 }
 
 export function surprisesOn(): boolean {
-  return settings.surprises && !settings.performance && motionAllowed();
+  return settings.surprises && motionAllowed();
 }
 
 export function boardFxOn(): boolean {
-  return settings.boardFx && !settings.performance && motionAllowed();
+  return settings.boardFx && motionAllowed();
 }
 
 /** Screen transitions follow their own switch, whatever the device. */
 export function applyScreenFx(): void {
-  if (document.body) document.body.classList.toggle('no-screen-anim', settings.performance || !settings.screenFx);
+  if (document.body) document.body.classList.toggle('no-screen-anim', !settings.screenFx);
 }
 
 let timer = 0;
 
 /** Matches the season's sound to the settings; silent while the app is away. */
 export function syncAmbience(): void {
-  const on = settings.sounds && settings.ambience && !settings.performance && !document.hidden;
+  const on = settings.sounds && settings.ambience && !document.hidden;
   playAmbience(on ? currentSeason().id : null);
 }
 
@@ -71,18 +70,14 @@ function schedule(wait: number): void {
   }, wait);
 }
 
-/**
- * One switch for a laggy phone: no weather, no surprises, no board effects, no
- * transitions, no season sound — and a class that stops every CSS animation.
- */
-export function applyPerformance(): void {
-  if (document.body) document.body.classList.toggle('perf-mode', settings.performance);
-  if (settings.performance) {
+/** Brings the surprise schedule in line with its switch, right away. */
+export function applyEffectsNow(): void {
+  if (surprisesOn()) {
+    schedule(3500);
+  } else {
     window.clearTimeout(timer);
     clearFx();
     clearWipeTrail();
-  } else {
-    schedule(3500);
   }
 }
 
@@ -90,7 +85,7 @@ export function applyPerformance(): void {
 const BUSY = /(^| )(game|backdrop|card|hero|chips|toggle)( |$)/;
 
 export function initEffects(): void {
-  applyPerformance();
+  applyEffectsNow();
   applyScreenFx();
   syncAmbience();
   syncAppIcon();
