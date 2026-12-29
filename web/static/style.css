@@ -254,20 +254,6 @@ img {
   animation: none !important;
 }
 
-/* Performance mode: nothing on the page moves, and the weather is not drawn. */
-.perf-mode *,
-.perf-mode *::before,
-.perf-mode *::after {
-  -webkit-animation: none !important;
-  animation: none !important;
-  -webkit-transition: none !important;
-  transition: none !important;
-}
-
-.perf-mode .weather {
-  display: none !important;
-}
-
 .bar {
   flex: none;
   display: flex;
@@ -595,13 +581,6 @@ input[type='text']:focus {
   color: var(--text-3);
   font-size: 13px;
   line-height: 1.35;
-}
-
-/* The switch that turns everything else off stands apart, with its reason. */
-.toggle.master {
-  margin-top: 12px;
-  padding-top: 12px;
-  padding-bottom: 12px;
 }
 
 .row {

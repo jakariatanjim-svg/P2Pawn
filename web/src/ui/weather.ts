@@ -121,7 +121,6 @@ function blurred(kind: Kind): HTMLCanvasElement {
 }
 
 export function motionAllowed(): boolean {
-  if (settings.performance) return false;
   return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
 
