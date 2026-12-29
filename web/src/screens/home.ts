@@ -41,7 +41,6 @@ function mode(name: IconName, title: string, detail: string, open: () => Screen,
   );
 }
 
-let introPlayed = false;
 let titlePlayed = false;
 
 /** A title card for the season, shown once when the app opens. */
@@ -52,13 +51,6 @@ function titleCard(name: string, months: string): HTMLElement {
     h('div', { class: 'title-card-name' }, name),
     h('div', { class: 'title-card-months' }, months),
   );
-}
-
-/** The brand knight, the same as the app icon, whatever set is in play. It rises once per launch. */
-function brandKnight(): HTMLImageElement {
-  const img = h('img', { src: 'pieces/tatiana/wN.svg', alt: '', class: introPlayed ? null : 'intro' });
-  introPlayed = true;
-  return img;
 }
 
 export function homeScreen(): Screen {
@@ -143,8 +135,13 @@ export function homeScreen(): Screen {
     h(
       'header',
       { class: 'brand' },
-      brandKnight(),
-      h('h1', null, 'P2Pawn'),
+      h(
+        'button',
+        { type: 'button', class: 'me-chip', 'aria-label': 'Your profile', onclick: () => push(profileScreen()) },
+        chipFace,
+        chipName,
+      ),
+      h('h1', { class: 'brand-word' }, 'P2Pawn'),
       iconButton('settings', 'Settings', () => push(settingsScreen())),
     ),
     h(
@@ -271,6 +268,7 @@ export function homeScreen(): Screen {
   return {
     el,
     onShow() {
+      paintChip();
       showSeason();
       if (!titlePlayed && motionAllowed()) {
         titlePlayed = true;
