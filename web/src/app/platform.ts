@@ -1,6 +1,8 @@
 // Everything that differs between the Android app and a desktop browser.
 // Inside the app, `P2PawnNative` is the Java bridge (see Bridge.java).
 
+import { hasMicrophone, peerConstructor } from '../play/rtc.ts';
+
 declare const __VERSION__: string;
 declare const __COMMIT__: string;
 export const APP_VERSION: string = __VERSION__;
@@ -232,7 +234,7 @@ export function openUrl(url: string): void {
 export function webViewGaps(): string[] {
   const gaps: string[] = [];
   const windowAny = window as any;
-  if (typeof RTCPeerConnection === 'undefined' || typeof navigator.mediaDevices === 'undefined') {
+  if (!peerConstructor() || !hasMicrophone()) {
     gaps.push('voice chat');
   } else if (typeof windowAny.AudioEncoder !== 'function') {
     gaps.push('voice on a strict network');
