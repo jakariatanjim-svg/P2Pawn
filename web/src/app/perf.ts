@@ -1,11 +1,11 @@
-// Lag, watched from inside the app while it runs. It is only written to the log.
+// Performance, watched from inside the app while it runs.
 //
 // A phone that drops a frame is not a phone that lags, and a phone at 40 or 50
 // frames a second is not lagging either: that is a low frame rate, and the game
 // is still fully playable. Lag is only the state where play is impossible: the
 // picture has stopped keeping up, a frame taking a fifth of a second or more,
 // steadily, for seconds on end. Only that is ever asked about, and only after
-// two whole windows in a row, once. Nothing is switched off from here.
+// two whole windows in a row, once.
 //
 // A screen being built, a wasm engine starting, a celebration beginning, a
 // download arriving costs frames too, and none of them is the game. Those
@@ -13,7 +13,34 @@
 // stall cannot decide anything.
 //
 // Nothing here flips a setting behind the player's back: it measures, and asks.
+import { isCelebrating } from '../ui/celebrate.ts';
+import { confirmDialog } from '../ui/widgets.ts';
+import { applyScreenFx, applyPerformance } from './effects.ts';
 import { record } from './log.ts';
+import { applySeason } from './season.ts';
+import { saveSettings, settings } from './store.ts';
+
+/** Turns the one switch on or off and applies it where the app can see it. */
+export function setPerformanceMode(on: boolean): void {
+  saveSettings({ performance: on });
+  applyPerformance();
+  applyScreenFx();
+  applySeason();
+}
+
+/** True when enough effects are on that a slow phone would feel them. */
+function effectsShowing(): boolean {
+  return (
+    settings.weather ||
+    settings.sceneMotion ||
+    settings.windowGlass ||
+    settings.tilt ||
+    settings.surprises ||
+    settings.boardFx ||
+    settings.screenFx ||
+    settings.moveAnim
+  );
+}
 
 /** One measurement window. Two of them in a row make a decision. */
 const WINDOW = 2000;
@@ -38,7 +65,8 @@ const STRIKES = 2;
 
 /**
  * Measures the frame rate for as long as the app is on screen. Steady, well
- * below the pace, and past the app's own startup: then it is noted once in the log.
+ * below the pace, and past the app's own startup: then the player is asked once
+ * whether to switch performance mode on.
  */
 export function watchLag(): void {
   if (typeof window === 'undefined' || typeof requestAnimationFrame !== 'function') return;
@@ -98,11 +126,29 @@ export function watchLag(): void {
       if (!settled || stalled || !lagging) strikes = 0;
       else strikes += 1;
 
-      // Only noted in the log: no effect is switched off from here.
-      if (strikes >= STRIKES && !asked && !document.hidden) {
+      // A win is allowed to be the heaviest moment; never offer here.
+      if (
+        strikes >= STRIKES &&
+        !asked &&
+        !settings.performance &&
+        effectsShowing() &&
+        !isCelebrating() &&
+        !document.hidden
+      ) {
         asked = true;
         const fps = Math.max(1, Math.round(1000 / median));
-        record('lag', 'picture frozen at about ' + fps + ' a second over ' + (WINDOW * STRIKES) / 1000 + ' s, steadily');
+        record(
+          'lag',
+          'picture frozen at about ' + fps + ' a second over ' + (WINDOW * STRIKES) / 1000 + ' s, steadily — asking',
+        );
+        confirmDialog(
+          'The game is lagging',
+          'The picture has been stuck for the last few seconds, so taps land late. Turn on performance mode? Every effect stops at once, and nothing about your game changes.',
+          'Turn on',
+        ).then((ok) => {
+          record('lag', ok ? 'performance mode turned on' : 'performance mode left off');
+          if (ok) setPerformanceMode(true);
+        });
       }
     }
     window.requestAnimationFrame(tick);

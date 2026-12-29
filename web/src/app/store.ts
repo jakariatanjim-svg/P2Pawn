@@ -53,6 +53,8 @@ export interface Settings {
   boardFx: boolean; // puffs, bursts and celebrations on the board
   screenFx: boolean; // transitions between screens
   moveAnim: boolean; // pieces glide when they move
+  // One switch for a phone that lags: every effect stops at once.
+  performance: boolean;
   // Which starting choices the effects were saved with; see the migration below.
   effectsVersion?: number;
 }
@@ -75,6 +77,7 @@ const DEFAULTS: Settings = {
   season: 'auto',
   seasonIcon: true,
   ambience: false,
+  performance: false,
   weather: !LOW,
   sceneMotion: !LOW,
   windowGlass: !LOW,
@@ -101,8 +104,6 @@ if (savedFx.effects === false) {
   if (savedFx.boardFx === undefined) settings.boardFx = true;
 }
 delete (settings as { effects?: boolean }).effects;
-// The one switch that turned every effect off is gone: a saved copy is dropped.
-delete (settings as { performance?: boolean }).performance;
 
 // Settings saved before this version had every effect off, and that was the
 // starting point rather than a choice. Once, the effects take the new starting
