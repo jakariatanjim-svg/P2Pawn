@@ -780,7 +780,19 @@ export function gameScreen(ctl: Controller): Screen {
 
     if (ply === lastPly + 1 && last) {
       const check = game.checkSquare();
-      playSound(check ? 'check' : last.captured ? 'capture' : 'move', last.piece);
+      const castledNow = !!last.flags && (last.flags.indexOf('k') >= 0 || last.flags.indexOf('q') >= 0);
+      playSound(
+        check
+          ? 'check'
+          : castledNow
+            ? 'castle'
+            : last.promotion
+              ? 'promote'
+              : last.captured
+                ? 'capture'
+                : 'move',
+        last.piece,
+      );
       // A move from the other phone gets a cool ring, so the eye finds it.
       if (boardFxOn() && peer && last.color !== ctl.me) {
         setTimeout(() => {
@@ -840,7 +852,13 @@ export function gameScreen(ctl: Controller): Screen {
     lastPly = ply;
     const over = !!game.result;
     if (over && !hadResult && !ctl.replay) {
-      playSound('end');
+      playSound(
+        game.result && game.result.winner
+          ? ctl.me === null || ctl.me === game.result.winner
+            ? 'win'
+            : 'lose'
+          : 'end',
+      );
       // The game is over, so it goes into history with its moves and its PGN.
       if (!ctl.replay) saveFinished(game);
       showResult();

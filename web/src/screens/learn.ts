@@ -282,7 +282,7 @@ export function learnScreen(options: { withHeader?: boolean; onPlay?: () => void
       paintBoard();
       return;
     }
-    playSound(result === 'solved' ? 'end' : 'move');
+    playSound(result === 'solved' ? 'win' : 'move');
     if (result === 'solved') {
       finish(run.chess.history({ verbose: true }).pop() as Move);
       return;

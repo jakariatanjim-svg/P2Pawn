@@ -92,7 +92,7 @@ export function puzzlePlayScreen(options: { withHeader?: boolean } = {}): Screen
       paintBoard();
       return;
     }
-    playSound(result === 'solved' ? 'end' : 'move');
+    playSound(result === 'solved' ? 'win' : 'move');
     if (result === 'solved') finish();
     else say('Good. The answer comes — and then?');
     paintBoard();

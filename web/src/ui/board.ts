@@ -3,6 +3,7 @@ import type { PieceSymbol, Square } from 'chess.js';
 import { h } from './dom.ts';
 import { settings, type PieceSet } from '../app/store.ts';
 import { motionAllowed as motionOn } from './weather.ts';
+import { playSound } from './sound.ts';
 import type { SeasonId } from '../app/season.ts';
 import type { Color, Target } from '../chess/game.ts';
 
@@ -436,6 +437,7 @@ export class BoardView {
   }
 
   private select(square: Square | null): void {
+    if (square && square !== this.selected) playSound('select');
     this.selected = square;
     this.targets = square ? this.actions.targets(square) : [];
     this.paint();
@@ -591,6 +593,7 @@ export class BoardView {
         return;
       }
     }
+    if (drag.moved && square && square !== drag.from && !this.isTarget(square)) playSound('error');
     if (!drag.moved && drag.wasSelected) this.select(null);
     else this.paint();
   }
