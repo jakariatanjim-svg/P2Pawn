@@ -3,7 +3,6 @@
 // the screen is clear.
 import type { SeasonId } from '../app/season.ts';
 import { sprite, type Kind } from './weather.ts';
-import { particleScale } from '../app/device.ts';
 
 /** One thing on screen. `step` returns false once it is finished. */
 export interface Actor {
@@ -247,7 +246,7 @@ export function puff(x: number, y: number, color: string, size: number, delay = 
 
 /** The season answering a touch at this point. */
 export function burst(season: SeasonId, x: number, y: number, power = 1): void {
-  const many = (count: number) => Math.max(3, Math.round(count * power * particleScale()));
+  const many = (count: number) => Math.max(3, Math.round(count * power));
   if (season === 'summer') {
     fling(x, y, many(20), 260, 90, () => ({
       look: 'krishnachura', size: random(11, 19), life: random(1.2, 2), gravity: 320, drag: 1.6, spin: random(-6, 6), sway: 36,

@@ -264,7 +264,7 @@ export function settingsScreen(): Screen {
         h(
           'p',
           { class: 'muted' },
-          'Every effect starts on. On an older phone the sky and its motion start off, to keep it smooth. Nothing here is locked: turn on whatever you like. A game that starts to lag has a Fast switch inside it.',
+          'Every effect starts on, on every phone. Nothing here is locked: turn on whatever you like. A game that starts to lag has a Fast switch inside it.',
         ),
         performanceToggle,
         group(
