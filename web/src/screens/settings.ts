@@ -1,7 +1,7 @@
 // Preferences, updates and credits.
 import { fill, h, setText } from '../ui/dom.ts';
 import { button, chips, group, header, section, toast, toggle } from '../ui/widgets.ts';
-import { pop, push, type Screen } from '../app/router.ts';
+import { pop, push, replace, type Screen } from '../app/router.ts';
 import { APP_COMMIT, APP_VERSION, installedMaia, isApp, openUrl } from '../app/platform.ts';
 import {
   PIECE_SETS,
@@ -19,7 +19,7 @@ import { celebrate } from '../ui/celebrate.ts';
 import { clearFx } from '../ui/fx.ts';
 import { findUpdate, updateCard } from '../app/update.ts';
 import { BUILT_IN_RODENT_VERSION } from '../play/rodent.ts';
-import { applyEffectsNow, applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
+import { applyPerformance, applyScreenFx, boardFxOn, playSurprise, surprisesOn, syncAmbience, syncAppIcon } from '../app/effects.ts';
 import type { SkyTime } from '../ui/scene.ts';
 import { enginesScreen } from './engines.ts';
 import { logScreen } from './log-screen.ts';
@@ -110,6 +110,40 @@ export function settingsScreen(): Screen {
   );
   engineSection.id = 'settings-engine';
 
+  /** The one switch that turns every other one off, so it stands apart. */
+  const performanceToggle = toggle(
+    'Performance mode',
+    settings.performance,
+    (value) => {
+      if (value) {
+        saveSettings({
+          performance: true,
+          weather: false,
+          sceneMotion: false,
+          windowGlass: false,
+          tilt: false,
+          surprises: false,
+          boardFx: false,
+          screenFx: false,
+          moveAnim: false,
+          ambience: false,
+        });
+      } else {
+        saveSettings({ performance: false });
+      }
+      applyPerformance();
+      applyScreenFx();
+      applySeason();
+      syncAmbience();
+      replace(settingsScreen());
+      toast(value ? 'Every effect is off now' : 'Effects are back');
+    },
+    settings.performance
+      ? 'Every effect is off. Turning one on below leaves this mode.'
+      : 'Stops every effect at once, on a phone that lags.',
+  );
+  performanceToggle.classList.add('master');
+
   const el = h(
     'div',
     { class: 'screen' },
@@ -125,7 +159,8 @@ export function settingsScreen(): Screen {
           syncAmbience();
         }),
         toggle('Season sounds', settings.ambience, (value) => {
-          saveSettings({ ambience: value });
+          saveSettings({ ambience: value, performance: value ? false : settings.performance });
+          applyPerformance();
           syncAmbience();
         }),
       ),
@@ -229,26 +264,27 @@ export function settingsScreen(): Screen {
         h(
           'p',
           { class: 'muted' },
-          'Every effect starts on. On an older phone the sky and its motion start off, to keep it smooth. Nothing here is locked: turn on whatever you like.',
+          'Every effect starts on. On an older phone the sky and its motion start off, to keep it smooth. Nothing here is locked: turn on whatever you like. A game that starts to lag has a Fast switch inside it.',
         ),
+        performanceToggle,
         group(
           'On the home screen',
           toggle('Sky weather', settings.weather, (value) => {
-            saveSettings({ weather: value });
-            applyEffectsNow();
+            saveSettings({ weather: value, performance: value ? false : settings.performance });
+            applyPerformance();
             applySeason();
           }),
           toggle('Moving scenery', settings.sceneMotion, (value) => {
-            saveSettings({ sceneMotion: value });
-            applyEffectsNow();
+            saveSettings({ sceneMotion: value, performance: value ? false : settings.performance });
+            applyPerformance();
             applySeason();
           }),
           toggle(
             'Window glass',
             settings.windowGlass,
             (value) => {
-              saveSettings({ windowGlass: value });
-              applyEffectsNow();
+              saveSettings({ windowGlass: value, performance: value ? false : settings.performance });
+              applyPerformance();
               applySeason();
             },
             'Rain, ice or leaves on the window.',
@@ -257,8 +293,8 @@ export function settingsScreen(): Screen {
             'Tilt follow',
             settings.tilt,
             (value) => {
-              saveSettings({ tilt: value });
-              applyEffectsNow();
+              saveSettings({ tilt: value, performance: value ? false : settings.performance });
+              applyPerformance();
               applySeason();
             },
             'The scenery leans with the phone.',
@@ -267,26 +303,26 @@ export function settingsScreen(): Screen {
         group(
           'In play',
           toggle('Board effects', settings.boardFx, (value) => {
-            saveSettings({ boardFx: value });
-            applyEffectsNow();
+            saveSettings({ boardFx: value, performance: value ? false : settings.performance });
+            applyPerformance();
           }),
           toggle(
             'Piece movement',
             settings.moveAnim,
             (value) => {
-              saveSettings({ moveAnim: value });
-              applyEffectsNow();
+              saveSettings({ moveAnim: value, performance: value ? false : settings.performance });
+              applyPerformance();
             },
             'Pieces glide to their square.',
           ),
           toggle('Screen transitions', settings.screenFx, (value) => {
-            saveSettings({ screenFx: value });
-            applyEffectsNow();
+            saveSettings({ screenFx: value, performance: value ? false : settings.performance });
+            applyPerformance();
             applyScreenFx();
           }),
           toggle('Season surprises', settings.surprises, (value) => {
-            saveSettings({ surprises: value });
-            applyEffectsNow();
+            saveSettings({ surprises: value, performance: value ? false : settings.performance });
+            applyPerformance();
           }),
         ),
       ),
