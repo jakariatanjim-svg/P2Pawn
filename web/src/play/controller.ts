@@ -8,6 +8,8 @@ export interface Player {
   avatar?: string;
   /** The chosen banner's id, when the other side sent one. */
   banner?: string;
+  /** A ready picture address (an engine's own icon), instead of an avatar id. */
+  avatarUrl?: string;
   rating?: number;
 }
 

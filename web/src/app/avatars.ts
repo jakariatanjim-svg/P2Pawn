@@ -76,6 +76,8 @@ export const BANNERS: readonly BannerDef[] = [
   { id: 'forest', label: 'Forest', css: 'linear-gradient(135deg, #0f2e1d, #2f6f4f)' },
   { id: 'ocean', label: 'Ocean', css: 'linear-gradient(135deg, #062a3a, #0e7490)' },
   { id: 'gold', label: 'Gold', css: 'linear-gradient(135deg, #3a2a05, #8a6d1d)' },
+  { id: 'maia', label: 'Maia', css: 'linear-gradient(135deg, #2b1432, #7b4a8f 55%, #a9c2e2)' },
+  { id: 'rodent', label: 'Rodent', css: 'linear-gradient(135deg, #04262b, #0b4f4a 55%, #137a6b)' },
 ];
 
 const BANNER_BY_ID = new Map(BANNERS.map((def) => [def.id, def]));

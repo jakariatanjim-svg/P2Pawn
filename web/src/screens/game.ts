@@ -205,7 +205,9 @@ export function gameScreen(ctl: Controller): Screen {
       bar.el.style.background = css;
       bar.el.classList.toggle('bannered', !!css);
     }
-    const url = mine ? avatarUrl(settings.avatar) : avatarUrl((player && player.avatar) || '');
+    const url = mine
+      ? avatarUrl(settings.avatar)
+      : (player && player.avatarUrl) || avatarUrl((player && player.avatar) || '');
     if (bar.avatar.dataset.pic === url) return;
     bar.avatar.dataset.pic = url;
     fill(bar.avatar, url ? h('img', { src: url, alt: '' }) : icon('user', 20));

@@ -53,10 +53,16 @@ export function computerScreen(): Screen {
   const levelSection = section(foeName() + ' level', picker.el);
   const loadNote = h('p', { class: 'muted' }, foeName() + ' loads only when the computer has to move.');
 
-  const rodentChip = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'true' }, 'Rodent IV');
+  const rodentChip = h(
+    'button',
+    { class: 'chip', type: 'button', 'aria-pressed': 'true' },
+    h('img', { src: 'engines/rodent.webp', alt: '', class: 'engine-ico' }),
+    'Rodent IV',
+  );
   const maiaChip = h(
     'button',
     { class: 'chip' + (maiaInstalled ? '' : ' grey'), type: 'button', 'aria-pressed': 'false' },
+    h('img', { src: 'engines/maia.webp', alt: '', class: 'engine-ico' }),
     'MAIA',
   );
   function paintOpponent(): void {

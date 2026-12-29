@@ -105,7 +105,13 @@ export class ComputerController extends Emitter implements Controller {
   player(color: Color): Player {
     if (color === this.me) return { name: this.setup.name };
     const rating = this.setup.level.rating;
-    return rating === null ? { name: this.foe } : { name: this.foe, rating };
+    // The engine wears its own picture and colours on its bar, like a person.
+    const foe: Player = {
+      name: this.foe,
+      avatarUrl: this.setup.opponent === 'maia' ? 'engines/maia.webp' : 'engines/rodent.webp',
+      banner: this.setup.opponent,
+    };
+    return rating === null ? foe : { ...foe, rating };
   }
 
   canMove(color: Color): boolean {
